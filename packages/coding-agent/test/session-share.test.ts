@@ -152,26 +152,4 @@ describe("shareSession", () => {
 		expect(errors).toEqual([expect.stringMatching(/^Failed to export session: ENOENT/)]);
 		expect(childProcessMocks.spawn).not.toHaveBeenCalled();
 	});
-
-	it("reports missing Radius authentication when Radius is forced", async () => {
-		const errors: string[] = [];
-
-		await shareSession({
-			session: {
-				sessionManager: { getSessionId: () => "radius", getCwd: () => "/tmp", getBranch: () => [] },
-				state: { systemPrompt: "", tools: [] },
-				settingsManager: { getSessionShareDestination: () => "radius" },
-				modelRuntime: { getProvider: () => undefined },
-			},
-			ui: { setFocus() {}, requestRender() {} },
-			editorContainer: { clear() {}, addChild() {} },
-			editor: {},
-			showStatus: vi.fn(),
-			showError: (message: string) => errors.push(message),
-		} as never);
-
-		expect(errors).toEqual(["Radius authentication is not configured. Run '/login radius' first."]);
-		expect(childProcessMocks.spawnSync).not.toHaveBeenCalled();
-		expect(childProcessMocks.spawn).not.toHaveBeenCalled();
-	});
 });

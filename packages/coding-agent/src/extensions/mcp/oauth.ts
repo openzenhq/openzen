@@ -156,9 +156,9 @@ export class McpOAuthCredentialStore {
 	}
 }
 
-/** pi's Client ID Metadata Documents on pi.dev: `client.json` and `<callback ID>/client.json`. */
+/** The project's Client ID Metadata Documents: `client.json` and `<callback ID>/client.json`. */
 const PI_CLIENT_METADATA_DOCUMENTS: McpClientMetadataDocuments = {
-	baseUrl: "https://pi.dev/oauth",
+	baseUrl: "https://openzen.dev/oauth",
 	listsRedirectUrl: isClientMetadataDocumentCallback,
 };
 

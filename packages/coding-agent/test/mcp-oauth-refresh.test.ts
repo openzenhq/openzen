@@ -288,7 +288,7 @@ describe("MCP OAuth client ID metadata documents", () => {
 		// Computed like Codex: the first 9 bytes of the SHA-256 of the MCP server URL.
 		const id = createHash("sha256").update(server.url).digest().subarray(0, 9).toString("base64url");
 		const [authorization] = server.authorizations;
-		expect(authorization.get("client_id")).toBe(`https://pi.dev/oauth/${id}/client.json`);
+		expect(authorization.get("client_id")).toBe(`https://openzen.dev/oauth/${id}/client.json`);
 		const redirect = new URL(authorization.get("redirect_uri") ?? "");
 		expect(redirect.pathname).toBe(`/callback/${id}`);
 		expect(server.registrations).toEqual([]);
@@ -303,7 +303,7 @@ describe("MCP OAuth client ID metadata documents", () => {
 		// The registered client's tokens are not refreshed with another client.
 		expect(server.authorizations.map((authorization) => authorization.get("client_id"))).toEqual([
 			"client-1",
-			"https://pi.dev/oauth/client.json",
+			"https://openzen.dev/oauth/client.json",
 		]);
 		expect((await store.load())?.clientInformation).toBeUndefined();
 	});

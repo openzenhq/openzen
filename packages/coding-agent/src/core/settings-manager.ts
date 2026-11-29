@@ -835,9 +835,7 @@ export class SettingsManager {
 
 	getSessionShareDestination(): SessionShareDestination {
 		const destination = this.settings.sessionShareDestination;
-		return destination === "gist" || destination === "radius"
-			? destination
-			: SETTINGS_DEFAULTS.sessionShareDestination;
+		return destination === "gist" ? destination : SETTINGS_DEFAULTS.sessionShareDestination;
 	}
 
 	setSessionShareDestination(destination: SessionShareDestination): void {

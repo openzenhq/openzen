@@ -17,7 +17,7 @@
 let
   nodejs = nodejs_22;
   packageJson = lib.importJSON (source + "/packages/coding-agent/package.json");
-  # Lockfile root used by the pi.dev installer. It pins the coding agent's
+  # Lockfile root used by the openzen.dev installer. It pins the coding agent's
   # runtime dependency tree and is kept in sync with package-lock.json by
   # `npm run check`.
   installLock = source + "/packages/coding-agent/install-lock";
@@ -25,7 +25,7 @@ let
   modelCatalog = fetchurl {
     name = "pi-model-catalog.json";
     # The typed catalog is the representation whose bytes the revision hashes.
-    url = "https://pi.dev/api/models/revisions/${modelCatalogPin.revision}?types=chat,image,classifier";
+    url = "https://openzen.dev/api/models/revisions/${modelCatalogPin.revision}?types=chat,image,classifier";
     sha256 = lib.removePrefix "sha256-" modelCatalogPin.revision;
   };
 
@@ -80,14 +80,14 @@ let
     # The install lock points internal packages at registry releases. Replace
     # them with the packages built from this checkout.
     packageSourceOverrides = {
-      "node_modules/@earendil-works/pi-agent-core" = workspacePackages + "/agent.tgz";
-      "node_modules/@earendil-works/pi-ai" = workspacePackages + "/ai.tgz";
-      "node_modules/@earendil-works/pi-codemode" = workspacePackages + "/codemode.tgz";
-      "node_modules/@earendil-works/pi-coding-agent" = workspacePackages + "/coding-agent.tgz";
-      "node_modules/@earendil-works/pi-mcp" = workspacePackages + "/mcp.tgz";
-      "node_modules/@earendil-works/pi-schema" = workspacePackages + "/schema.tgz";
-      "node_modules/@earendil-works/pi-telemetry" = workspacePackages + "/telemetry.tgz";
-      "node_modules/@earendil-works/pi-tui" = workspacePackages + "/tui.tgz";
+      "node_modules/@openzenhq/pi-agent-core" = workspacePackages + "/agent.tgz";
+      "node_modules/@openzenhq/pi-ai" = workspacePackages + "/ai.tgz";
+      "node_modules/@openzenhq/pi-codemode" = workspacePackages + "/codemode.tgz";
+      "node_modules/@openzenhq/pi-coding-agent" = workspacePackages + "/coding-agent.tgz";
+      "node_modules/@openzenhq/pi-mcp" = workspacePackages + "/mcp.tgz";
+      "node_modules/@openzenhq/pi-schema" = workspacePackages + "/schema.tgz";
+      "node_modules/@openzenhq/pi-telemetry" = workspacePackages + "/telemetry.tgz";
+      "node_modules/@openzenhq/pi-tui" = workspacePackages + "/tui.tgz";
     };
   };
 in
@@ -125,7 +125,7 @@ stdenv.mkDerivation {
     # bash tool keep the user's node/npm (e.g. from mise or nvm). fd, ripgrep,
     # and the clipboard tools are Pi's own dependencies and take precedence.
     makeWrapper ${nodejs}/bin/node "$out/bin/pi" \
-      --add-flags "$out/lib/pi/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js" \
+      --add-flags "$out/lib/pi/node_modules/@openzenhq/pi-coding-agent/dist/bundle/cli.js" \
       --suffix PATH : ${lib.makeBinPath [ nodejs ]} \
       --prefix PATH : ${
         lib.makeBinPath (
@@ -152,7 +152,7 @@ stdenv.mkDerivation {
     ${nodejs}/bin/node -e \
       "const fs = require('node:fs');
        const path = require('node:path');
-       const dir = '$out/lib/pi/node_modules/@earendil-works/pi-tui/native/' + process.platform + '/prebuilds/' + process.platform + '-' + process.arch;
+       const dir = '$out/lib/pi/node_modules/@openzenhq/pi-tui/native/' + process.platform + '/prebuilds/' + process.platform + '-' + process.arch;
        if (fs.existsSync(dir)) {
          for (const file of fs.readdirSync(dir)) {
            if (file.endsWith('.node')) require(path.join(dir, file));
@@ -165,7 +165,7 @@ stdenv.mkDerivation {
 
   meta = {
     description = packageJson.description;
-    homepage = "https://pi.dev";
+    homepage = "https://openzen.dev";
     license = lib.licenses.mit;
     mainProgram = "pi";
     platforms = [
