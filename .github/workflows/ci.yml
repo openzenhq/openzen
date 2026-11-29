@@ -27,8 +27,9 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
+      # The model data in packages/ai/src/providers/data is committed, so the build needs no network.
       - name: Build
-        run: npm run build
+        run: npm run build:offline
 
       - name: Check
         run: npm run check
@@ -81,8 +82,9 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
+      # The model data in packages/ai/src/providers/data is committed, so the build needs no network.
       - name: Build
-        run: npm run build
+        run: npm run build:offline
 
       - name: Test
         env:

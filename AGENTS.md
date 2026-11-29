@@ -29,7 +29,7 @@
 - Always ask before removing functionality or code that appears intentional.
 - Do not preserve backward compatibility unless the user asks for it.
 - Never hardcode key checks (e.g. `matchesKey(keyData, "ctrl+x")`). Add defaults to `TUI_KEYBINDINGS` (`packages/tui`) or `APP_KEYBINDINGS` (`packages/coding-agent`) so they stay configurable.
-- Never modify `packages/ai/src/models.generated.ts` directly; update the catalog definitions in `packages/ai/catalog/` instead (see its README), then regenerate. Including the resulting `models.generated.ts` diff is always OK, even if regeneration includes unrelated upstream model metadata changes. The generated model data in `packages/ai/src/providers/data/` is gitignored: never stage it, and don't look for it in git history.
+- Never modify `packages/ai/src/models.generated.ts` directly; update the catalog definitions in `packages/ai/catalog/` instead (see its README), then regenerate. Including the resulting `models.generated.ts` diff is always OK, even if regeneration includes unrelated upstream model metadata changes. The generated model data in `packages/ai/src/providers/data/` is committed so builds and CI are reproducible: refresh it deliberately with `npm run hydrate:model-data` (or `npm run build`) and commit the result together with the catalog change that needs it.
 
 ## Brand
 
@@ -38,7 +38,7 @@ User-visible identity comes from `packages/coding-agent/src/config.ts`: `APP_NAM
 - Messages, usage text, and tests use `APP_NAME` and `CONFIG_DIR_NAME`, never the literal `sidera` or `.sidera`.
 - Feature URLs (version check, remote model catalog, shared sessions, managed installer, changelog) derive from `SITE_URL`.
 - Provider attribution and the `User-Agent` product name live in `packages/ai/src/utils/identity.ts`.
-- Module names of the internal workspace packages still use the `@earendil-works/*` scope and the `pi-` prefix. Only `sidera` is published, so those names never reach npm; renaming them is a separate mechanical change.
+- Internal packages use the `@siderahq/` scope with their original `pi-` names; only `sidera` is published, so those names never reach npm. Extensions may import either that scope or the upstream `@earendil-works/` alias, which the extension loader maps to the same bundled modules.
 
 ## Reviews
 
