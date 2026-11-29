@@ -6,7 +6,7 @@ import {
 	Spacer,
 	Text,
 	truncateToWidth,
-} from "@siderahq/pi-tui";
+} from "@openzenhq/pi-tui";
 import { theme } from "../theme/theme.ts";
 import { DynamicBorder } from "./dynamic-border.ts";
 

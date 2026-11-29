@@ -1,9 +1,9 @@
-import type * as Tui from "@siderahq/pi-tui";
+import type * as Tui from "@openzenhq/pi-tui";
 import { afterEach, expect, test, vi } from "vitest";
 import { InteractiveMode } from "../src/modes/interactive/interactive-mode.ts";
 
 const readClipboardText = vi.hoisted(() => vi.fn<() => Promise<string | null>>());
-vi.mock("@siderahq/pi-tui", async (importOriginal) => ({
+vi.mock("@openzenhq/pi-tui", async (importOriginal) => ({
 	...(await importOriginal<typeof Tui>()),
 	getNativeClipboard: () => ({
 		async getImage() {

@@ -3,9 +3,9 @@ import { PI_AI_VERSION } from "./version.ts";
 
 /**
  * The `User-Agent` sent to providers:
- * - `"detailed"`: `sidera/<version> (<platform>; <runtime>/<runtime version>; <arch>)`, or
- *   `sidera/<version> (browser)` outside Node.js and Bun.
- * - `"short"`: `sidera`.
+ * - `"detailed"`: `openzen/<version> (<platform>; <runtime>/<runtime version>; <arch>)`, or
+ *   `openzen/<version> (browser)` outside Node.js and Bun.
+ * - `"short"`: `openzen`.
  * - `{ custom }`: the given value.
  */
 export type UserAgentMode = "short" | "detailed" | { custom: string };
@@ -20,10 +20,10 @@ export interface ClientAttribution {
 	categories?: string[];
 }
 
-/** Sidera's attribution, used by the agent loop and the coding agent. */
+/** OpenZen's attribution, used by the agent loop and the coding agent. */
 export const PI_ATTRIBUTION: ClientAttribution = {
-	name: "sidera",
-	url: "https://sidera.dev",
+	name: "openzen",
+	url: "https://openzen.dev",
 	categories: ["cli-agent"],
 };
 
@@ -79,8 +79,8 @@ function runtimeDescription(): string | undefined {
 export function formatUserAgent(identity?: ClientIdentity): string {
 	const mode = identity?.userAgent ?? "detailed";
 	if (typeof mode === "object") return mode.custom;
-	if (mode === "short") return "sidera";
-	const product = `sidera/${getClientVersion(identity)}`;
+	if (mode === "short") return "openzen";
+	const product = `openzen/${getClientVersion(identity)}`;
 	const runtime = runtimeDescription();
 	return runtime ? `${product} (${process.platform}; ${runtime}; ${process.arch})` : `${product} (browser)`;
 }
@@ -121,7 +121,7 @@ export function getAttributionHeaders(target: ClientIdentityTarget, identity?: C
 				: { "X-OpenRouter-Categories": categories.join(",") }),
 		};
 	}
-	// NVIDIA expects a capitalized origin, such as `Sidera`.
+	// NVIDIA expects a capitalized origin, such as `OpenZen`.
 	if (isNvidiaNim(target)) return { "X-BILLING-INVOKE-ORIGIN": name.charAt(0).toUpperCase() + name.slice(1) };
 	if (isOpenCode(target)) return { "x-opencode-client": name };
 	return {};

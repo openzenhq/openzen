@@ -1,4 +1,4 @@
-import { Container } from "@siderahq/pi-tui";
+import { Container } from "@openzenhq/pi-tui";
 import { describe, expect, test } from "vitest";
 import { createChatViewport } from "../src/modes/interactive/chat-viewport.ts";
 

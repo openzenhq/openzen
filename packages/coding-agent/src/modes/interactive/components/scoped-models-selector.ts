@@ -1,4 +1,4 @@
-import type { Model } from "@siderahq/pi-ai";
+import type { Model } from "@openzenhq/pi-ai";
 import {
 	Container,
 	type Focusable,
@@ -10,7 +10,7 @@ import {
 	matchesKey,
 	Spacer,
 	Text,
-} from "@siderahq/pi-tui";
+} from "@openzenhq/pi-tui";
 import { getDistinctModelName, getModelSearchText } from "../model-search.ts";
 import { theme } from "../theme/theme.ts";
 import { DynamicBorder } from "./dynamic-border.ts";

@@ -7,8 +7,8 @@ import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { AgentMessage, ThinkingLevel } from "@siderahq/pi-agent-core";
-import type { AuthEvent, AuthPrompt } from "@siderahq/pi-ai";
+import type { AgentMessage, ThinkingLevel } from "@openzenhq/pi-agent-core";
+import type { AuthEvent, AuthPrompt } from "@openzenhq/pi-ai";
 import {
 	type AssistantMessage,
 	type ImageContent,
@@ -16,7 +16,7 @@ import {
 	type Message,
 	type Model,
 	type Usage,
-} from "@siderahq/pi-ai/compat";
+} from "@openzenhq/pi-ai/compat";
 import type {
 	AutocompleteItem,
 	AutocompleteProvider,
@@ -29,8 +29,8 @@ import type {
 	ProgramResumeCommand,
 	SlashCommand,
 	TuiMainScreenRenderState,
-} from "@siderahq/pi-tui";
-import * as TuiLayouts from "@siderahq/pi-tui";
+} from "@openzenhq/pi-tui";
+import * as TuiLayouts from "@openzenhq/pi-tui";
 import {
 	CombinedAutocompleteProvider,
 	type Component,
@@ -53,7 +53,7 @@ import {
 	type TuiMouseEvent,
 	type TuiMouseEventResult,
 	visibleWidth,
-} from "@siderahq/pi-tui";
+} from "@openzenhq/pi-tui";
 import chalk from "chalk";
 import { spawn } from "child_process";
 import {
@@ -1198,7 +1198,7 @@ export class InteractiveMode {
 			const onboarding = () =>
 				theme.fg(
 					"dim",
-					`Sidera can explain its own features and look up its docs. Ask it how to use or extend Sidera.`,
+					`OpenZen can explain its own features and look up its docs. Ask it how to use or extend OpenZen.`,
 				);
 			const header = new BuiltInHeader(
 				() => `${withLogo(compactInstructions())}\n${compactOnboarding()}\n\n${onboarding()}`,

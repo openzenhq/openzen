@@ -12,7 +12,7 @@ import {
 	InMemoryModelsStore,
 	isModelType,
 	type Model,
-} from "@siderahq/pi-ai";
+} from "@openzenhq/pi-ai";
 import { afterEach, describe, expect, it } from "vitest";
 import { AuthStorage } from "../src/core/auth-storage.ts";
 import { ModelRuntime } from "../src/core/model-runtime.ts";

@@ -1,6 +1,6 @@
 # Upstream
 
-Sidera is a hard fork of [Pi](https://github.com/earendil-works/pi). It is not a GitHub fork and
+OpenZen is a hard fork of [Pi](https://github.com/earendil-works/pi). It is not a GitHub fork and
 does not merge upstream branches; selected changes are copied by hand.
 
 ## Base
@@ -29,18 +29,18 @@ Never merge. Copy a change, then record where it came from.
 cd ../pi
 git log --oneline <last-sync-sha>..upstream/main -- packages/ai packages/coding-agent packages/tui
 git format-patch -1 <sha> -- packages/ai
-cd ../sidera
+cd ../openzen
 git am 0001-*.patch   # add "port(upstream <sha>): " to the subject
 ```
 
 Rules:
 
-- Layers Sidera does not modify (`packages/ai` providers, model catalog, retries) can take whole
+- Layers OpenZen does not modify (`packages/ai` providers, model catalog, retries) can take whole
   upstream changes.
-- Layers Sidera changes (`packages/coding-agent`, `packages/tui`) take only specific fixes, applied
+- Layers OpenZen changes (`packages/coding-agent`, `packages/tui`) take only specific fixes, applied
   by hand.
 - Every ported commit names the upstream SHA: `port(upstream 1acc72ac): ...`.
-- After a port, run `npm run check` and `./test.sh`. A port that breaks Sidera's checks is not
+- After a port, run `npm run check` and `./test.sh`. A port that breaks OpenZen's checks is not
   finished.
 
 ## Status
@@ -58,13 +58,13 @@ Add a row per port:
 - Removed `packages/chord`, `packages/durable`, `packages/env`, `packages/evals`, `apps/p2`,
   `apps/p2-mac`, `apps/p3`, and the CI workflows, scripts, and TypeScript paths that referenced
   them.
-- The published package is `sidera` (from `packages/coding-agent`). The other packages are
+- The published package is `openzen` (from `packages/coding-agent`). The other packages are
   workspace-private and bundled into it, so they are not published.
 - Rebranded the app name, config directory, user agent, and attribution headers; see
   THIRD-PARTY-NOTICES.txt.
 - Feature URLs (version check, remote model catalog, shared sessions, managed installer, changelog)
   point at `SITE_URL` in `packages/coding-agent/src/config.ts` rather than upstream's site. Each
   degrades gracefully while no site is deployed.
-- Internal module names still use the `@earendil-works/*` scope and the `pi-` prefix. Only `sidera`
+- Internal module names still use the `@earendil-works/*` scope and the `pi-` prefix. Only `openzen`
   is published, so those names never reach npm. Renaming the scope is a separate, mechanical change;
   see the checklist in the repository notes.

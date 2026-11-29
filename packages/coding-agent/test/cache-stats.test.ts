@@ -1,4 +1,4 @@
-import type { AssistantMessage } from "@siderahq/pi-ai";
+import type { AssistantMessage } from "@openzenhq/pi-ai";
 import { describe, expect, it } from "vitest";
 import {
 	collectCacheMisses,

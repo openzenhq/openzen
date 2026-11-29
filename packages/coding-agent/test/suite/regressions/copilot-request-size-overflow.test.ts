@@ -1,4 +1,4 @@
-import { fauxAssistantMessage, fauxToolCall, type ImageContent } from "@siderahq/pi-ai";
+import { fauxAssistantMessage, fauxToolCall, type ImageContent } from "@openzenhq/pi-ai";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHarness, type Harness } from "../harness.ts";
 

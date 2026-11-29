@@ -1,6 +1,6 @@
-import type { Component, EditorTheme, TUI } from "@siderahq/pi-tui";
-import { truncateToWidth, visibleWidth } from "@siderahq/pi-tui";
-import { CustomEditor, type ExtensionAPI, type ExtensionContext, type KeybindingsManager } from "sidera";
+import type { Component, EditorTheme, TUI } from "@openzenhq/pi-tui";
+import { truncateToWidth, visibleWidth } from "@openzenhq/pi-tui";
+import { CustomEditor, type ExtensionAPI, type ExtensionContext, type KeybindingsManager } from "openzen";
 
 function fitBorder(
 	left: string,

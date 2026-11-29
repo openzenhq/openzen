@@ -2,7 +2,7 @@
  * MCP server configuration.
  *
  * Servers are read from `mcp.json` in the agent directory and, for trusted projects, from
- * `<project>/.sidera/mcp.json`. Both use the `mcpServers` shape shared by other MCP clients, so
+ * `<project>/.openzen/mcp.json`. Both use the `mcpServers` shape shared by other MCP clients, so
  * existing configurations can be copied over. Project entries replace global entries with the
  * same name.
  *
@@ -31,7 +31,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { isMcpServerOverride, mcpNamespace } from "@siderahq/pi-mcp";
+import { isMcpServerOverride, mcpNamespace } from "@openzenhq/pi-mcp";
 import { CONFIG_DIR_NAME } from "../../config.ts";
 import { type McpExposure, type McpServerConfig, validateMcpServerConfig } from "../../core/mcp-servers.ts";
 import { stripBom } from "../../utils/text.ts";

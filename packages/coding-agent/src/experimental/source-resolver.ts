@@ -28,9 +28,9 @@ if (!paths) throw new Error(`Source runtime requires compilerOptions.paths in ${
 
 /**
  * Module scopes whose tsconfig aliases the source runtime applies. The workspace packages live under
- * `@siderahq/`; `@earendil-works/` is applied too whenever a checkout still aliases the upstream scope.
+ * `@openzenhq/`; `@earendil-works/` is applied too whenever a checkout still aliases the upstream scope.
  */
-const SOURCE_ALIAS_PREFIXES = ["@siderahq/", "@earendil-works/"];
+const SOURCE_ALIAS_PREFIXES = ["@openzenhq/", "@earendil-works/"];
 
 const aliases: SourceAlias[] = Object.entries(paths)
 	.filter(([pattern]) => SOURCE_ALIAS_PREFIXES.some((prefix) => pattern.startsWith(prefix)))

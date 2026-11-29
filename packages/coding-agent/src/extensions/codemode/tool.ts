@@ -22,15 +22,15 @@
  */
 
 import { join } from "node:path";
-import type { AgentTool } from "@siderahq/pi-agent-core";
-import type { CodemodeJsonSchema, CodemodeTool } from "@siderahq/pi-codemode";
+import type { AgentTool } from "@openzenhq/pi-agent-core";
+import type { CodemodeJsonSchema, CodemodeTool } from "@openzenhq/pi-codemode";
 import {
 	renderToolOutputType,
 	renderToolSample,
 	resolveSchemaRef,
 	toCodemodeIdentifier,
-} from "@siderahq/pi-codemode/declarations";
-import { CODEMODE_SOURCE_GRAMMAR } from "@siderahq/pi-codemode/source";
+} from "@openzenhq/pi-codemode/declarations";
+import { CODEMODE_SOURCE_GRAMMAR } from "@openzenhq/pi-codemode/source";
 import { type Static, Type } from "typebox";
 import { getDocsPath } from "../../config.ts";
 import type { ToolDefinition, ToolLoadout, ToolLoadoutChanges, ToolNamespace } from "../../core/extensions/types.ts";

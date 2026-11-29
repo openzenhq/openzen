@@ -1,4 +1,4 @@
-import type { ModelsRefreshResult } from "@siderahq/pi-ai";
+import type { ModelsRefreshResult } from "@openzenhq/pi-ai";
 import type { ModelRuntime } from "../../core/model-runtime.ts";
 import { raceWithAbortSignal } from "../../utils/abort.ts";
 

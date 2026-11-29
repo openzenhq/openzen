@@ -1,7 +1,7 @@
-import { createAssistantMessageEventStream, validateToolArguments } from "@siderahq/pi-ai";
-import { complete, getModel, getProviders, streamSimple } from "@siderahq/pi-ai/compat";
-import { Agent, streamProxy } from "@siderahq/pi-agent-core";
-import { obj, str } from "@siderahq/pi-schema";
+import { createAssistantMessageEventStream, validateToolArguments } from "@openzenhq/pi-ai";
+import { complete, getModel, getProviders, streamSimple } from "@openzenhq/pi-ai/compat";
+import { Agent, streamProxy } from "@openzenhq/pi-agent-core";
+import { obj, str } from "@openzenhq/pi-schema";
 
 // Keep this entry browser-safe. It is bundled by scripts/check-browser-smoke.mjs
 // to catch accidental Node-only runtime imports in browser-facing package exports.

@@ -1,4 +1,4 @@
-import { colorToOklch, colorToRgb, parseColor, type RgbColor, rgbColor } from "@siderahq/pi-tui";
+import { colorToOklch, colorToRgb, parseColor, type RgbColor, rgbColor } from "@openzenhq/pi-tui";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	generateSystemThemeColors,

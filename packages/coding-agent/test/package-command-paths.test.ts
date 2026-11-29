@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { ModelsError } from "@siderahq/pi-ai";
+import { ModelsError } from "@openzenhq/pi-ai";
 import lockfile from "proper-lockfile";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { APP_NAME, CONFIG_DIR_NAME, ENV_AGENT_DIR, PACKAGE_NAME, VERSION } from "../src/config.ts";
@@ -104,7 +104,7 @@ if (process.platform !== "win32") fs.chmodSync(piPath, 0o755);
 			"fetch",
 			vi.fn(async (input: string | URL | Request) => {
 				const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-				if (url === "https://sidera.dev/api/latest-version") {
+				if (url === "https://openzen.dev/api/latest-version") {
 					return Response.json({ packageName: PACKAGE_NAME, version: targetVersion });
 				}
 				const releaseUrl = `https://example.test/api/installer/releases/${targetVersion}`;
@@ -924,7 +924,7 @@ if (process.platform !== "win32") fs.chmodSync(piPath, 0o755);
 				kind: "pi-managed-install",
 				schemaVersion: 1,
 				layout: "releases-v1",
-				entrypoint: { type: "script", path: "C:\\Users\\user\\.sidera\\agent\\bin\\pi.cmd" },
+				entrypoint: { type: "script", path: "C:\\Users\\user\\.openzen\\agent\\bin\\pi.cmd" },
 			})}\r\n`,
 		);
 		const fetchMock = vi.fn();

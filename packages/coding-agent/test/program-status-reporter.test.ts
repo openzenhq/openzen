@@ -1,5 +1,5 @@
-import type { AssistantMessage } from "@siderahq/pi-ai";
-import type { ProgramStatus, Terminal } from "@siderahq/pi-tui";
+import type { AssistantMessage } from "@openzenhq/pi-ai";
+import type { ProgramStatus, Terminal } from "@openzenhq/pi-tui";
 import { describe, expect, it } from "vitest";
 import { APP_NAME } from "../src/config.ts";
 import type { AgentSessionEvent } from "../src/core/agent-session.ts";

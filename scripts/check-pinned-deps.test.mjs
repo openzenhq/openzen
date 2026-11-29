@@ -19,20 +19,20 @@ async function check(t, manifest) {
 test("rejects internal and external registry dependency ranges in every direct dependency section", async (t) => {
 	const result = await check(t, {
 		dependencies: {
-			"@siderahq/pi-codemode": "^1.2.0",
+			"@openzenhq/pi-codemode": "^1.2.0",
 			"@earendil-works/chord": "~1.2.0",
 			external: "^1.0.0",
 		},
-		devDependencies: { "@siderahq/pi-ai": "1.x" },
-		optionalDependencies: { "@siderahq/pi-tui": "*" },
+		devDependencies: { "@openzenhq/pi-ai": "1.x" },
+		optionalDependencies: { "@openzenhq/pi-tui": "*" },
 	});
 	assert.equal(result.status, 1);
 	for (const dependency of [
-		"dependencies.@siderahq/pi-codemode",
+		"dependencies.@openzenhq/pi-codemode",
 		"dependencies.@earendil-works/chord",
 		"dependencies.external",
-		"devDependencies.@siderahq/pi-ai",
-		"optionalDependencies.@siderahq/pi-tui",
+		"devDependencies.@openzenhq/pi-ai",
+		"optionalDependencies.@openzenhq/pi-tui",
 	]) {
 		assert.ok(result.stderr.includes(`${dependency} must be pinned`), result.stderr);
 	}
@@ -41,22 +41,22 @@ test("rejects internal and external registry dependency ranges in every direct d
 test("accepts exact internal and external versions, exact registry aliases, and non-registry specifiers", async (t) => {
 	const result = await check(t, {
 		dependencies: {
-			"@siderahq/pi-codemode": "1.2.0",
+			"@openzenhq/pi-codemode": "1.2.0",
 			"@earendil-works/chord": "1.2.0",
 			external: "1.0.0",
-			alias: "npm:@siderahq/pi-ai@1.1.0",
+			alias: "npm:@openzenhq/pi-ai@1.1.0",
 			local: "file:../local",
 			workspace: "workspace:*",
 		},
-		devDependencies: { "@siderahq/pi-ai": "1.2.0" },
-		optionalDependencies: { "@siderahq/pi-tui": "1.2.0-rc.1" },
+		devDependencies: { "@openzenhq/pi-ai": "1.2.0" },
+		optionalDependencies: { "@openzenhq/pi-tui": "1.2.0-rc.1" },
 	});
 	assert.equal(result.status, 0, result.stderr);
 });
 
 test("rejects registry alias ranges", async (t) => {
 	const result = await check(t, {
-		dependencies: { alias: "npm:@siderahq/pi-ai@^1.2.0" },
+		dependencies: { alias: "npm:@openzenhq/pi-ai@^1.2.0" },
 	});
 	assert.equal(result.status, 1);
 	assert.match(result.stderr, /dependencies\.alias must be pinned/);

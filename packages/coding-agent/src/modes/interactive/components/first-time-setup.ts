@@ -1,4 +1,4 @@
-import { Container, getKeybindings, Spacer, Text } from "@siderahq/pi-tui";
+import { Container, getKeybindings, Spacer, Text } from "@openzenhq/pi-tui";
 import { APP_NAME } from "../../../config.ts";
 import { theme } from "../theme/theme.ts";
 import { DynamicBorder } from "./dynamic-border.ts";

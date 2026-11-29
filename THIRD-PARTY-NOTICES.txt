@@ -1,13 +1,13 @@
-Sidera third-party notices
+OpenZen third-party notices
 ==========================
 
-Sidera is a fork of Pi (https://github.com/earendil-works/pi).
+OpenZen is a fork of Pi (https://github.com/earendil-works/pi).
 
 Upstream copyright
 ------------------
 
 Pi is Copyright (c) 2026 Earendil Inc. and is distributed under the MIT license, reproduced in
-LICENSE. Sidera keeps that license and copyright notice, and this file records the attribution
+LICENSE. OpenZen keeps that license and copyright notice, and this file records the attribution
 required by it.
 
 Upstream base
@@ -25,14 +25,14 @@ commit.
 Bundled and third-party dependencies
 ------------------------------------
 
-Sidera's published package bundles its own workspace packages at build time. External npm
+OpenZen's published package bundles its own workspace packages at build time. External npm
 dependencies keep their own licenses; run `npm ls --all` in a checkout, or read
 `package-lock.json`, for the exact set and versions.
 
 Names and marks
 ---------------
 
-Sidera does not use Pi's name, logo, or other marks, and is not affiliated with or endorsed by
+OpenZen does not use Pi's name, logo, or other marks, and is not affiliated with or endorsed by
 Earendil Inc. Package names that still contain `pi` and the `@earendil-works/*` module names refer
 to code inherited from the upstream base or to compatibility aliases for extensions written against
 it.

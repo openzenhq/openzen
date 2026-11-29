@@ -1,5 +1,5 @@
 import { join, resolve } from "node:path";
-import { resetCapabilitiesCache, setCapabilities, Text, type TUI, type TuiMouseEvent } from "@siderahq/pi-tui";
+import { resetCapabilitiesCache, setCapabilities, Text, type TUI, type TuiMouseEvent } from "@openzenhq/pi-tui";
 import { Type } from "typebox";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
@@ -695,17 +695,17 @@ describe("ToolExecutionComponent parity", () => {
 		},
 		{
 			title: "AGENTS.md",
-			path: join(process.cwd(), ".sidera", "AGENTS.md"),
+			path: join(process.cwd(), ".openzen", "AGENTS.md"),
 			content: "Hidden resource instructions",
-			compact: "read resource .sidera/AGENTS.md",
+			compact: "read resource .openzen/AGENTS.md",
 			hidden: "Hidden resource instructions",
 			absent: undefined,
 		},
 		{
 			title: "AGENTS.override.md",
-			path: join(process.cwd(), ".sidera", "AGENTS.override.md"),
+			path: join(process.cwd(), ".openzen", "AGENTS.override.md"),
 			content: "Hidden override instructions",
-			compact: "read resource .sidera/AGENTS.override.md",
+			compact: "read resource .openzen/AGENTS.override.md",
 			hidden: "Hidden override instructions",
 			absent: undefined,
 		},

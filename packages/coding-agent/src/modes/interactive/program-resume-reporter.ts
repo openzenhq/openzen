@@ -3,7 +3,7 @@ import {
 	formatProgramResumeClear,
 	type ProgramResumeCommand,
 	type Terminal,
-} from "@siderahq/pi-tui";
+} from "@openzenhq/pi-tui";
 
 /**
  * Tells the terminal how to resume the current session after the terminal restarts (OSC 7577). Only created

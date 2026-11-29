@@ -7,7 +7,7 @@ import {
 	type SchemaTelemetrySpan,
 	type TelemetryMetrics,
 	type TelemetrySpan,
-} from "@siderahq/pi-telemetry";
+} from "@openzenhq/pi-telemetry";
 import type { LazyStreamObserver } from "./api/lazy.ts";
 import type { Api, Model } from "./types.ts";
 import { ownedSlice } from "./utils/text.ts";

@@ -1,5 +1,5 @@
-import type { Api, Model, ModelsRefreshResult } from "@siderahq/pi-ai";
-import { setKeybindings, type TUI } from "@siderahq/pi-tui";
+import type { Api, Model, ModelsRefreshResult } from "@openzenhq/pi-ai";
+import { setKeybindings, type TUI } from "@openzenhq/pi-tui";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { KeybindingsManager } from "../../../src/core/keybindings.ts";
 import type { ScopedModelsSelectorComponent } from "../../../src/modes/interactive/components/scoped-models-selector.ts";

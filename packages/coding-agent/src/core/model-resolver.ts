@@ -2,8 +2,8 @@
  * Model resolution, scoping, and initial selection
  */
 
-import type { ThinkingLevel } from "@siderahq/pi-agent-core";
-import { type Api, type AuthOperationOptions, type KnownProvider, type Model, modelsAreEqual } from "@siderahq/pi-ai";
+import type { ThinkingLevel } from "@openzenhq/pi-agent-core";
+import { type Api, type AuthOperationOptions, type KnownProvider, type Model, modelsAreEqual } from "@openzenhq/pi-ai";
 import { minimatch } from "minimatch";
 import { isValidThinkingLevel } from "../cli/args.ts";
 import { DEFAULT_THINKING_LEVEL } from "./defaults.ts";

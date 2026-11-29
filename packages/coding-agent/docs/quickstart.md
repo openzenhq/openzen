@@ -1,18 +1,18 @@
 # Quickstart
 
-Sidera runs in your terminal and works with files on your machine. To use it, you need access to a model through a supported provider. This can be a subscription, an API key, or a local model.
+OpenZen runs in your terminal and works with files on your machine. To use it, you need access to a model through a supported provider. This can be a subscription, an API key, or a local model.
 
 For native Windows setup, read [Windows Setup](windows.md). For Android, read [Termux Setup](termux.md).
 
-## 1. Install Sidera
+## 1. Install OpenZen
 
-Install Sidera from npm. This requires Node.js 22.19 or newer:
+Install OpenZen from npm. This requires Node.js 22.19 or newer:
 
 ```bash
-npm install -g --ignore-scripts sidera
+npm install -g --ignore-scripts openzen
 ```
 
-Sidera does not require dependency lifecycle scripts for a normal npm installation.
+OpenZen does not require dependency lifecycle scripts for a normal npm installation.
 
 With Nix on macOS or Linux, install the latest release from Pi's flake. Nix builds Pi from source:
 

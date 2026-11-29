@@ -1,4 +1,4 @@
-import type { ImageContent, ModelImageResizeOptions, TextContent } from "@siderahq/pi-ai";
+import type { ImageContent, ModelImageResizeOptions, TextContent } from "@openzenhq/pi-ai";
 import { processImage } from "./image-process.ts";
 
 export type ToolResultContent = TextContent | ImageContent;

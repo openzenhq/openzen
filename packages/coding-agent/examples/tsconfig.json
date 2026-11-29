@@ -1,86 +1,86 @@
 // Type-checks the example extensions against the modules extensions see at run time (core/extensions/virtual-modules.ts):
-// "@siderahq/pi-ai" is the extension view, which adds TypeBox's Type, Static and TSchema to the compat entry (the
-// view imports "@siderahq/pi-ai/compat", so that path stays the package's own).
+// "@openzenhq/pi-ai" is the extension view, which adds TypeBox's Type, Static and TSchema to the compat entry (the
+// view imports "@openzenhq/pi-ai/compat", so that path stays the package's own).
 // The other paths repeat the root tsconfig.json; keep them in sync.
 // Also the test that imports the subagent example: it type-checks only against the extension view.
 {
 	"extends": "../../../tsconfig.json",
 	"compilerOptions": {
 		"paths": {
-			"@siderahq/pi-telemetry": [
+			"@openzenhq/pi-telemetry": [
 				"../../../packages/telemetry/src/index.ts"
 			],
-			"@siderahq/pi-telemetry/testing": [
+			"@openzenhq/pi-telemetry/testing": [
 				"../../../packages/telemetry/src/testing/index.ts"
 			],
-			"@siderahq/pi-telemetry/render": [
+			"@openzenhq/pi-telemetry/render": [
 				"../../../packages/telemetry/src/render.ts"
 			],
-			"@siderahq/pi-codemode": [
+			"@openzenhq/pi-codemode": [
 				"../../../packages/codemode/src/index.ts"
 			],
-			"@siderahq/pi-codemode/cloudflare": [
+			"@openzenhq/pi-codemode/cloudflare": [
 				"../../../packages/codemode/src/cloudflare.ts"
 			],
-			"@siderahq/pi-codemode/declarations": [
+			"@openzenhq/pi-codemode/declarations": [
 				"../../../packages/codemode/src/declarations.ts"
 			],
-			"@siderahq/pi-codemode/portable": [
+			"@openzenhq/pi-codemode/portable": [
 				"../../../packages/codemode/src/portable.ts"
 			],
-			"@siderahq/pi-codemode/source": [
+			"@openzenhq/pi-codemode/source": [
 				"../../../packages/codemode/src/source.ts"
 			],
-			"@siderahq/pi-codemode/worker": [
+			"@openzenhq/pi-codemode/worker": [
 				"../../../packages/codemode/src/runtime/worker.ts"
 			],
-			"@siderahq/pi-schema": [
+			"@openzenhq/pi-schema": [
 				"../../../packages/schema/src/index.ts"
 			],
-			"@siderahq/pi-schema/formats": [
+			"@openzenhq/pi-schema/formats": [
 				"../../../packages/schema/src/formats/index.ts"
 			],
-			"@siderahq/pi-mcp": [
+			"@openzenhq/pi-mcp": [
 				"../../../packages/mcp/src/index.ts"
 			],
-			"@siderahq/pi-mcp/oauth": [
+			"@openzenhq/pi-mcp/oauth": [
 				"../../../packages/mcp/src/oauth/index.ts"
 			],
-			"@siderahq/pi-mcp/testing": [
+			"@openzenhq/pi-mcp/testing": [
 				"../../../packages/mcp/src/testing/index.ts"
 			],
-			"@siderahq/pi-ai": [
+			"@openzenhq/pi-ai": [
 				"../../../packages/coding-agent/src/core/extensions/pi-ai-extension-view.ts"
 			],
-			"@siderahq/pi-ai/oauth": [
+			"@openzenhq/pi-ai/oauth": [
 				"../../../packages/ai/src/oauth.ts"
 			],
-			"@siderahq/pi-ai/*": [
+			"@openzenhq/pi-ai/*": [
 				"../../../packages/ai/src/*.ts",
 				"../../../packages/ai/src/providers/*.ts"
 			],
-			"@siderahq/pi-ai/dist/*": [
+			"@openzenhq/pi-ai/dist/*": [
 				"../../../packages/ai/src/*"
 			],
-			"@siderahq/pi-agent-core": [
+			"@openzenhq/pi-agent-core": [
 				"../../../packages/agent/src/index.ts"
 			],
-			"sidera": [
+			"openzen": [
 				"../../../packages/coding-agent/src/index.ts"
 			],
-			"sidera/hooks": [
+			"openzen/hooks": [
 				"../../../packages/coding-agent/src/core/hooks/index.ts"
 			],
-			"sidera/*": [
+			"openzen/*": [
 				"../../../packages/coding-agent/src/*"
 			],
 			"typebox": [
 				"../../../node_modules/typebox"
 			],
-			"@siderahq/pi-tui": [
+			"@openzenhq/pi-tui": [
 				"../../../packages/tui/src/index.ts"
 			],
-			"@siderahq/pi-tui/*": [
+			"@openzenhq/pi-tui/*": [
 				"../../../packages/tui/src/*"
 			],
 			"@mariozechner/pi-ai": [

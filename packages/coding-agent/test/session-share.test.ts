@@ -131,7 +131,7 @@ describe("shareSession", () => {
 			"--public=false",
 			expect.any(String),
 		]);
-		expect(statuses[0]).toContain("https://sidera.dev/session/#forced-gist");
+		expect(statuses[0]).toContain("https://openzen.dev/session/#forced-gist");
 	});
 
 	// #10585: /share runs from the editor's submit handler, so a full or unwritable temp dir must not throw.

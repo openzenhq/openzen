@@ -1752,7 +1752,7 @@ describe("TuiAltScreen", () => {
 		for (const { line, needle } of [
 			{ line: "extensions/starline/fixed-editor/compositor.ts", needle: "starline" },
 			{ line: "earendil-works/pi-tui", needle: "works" },
-			{ line: "~/.sidera/agent/settings.json", needle: "agent" },
+			{ line: "~/.openzen/agent/settings.json", needle: "agent" },
 			{ line: "~\\Documents\\pi", needle: "Documents" },
 			{ line: "foo+bar", needle: "bar" },
 		]) {

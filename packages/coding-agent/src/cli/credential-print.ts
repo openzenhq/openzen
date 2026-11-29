@@ -1,4 +1,4 @@
-import type { Api, CredentialInfo, Model } from "@siderahq/pi-ai";
+import type { Api, CredentialInfo, Model } from "@openzenhq/pi-ai";
 import { resolveCliModel, resolveModelReference } from "../core/model-resolver.ts";
 import type { ModelRuntime } from "../core/model-runtime.ts";
 import type { Args } from "./args.ts";

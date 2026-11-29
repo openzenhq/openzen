@@ -10,7 +10,7 @@ import {
 	normalizeContext,
 	PI_ATTRIBUTION,
 	type SimpleStreamOptions,
-} from "@siderahq/pi-ai";
+} from "@openzenhq/pi-ai";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { VERSION } from "../src/config.ts";
 import { AuthStorage } from "../src/core/auth-storage.ts";
@@ -127,7 +127,7 @@ describe("createAgentSession client identity", () => {
 		}
 	}
 
-	it("identifies Sidera with a detailed User-Agent and attribution as a CLI agent", async () => {
+	it("identifies OpenZen with a detailed User-Agent and attribution as a CLI agent", async () => {
 		const model = createModel("openrouter", "https://openrouter.ai/api/v1");
 		const options = await captureOptions(model);
 
@@ -137,8 +137,8 @@ describe("createAgentSession client identity", () => {
 			attribution: PI_ATTRIBUTION,
 		});
 		expect(getAttributionHeaders(model, options?.identity)).toEqual({
-			"HTTP-Referer": "https://sidera.dev",
-			"X-OpenRouter-Title": "sidera",
+			"HTTP-Referer": "https://openzen.dev",
+			"X-OpenRouter-Title": "openzen",
 			"X-OpenRouter-Categories": "cli-agent",
 		});
 	});
@@ -152,13 +152,13 @@ describe("createAgentSession client identity", () => {
 			attribution: PI_ATTRIBUTION,
 		});
 		expect(getAttributionHeaders(nvidiaModel, nvidiaOptions?.identity)).toEqual({
-			"X-BILLING-INVOKE-ORIGIN": "Sidera",
+			"X-BILLING-INVOKE-ORIGIN": "Openzen",
 		});
 
 		const opencodeModel = createModel("opencode", "https://opencode.ai/zen/v1");
 		const opencodeOptions = await captureOptions(opencodeModel);
 		expect(getAttributionHeaders(opencodeModel, opencodeOptions?.identity)).toEqual({
-			"x-opencode-client": "sidera",
+			"x-opencode-client": "openzen",
 		});
 	});
 

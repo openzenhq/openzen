@@ -6,8 +6,8 @@ import {
 	type AutocompleteProvider,
 	type AutocompleteSuggestions,
 	fuzzyFilter,
-} from "@siderahq/pi-tui";
-import type { ExtensionAPI } from "sidera";
+} from "@openzenhq/pi-tui";
+import type { ExtensionAPI } from "openzen";
 
 type GitHubIssue = {
 	number: number;

@@ -1,4 +1,4 @@
-import { fauxAssistantMessage } from "@siderahq/pi-ai";
+import { fauxAssistantMessage } from "@openzenhq/pi-ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { assistantMsg, userMsg } from "../../utilities.ts";
 import { createHarness, getMessageText, getUserTexts, type Harness } from "../harness.ts";

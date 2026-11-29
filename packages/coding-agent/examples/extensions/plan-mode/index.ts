@@ -12,10 +12,10 @@
  * - Progress tracking widget during execution
  */
 
-import type { AgentMessage } from "@siderahq/pi-agent-core";
-import type { AssistantMessage, TextContent } from "@siderahq/pi-ai";
-import { Key } from "@siderahq/pi-tui";
-import type { ExtensionAPI, ExtensionContext } from "sidera";
+import type { AgentMessage } from "@openzenhq/pi-agent-core";
+import type { AssistantMessage, TextContent } from "@openzenhq/pi-ai";
+import { Key } from "@openzenhq/pi-tui";
+import type { ExtensionAPI, ExtensionContext } from "openzen";
 import { allStepsComplete, extractTodoItems, isSafeCommand, markCompletedSteps, type TodoItem } from "./utils.ts";
 
 // Tools

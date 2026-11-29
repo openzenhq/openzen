@@ -8,8 +8,8 @@
  * - Edge case tests (wide chars, styled text, emoji)
  */
 
-import { CURSOR_MARKER, type Focusable, matchesKey, renderFakeCursor, visibleWidth } from "@siderahq/pi-tui";
-import type { ExtensionAPI, ExtensionCommandContext, Theme } from "sidera";
+import { CURSOR_MARKER, type Focusable, matchesKey, renderFakeCursor, visibleWidth } from "@openzenhq/pi-tui";
+import type { ExtensionAPI, ExtensionCommandContext, Theme } from "openzen";
 
 export default function (pi: ExtensionAPI) {
 	pi.registerCommand("overlay-test", {

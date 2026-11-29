@@ -17,10 +17,10 @@ export default defineConfig({
 	resolve: {
 		conditions: ["source"],
 		alias: [
-			{ find: /^@siderahq\/pi-telemetry$/, replacement: telemetrySrcIndex },
-			{ find: /^@siderahq\/pi-agent-core$/, replacement: agentSrcIndex },
-			{ find: /^@siderahq\/pi-ai$/, replacement: aiSrcIndex },
-			{ find: /^@siderahq\/pi-ai\/compat$/, replacement: aiSrcCompat },
+			{ find: /^@openzenhq\/pi-telemetry$/, replacement: telemetrySrcIndex },
+			{ find: /^@openzenhq\/pi-agent-core$/, replacement: agentSrcIndex },
+			{ find: /^@openzenhq\/pi-ai$/, replacement: aiSrcIndex },
+			{ find: /^@openzenhq\/pi-ai\/compat$/, replacement: aiSrcCompat },
 		],
 	},
 	ssr: { resolve: { conditions: ["source"] } },

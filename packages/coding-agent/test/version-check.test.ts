@@ -42,16 +42,16 @@ describe("version checks", () => {
 		await expect(checkForNewPiVersion("1.2.2")).resolves.toEqual({ version: "1.2.3" });
 	});
 
-	it("uses the sidera.dev version check api with a sidera user agent", async () => {
+	it("uses the openzen.dev version check api with a openzen user agent", async () => {
 		const fetchMock = vi.fn(async () => Response.json({ version: "1.2.4" }));
 		vi.stubGlobal("fetch", fetchMock);
 
 		await expect(getLatestPiVersion("1.2.3")).resolves.toBe("1.2.4");
 		expect(fetchMock).toHaveBeenCalledWith(
-			"https://sidera.dev/api/latest-version",
+			"https://openzen.dev/api/latest-version",
 			expect.objectContaining({
 				headers: expect.objectContaining({
-					"User-Agent": expect.stringMatching(/^sidera\/1\.2\.3 /),
+					"User-Agent": expect.stringMatching(/^openzen\/1\.2\.3 /),
 					accept: "application/json",
 				}),
 			}),

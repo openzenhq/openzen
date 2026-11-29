@@ -1,6 +1,6 @@
-import { Agent } from "@siderahq/pi-agent-core";
-import { createModels } from "@siderahq/pi-ai";
-import { anthropicProvider } from "@siderahq/pi-ai/providers/anthropic";
+import { Agent } from "@openzenhq/pi-agent-core";
+import { createModels } from "@openzenhq/pi-ai";
+import { anthropicProvider } from "@openzenhq/pi-ai/providers/anthropic";
 
 const models = createModels();
 models.setProvider(anthropicProvider());

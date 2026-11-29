@@ -1,6 +1,6 @@
 import { stripVTControlCharacters } from "node:util";
-import type { AgentToolResult } from "@siderahq/pi-agent-core";
-import type { Component, TUI } from "@siderahq/pi-tui";
+import type { AgentToolResult } from "@openzenhq/pi-agent-core";
+import type { Component, TUI } from "@openzenhq/pi-tui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ToolRenderContext } from "../src/core/extensions/types.ts";
 import { codemodeRenderers } from "../src/extensions/codemode/renderer.ts";

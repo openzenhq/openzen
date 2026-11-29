@@ -1,13 +1,13 @@
-import * as bundledPiAgentCore from "@siderahq/pi-agent-core";
-import * as bundledPiAiModels from "@siderahq/pi-ai/models";
-import * as bundledPiAiOauth from "@siderahq/pi-ai/oauth";
-import * as bundledPiAiProviders from "@siderahq/pi-ai/providers/all";
-import * as bundledPiTui from "@siderahq/pi-tui";
+import * as bundledPiAgentCore from "@openzenhq/pi-agent-core";
+import * as bundledPiAiModels from "@openzenhq/pi-ai/models";
+import * as bundledPiAiOauth from "@openzenhq/pi-ai/oauth";
+import * as bundledPiAiProviders from "@openzenhq/pi-ai/providers/all";
+import * as bundledPiTui from "@openzenhq/pi-tui";
 import * as bundledTypebox from "typebox";
 import * as bundledTypeboxCompile from "typebox/compile";
 import * as bundledTypeboxValue from "typebox/value";
 // This import is safe because loader.ts exports are not re-exported from index.ts.
-// Extensions can therefore import from sidera.
+// Extensions can therefore import from openzen.
 import * as bundledPiCodingAgent from "../../index.ts";
 import * as bundledPiAiExtensionView from "./pi-ai-extension-view.ts";
 
@@ -19,18 +19,18 @@ export const VIRTUAL_MODULES: Record<string, unknown> = {
 	"@sinclair/typebox": bundledTypebox,
 	"@sinclair/typebox/compile": bundledTypeboxCompile,
 	"@sinclair/typebox/value": bundledTypeboxValue,
-	"@siderahq/pi-agent-core": bundledPiAgentCore,
-	"@siderahq/pi-tui": bundledPiTui,
+	"@openzenhq/pi-agent-core": bundledPiAgentCore,
+	"@openzenhq/pi-tui": bundledPiTui,
 	// Extensions resolve the pi-ai root to the compat entrypoint (a strict
 	// superset of the core entrypoint) plus TypeBox's Type, Static and TSchema:
 	// existing extensions using the old global API and pi-ai's former TypeBox
 	// re-exports keep working.
-	"@siderahq/pi-ai": bundledPiAiExtensionView,
-	"@siderahq/pi-ai/compat": bundledPiAiExtensionView,
-	"@siderahq/pi-ai/models": bundledPiAiModels,
-	"@siderahq/pi-ai/oauth": bundledPiAiOauth,
-	"@siderahq/pi-ai/providers/all": bundledPiAiProviders,
-	sidera: bundledPiCodingAgent,
+	"@openzenhq/pi-ai": bundledPiAiExtensionView,
+	"@openzenhq/pi-ai/compat": bundledPiAiExtensionView,
+	"@openzenhq/pi-ai/models": bundledPiAiModels,
+	"@openzenhq/pi-ai/oauth": bundledPiAiOauth,
+	"@openzenhq/pi-ai/providers/all": bundledPiAiProviders,
+	openzen: bundledPiCodingAgent,
 	// Upstream scopes: extensions written for pi keep importing these names, so they resolve to this
 	// build's modules instead of an installed pi package.
 	"@earendil-works/pi-agent-core": bundledPiAgentCore,

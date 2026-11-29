@@ -1,14 +1,14 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AgentTool } from "@siderahq/pi-agent-core";
+import type { AgentTool } from "@openzenhq/pi-agent-core";
 import {
 	fauxAssistantMessage,
 	fauxToolCall,
 	getCurrentSystemPrompt,
 	type Model,
 	type TranscriptContext,
-} from "@siderahq/pi-ai";
+} from "@openzenhq/pi-ai";
 import { Type } from "typebox";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BeforeAgentStartEvent, ExtensionAPI, InputEvent } from "../../src/core/extensions/index.ts";

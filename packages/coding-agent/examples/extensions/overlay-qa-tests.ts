@@ -19,10 +19,10 @@
  *   /overlay-streaming  - Multiple input panels with simulated streaming (Tab to cycle focus)
  */
 
-import type { Component, OverlayAnchor, OverlayHandle, OverlayOptions, TUI } from "@siderahq/pi-tui";
-import { Input, matchesKey, truncateToWidth, visibleWidth } from "@siderahq/pi-tui";
+import type { Component, OverlayAnchor, OverlayHandle, OverlayOptions, TUI } from "@openzenhq/pi-tui";
+import { Input, matchesKey, truncateToWidth, visibleWidth } from "@openzenhq/pi-tui";
 import { spawn } from "child_process";
-import type { ExtensionAPI, ExtensionCommandContext, Theme } from "sidera";
+import type { ExtensionAPI, ExtensionCommandContext, Theme } from "openzen";
 
 // Global handle for toggle demo (in real code, use a more elegant pattern)
 let globalToggleHandle: OverlayHandle | null = null;

@@ -14,7 +14,7 @@ import {
 	type ToolCall,
 	ToolCallArgumentsStream,
 	type TranscriptContext,
-} from "@siderahq/pi-ai";
+} from "@openzenhq/pi-ai";
 
 /**
  * Proxy event types - server sends these with partial field stripped to reduce bandwidth.

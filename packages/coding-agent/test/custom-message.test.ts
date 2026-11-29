@@ -1,4 +1,4 @@
-import { Text } from "@siderahq/pi-tui";
+import { Text } from "@openzenhq/pi-tui";
 import { describe, expect, test } from "vitest";
 import type { MarkdownTransformContext, MessageRenderer, MessageRenderOptions } from "../src/core/extensions/types.ts";
 import type { CustomMessage } from "../src/core/messages.ts";

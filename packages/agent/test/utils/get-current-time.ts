@@ -1,4 +1,4 @@
-import { obj, opt, type Static, str } from "@siderahq/pi-schema";
+import { obj, opt, type Static, str } from "@openzenhq/pi-schema";
 import type { AgentTool, AgentToolResult } from "../../src/types.ts";
 
 export interface GetCurrentTimeResult extends AgentToolResult<{ utcTimestamp: number }> {}

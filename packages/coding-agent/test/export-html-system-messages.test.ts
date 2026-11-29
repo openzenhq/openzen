@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { getSystemMessageText, renderSystemMessageUpdate, type SystemMessage } from "@siderahq/pi-ai";
+import { getSystemMessageText, renderSystemMessageUpdate, type SystemMessage } from "@openzenhq/pi-ai";
 import { describe, expect, it } from "vitest";
 
 interface SystemHelpers {

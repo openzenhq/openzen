@@ -1,5 +1,5 @@
 {
-	"name": "@siderahq/pi-tui",
+	"name": "@openzenhq/pi-tui",
 	"version": "0.0.1",
 	"private": true,
 	"description": "Terminal User Interface library with differential rendering for efficient text-based applications",

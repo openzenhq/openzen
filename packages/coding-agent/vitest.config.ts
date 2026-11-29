@@ -21,8 +21,8 @@ export default mergeConfig(
 		},
 		resolve: {
 			alias: [
-				{ find: /^@siderahq\/pi-ai$/, replacement: workspaceSourcePaths.aiIndex },
-				{ find: /^@siderahq\/pi-agent-core$/, replacement: workspaceSourcePaths.agentIndex },
+				{ find: /^@openzenhq\/pi-ai$/, replacement: workspaceSourcePaths.aiIndex },
+				{ find: /^@openzenhq\/pi-agent-core$/, replacement: workspaceSourcePaths.agentIndex },
 				{ find: /^@mariozechner\/pi-ai$/, replacement: workspaceSourcePaths.aiIndex },
 				{ find: /^@mariozechner\/pi-ai\/oauth$/, replacement: workspaceSourcePaths.aiOAuth },
 				{ find: /^@mariozechner\/pi-agent-core$/, replacement: workspaceSourcePaths.agentIndex },

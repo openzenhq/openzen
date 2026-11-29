@@ -9,7 +9,7 @@ import {
 	type SelectListLayoutOptions,
 	Spacer,
 	Text,
-} from "@siderahq/pi-tui";
+} from "@openzenhq/pi-tui";
 import { getSelectListTheme, theme } from "../theme/theme.ts";
 import { keyText } from "./keybinding-hints.ts";
 

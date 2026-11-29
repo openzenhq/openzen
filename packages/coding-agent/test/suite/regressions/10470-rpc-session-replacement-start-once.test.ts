@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fauxAssistantMessage, registerFauxProvider } from "@siderahq/pi-ai/compat";
+import { fauxAssistantMessage, registerFauxProvider } from "@openzenhq/pi-ai/compat";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
 	type AgentSessionRuntime,

@@ -17,9 +17,9 @@
  * separate variables. Only the agent cursor is ever exposed to the agent.
  */
 
-import { StringEnum } from "@siderahq/pi-ai";
-import { type Component, matchesKey, Text, truncateToWidth, visibleWidth } from "@siderahq/pi-tui";
-import type { ExtensionAPI, ExtensionContext, Theme, ToolExecutionMode } from "sidera";
+import { StringEnum } from "@openzenhq/pi-ai";
+import { type Component, matchesKey, Text, truncateToWidth, visibleWidth } from "@openzenhq/pi-tui";
+import type { ExtensionAPI, ExtensionContext, Theme, ToolExecutionMode } from "openzen";
 import { Type } from "typebox";
 
 // Thrown from the tool on illegal actions. The agent runtime surfaces thrown

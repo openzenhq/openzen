@@ -4,8 +4,8 @@
  * Exposes /tui to show TUI redraw stats.
  */
 
-import type { ExtensionAPI } from "sidera";
-import { Text } from "@siderahq/pi-tui";
+import type { ExtensionAPI } from "openzen";
+import { Text } from "@openzenhq/pi-tui";
 
 export default function (pi: ExtensionAPI) {
 	pi.registerCommand("tui", {

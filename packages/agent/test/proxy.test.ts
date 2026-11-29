@@ -1,5 +1,5 @@
-import type { AssistantMessage, AssistantMessageEvent, Model } from "@siderahq/pi-ai";
-import { normalizeContext } from "@siderahq/pi-ai";
+import type { AssistantMessage, AssistantMessageEvent, Model } from "@openzenhq/pi-ai";
+import { normalizeContext } from "@openzenhq/pi-ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type ProxyAssistantMessageEvent, streamProxy } from "../src/proxy.ts";
 

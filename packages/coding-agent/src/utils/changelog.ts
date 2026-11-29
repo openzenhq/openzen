@@ -8,7 +8,7 @@ export interface ChangelogEntry {
 	content: string;
 }
 
-const GITHUB_REPO = "siderahq/sidera";
+const GITHUB_REPO = "openzenhq/openzen";
 const CHANGELOG_LINK_BASE_PATH = "packages/coding-agent";
 const LEGACY_REPO_RE = /^https:\/\/github\.com\/(?:badlogic|earendil-works)\/pi-mono(?=\/|$)/;
 const URL_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;

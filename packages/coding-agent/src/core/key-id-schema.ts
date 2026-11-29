@@ -1,4 +1,4 @@
-import { Key, type KeyId } from "@siderahq/pi-tui";
+import { Key, type KeyId } from "@openzenhq/pi-tui";
 import { type TSchemaOptions, Type } from "typebox";
 
 const modifiers = ["ctrl", "shift", "alt", "super"] as const;

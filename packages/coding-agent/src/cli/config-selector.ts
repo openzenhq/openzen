@@ -2,7 +2,7 @@
  * TUI config selector for `pi config` command
  */
 
-import { ProcessTerminal, setKeybindings, type TUI, TuiMainScreen } from "@siderahq/pi-tui";
+import { ProcessTerminal, setKeybindings, type TUI, TuiMainScreen } from "@openzenhq/pi-tui";
 import { KeybindingsManager } from "../core/keybindings.ts";
 import type { SettingsManager } from "../core/settings-manager.ts";
 import { ConfigSelectorComponent, type ScopedResolvedPaths } from "../modes/interactive/components/config-selector.ts";

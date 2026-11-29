@@ -1,6 +1,6 @@
-import type { ThinkingLevel } from "@siderahq/pi-agent-core";
-import type { Model } from "@siderahq/pi-ai";
-import type { ScrollViewScrollbar, TerminalCapabilities, WheelScrollLines } from "@siderahq/pi-tui";
+import type { ThinkingLevel } from "@openzenhq/pi-agent-core";
+import type { Model } from "@openzenhq/pi-ai";
+import type { ScrollViewScrollbar, TerminalCapabilities, WheelScrollLines } from "@openzenhq/pi-tui";
 import { randomUUID } from "crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { dirname, join } from "path";

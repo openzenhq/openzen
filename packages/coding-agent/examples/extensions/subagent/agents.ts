@@ -4,7 +4,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { CONFIG_DIR_NAME, getAgentDir, parseFrontmatter } from "sidera";
+import { CONFIG_DIR_NAME, getAgentDir, parseFrontmatter } from "openzen";
 
 export type AgentScope = "user" | "project" | "both";
 

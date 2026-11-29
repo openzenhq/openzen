@@ -1,5 +1,5 @@
-import type { CredentialInfo } from "@siderahq/pi-ai";
-import { replaceControlCharacters } from "@siderahq/pi-tui";
+import type { CredentialInfo } from "@openzenhq/pi-ai";
+import { replaceControlCharacters } from "@openzenhq/pi-tui";
 import { APP_NAME } from "../config.ts";
 import { CredentialSynchronizationError, type ModelRuntime } from "../core/model-runtime.ts";
 import { findMatchingProviders } from "../core/provider-matching.ts";

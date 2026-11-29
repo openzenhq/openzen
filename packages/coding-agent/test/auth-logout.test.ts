@@ -1,4 +1,4 @@
-import { type Credential, InMemoryModelsStore } from "@siderahq/pi-ai";
+import { type Credential, InMemoryModelsStore } from "@openzenhq/pi-ai";
 import { describe, expect, test, vi } from "vitest";
 import { runAuthLogout } from "../src/cli/auth-logout.ts";
 import { APP_NAME } from "../src/config.ts";

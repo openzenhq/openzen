@@ -19,7 +19,7 @@ import {
 	getAgentDir,
 	SessionManager,
 	SettingsManager,
-} from "sidera";
+} from "openzen";
 
 const cwd = process.cwd();
 

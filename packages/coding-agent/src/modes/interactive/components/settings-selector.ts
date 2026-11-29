@@ -1,5 +1,5 @@
-import type { ThinkingLevel } from "@siderahq/pi-agent-core";
-import { getSupportedThinkingLevels, type Model, type Transport } from "@siderahq/pi-ai";
+import type { ThinkingLevel } from "@openzenhq/pi-agent-core";
+import { getSupportedThinkingLevels, type Model, type Transport } from "@openzenhq/pi-ai";
 import {
 	type Component,
 	Container,
@@ -11,7 +11,7 @@ import {
 	Spacer,
 	Text,
 	type WheelScrollLines,
-} from "@siderahq/pi-tui";
+} from "@openzenhq/pi-tui";
 import { formatHttpIdleTimeoutMs, HTTP_IDLE_TIMEOUT_CHOICES } from "../../../core/http-dispatcher.ts";
 import { SETTINGS_DEFAULTS } from "../../../core/settings-defaults.ts";
 import {

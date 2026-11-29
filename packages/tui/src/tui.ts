@@ -581,7 +581,7 @@ export interface TUI extends Component {
 	}): Promise<TerminalColors>;
 }
 
-export const VIEWPORT_TUI = Symbol.for("@siderahq/pi-tui/viewport");
+export const VIEWPORT_TUI = Symbol.for("@openzenhq/pi-tui/viewport");
 
 export interface ViewportTUI extends TUI {
 	readonly [VIEWPORT_TUI]: true;

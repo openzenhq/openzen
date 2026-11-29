@@ -1,6 +1,6 @@
-# Sidera
+# OpenZen
 
-Sidera is a coding agent CLI: it reads, edits, and runs code in your project from the terminal.
+OpenZen is a coding agent CLI: it reads, edits, and runs code in your project from the terminal.
 
 It ships complete by default. Provider access, tools, session management, and the terminal UI are
 in the box, so getting started takes one install and a login rather than assembling a set of
@@ -8,27 +8,27 @@ extensions.
 
 ## Getting started
 
-Sidera requires Node.js 22.19 or newer.
+OpenZen requires Node.js 22.19 or newer.
 
 ```bash
-npm install -g --ignore-scripts sidera
+npm install -g --ignore-scripts openzen
 ```
 
 Start it in the directory where you want it to work:
 
 ```bash
 cd /path/to/project
-sidera
+openzen
 ```
 
-Run `/login` inside Sidera to connect a provider subscription or API key, then give it a task.
+Run `/login` inside OpenZen to connect a provider subscription or API key, then give it a task.
 
-Sidera keeps its configuration in `~/.sidera/`, and a project can add its own `.sidera/`
+OpenZen keeps its configuration in `~/.openzen/`, and a project can add its own `.openzen/`
 directory.
 
 ## Packages
 
-This monorepo builds the `sidera` CLI and the libraries it uses. Only `sidera` is published; the
+This monorepo builds the `openzen` CLI and the libraries it uses. Only `openzen` is published; the
 rest are bundled into it at build time.
 
 | Package | Description |
@@ -40,11 +40,11 @@ rest are bundled into it at build time.
 | **[@earendil-works/pi-tui](packages/tui)** | Terminal UI library with differential rendering |
 | **[@earendil-works/pi-codemode](packages/codemode)** | Sandboxed JavaScript execution |
 | **[@earendil-works/pi-mcp](packages/mcp)** | Model Context Protocol client |
-| **[sidera](packages/coding-agent)** | Interactive coding agent CLI |
+| **[openzen](packages/coding-agent)** | Interactive coding agent CLI |
 
 ## Permissions & Containerization
 
-Sidera does not include a built-in permission system for restricting filesystem, process, network,
+OpenZen does not include a built-in permission system for restricting filesystem, process, network,
 or credential access. By default, it runs with the permissions of the user and process that launched
 it.
 
@@ -52,10 +52,10 @@ If you need stronger boundaries, containerize or sandbox it. See
 [packages/coding-agent/docs/containerization.md](packages/coding-agent/docs/containerization.md) for
 three patterns:
 
-- **Gondolin extension**: keep `sidera` and provider auth on the host while routing built-in tools
+- **Gondolin extension**: keep `openzen` and provider auth on the host while routing built-in tools
   and `!` commands into a local Linux micro-VM.
-- **Plain Docker**: run the whole `sidera` process in a local container for simple isolation.
-- **OpenShell**: run the whole `sidera` process in a policy-controlled sandbox.
+- **Plain Docker**: run the whole `openzen` process in a local container for simple isolation.
+- **OpenShell**: run the whole `openzen` process in a policy-controlled sandbox.
 
 ## Contributing
 
@@ -70,7 +70,7 @@ npm run build         # Refresh model data, then build all packages
 npm run build:offline # Rebuild using existing model data without network access
 npm run check         # Lint, format, and type check
 ./test.sh             # Run tests (skips LLM-dependent tests without API keys)
-./sidera-test.sh      # Run sidera from sources (can be run from any directory)
+./openzen-test.sh      # Run openzen from sources (can be run from any directory)
 ```
 
 `npm run build` refreshes model data from the providers' catalogs, which needs network access. Use
@@ -81,7 +81,7 @@ npm run check         # Lint, format, and type check
 Build every public package into one coherent local artifact set:
 
 ```bash
-npm run pack:packages -- --out .artifacts/sidera-packages
+npm run pack:packages -- --out .artifacts/openzen-packages
 ```
 
 This refreshes model data before building `pi-ai`. To avoid network access when
@@ -92,7 +92,7 @@ its dependencies from the same artifact set. npm is the default:
 
 ```bash
 node scripts/use-local-packages.mjs \
-  --manifest .artifacts/sidera-packages/manifest.json \
+  --manifest .artifacts/openzen-packages/manifest.json \
   --consumer ../my-project \
   --package @earendil-works/pi-agent-core
 cd ../my-project
@@ -113,8 +113,8 @@ binaries:
 
 ```bash
 VERSION="<release-version>"
-tar -xzf "sidera-${VERSION}-source.tar.gz"
-cd "sidera-${VERSION}"
+tar -xzf "openzen-${VERSION}-source.tar.gz"
+cd "openzen-${VERSION}"
 ./scripts/build-binaries.sh --offline-model-data --platform linux-x64 --out "$PWD/out"
 ```
 
@@ -135,7 +135,7 @@ We treat npm dependency changes as reviewed code changes.
   import compatibility, and the generated coding-agent install lock.
 - Local release smoke tests and npm publication use the same tarball packer; npm publishes the
   validated tarballs rather than repacking workspace directories.
-- Local release installs, documented npm installs, and `sidera update --self` use `--ignore-scripts`
+- Local release installs, documented npm installs, and `openzen update --self` use `--ignore-scripts`
   where supported.
 - CI installs with `npm ci --ignore-scripts`, and a scheduled GitHub workflow runs
   `npm audit --omit=dev` plus `npm audit signatures --omit=dev`.
@@ -144,5 +144,5 @@ We treat npm dependency changes as reviewed code changes.
 
 ## License
 
-MIT. Sidera is derived from [Pi](https://github.com/earendil-works/pi), Copyright Earendil Inc.,
+MIT. OpenZen is derived from [Pi](https://github.com/earendil-works/pi), Copyright Earendil Inc.,
 under the MIT license. See [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

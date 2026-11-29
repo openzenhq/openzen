@@ -1,5 +1,5 @@
 import path from "node:path";
-import { mcpNamespace } from "@siderahq/pi-mcp";
+import { mcpNamespace } from "@openzenhq/pi-mcp";
 import { loadMcpConfig } from "../extensions/mcp/config.ts";
 import type { McpHttpServerConfig } from "./mcp-servers.ts";
 import { RADIUS_MCP_URL } from "./radius.ts";

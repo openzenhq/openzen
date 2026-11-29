@@ -31,13 +31,13 @@ import {
 	STATELESS_PROTOCOL_VERSION,
 	StdioTransport,
 	StreamableHttpTransport,
-} from "@siderahq/pi-mcp";
+} from "@openzenhq/pi-mcp";
 import {
 	type McpAuthProvider,
 	McpOAuthAuthorizationRequiredError,
 	type McpOAuthSettings,
 	type OAuthChallenge,
-} from "@siderahq/pi-mcp/oauth";
+} from "@openzenhq/pi-mcp/oauth";
 import { VERSION } from "../../config.ts";
 import { resolveConfigValueOrThrow, resolveHeadersOrThrow } from "../../core/resolve-config-value.ts";
 import { sliceTail } from "../../core/tools/truncate.ts";
@@ -47,7 +47,7 @@ import { createMcpAuthProvider, type McpOAuthCredentialStore } from "./oauth.ts"
 import type { McpResourceServer } from "./resources.ts";
 import type { McpToolCaller } from "./tools.ts";
 
-export { McpSignInCancelledError } from "@siderahq/pi-mcp/oauth";
+export { McpSignInCancelledError } from "@openzenhq/pi-mcp/oauth";
 export { McpServerLog } from "./log.ts";
 export { McpOAuthCredentialStore, signInMcpServer } from "./oauth.ts";
 

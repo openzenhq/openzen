@@ -45,8 +45,8 @@ packages/env/bin/
 packages/env/daemon/target/
 todo.md
 plans/
-.sidera/hf-sessions/
-.sidera/hf-sessions-backup/
-.sidera/settings.json
+.openzen/hf-sessions/
+.openzen/hf-sessions-backup/
+.openzen/settings.json
 collect.sh
 packages/agent/docs/extensions/pi-server-artifact/index.md

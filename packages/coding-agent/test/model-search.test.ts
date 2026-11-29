@@ -1,4 +1,4 @@
-import { fuzzyFilter } from "@siderahq/pi-tui";
+import { fuzzyFilter } from "@openzenhq/pi-tui";
 import { describe, expect, it } from "vitest";
 import { getDistinctModelName, getModelSelectorSearchText } from "../src/modes/interactive/model-search.ts";
 

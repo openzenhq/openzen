@@ -9,7 +9,7 @@ import {
 	type Static,
 	str,
 	union,
-} from "@siderahq/pi-schema";
+} from "@openzenhq/pi-schema";
 import { ModelCostSchema } from "./model-schema.ts";
 import { openObject, stringLiteral, stringRecord } from "./schema-builders.ts";
 

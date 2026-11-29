@@ -1,5 +1,5 @@
 import { stripVTControlCharacters } from "node:util";
-import { CURSOR_MARKER, setKeybindings, visibleWidth } from "@siderahq/pi-tui";
+import { CURSOR_MARKER, setKeybindings, visibleWidth } from "@openzenhq/pi-tui";
 import { beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { KeybindingsManager } from "../src/core/keybindings.ts";
 import type {

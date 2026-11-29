@@ -1,4 +1,4 @@
-import { Container, type SelectItem, SelectList, type SelectListLayoutOptions } from "@siderahq/pi-tui";
+import { Container, type SelectItem, SelectList, type SelectListLayoutOptions } from "@openzenhq/pi-tui";
 import { getSelectListTheme } from "../theme/theme.ts";
 import { DynamicBorder } from "./dynamic-border.ts";
 

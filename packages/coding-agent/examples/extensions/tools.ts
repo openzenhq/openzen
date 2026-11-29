@@ -9,9 +9,9 @@
  * 2. Use /tools to open the tool selector
  */
 
-import { Container, type SettingItem, SettingsList } from "@siderahq/pi-tui";
-import type { ExtensionAPI, ExtensionContext, ToolInfo } from "sidera";
-import { getSettingsListTheme } from "sidera";
+import { Container, type SettingItem, SettingsList } from "@openzenhq/pi-tui";
+import type { ExtensionAPI, ExtensionContext, ToolInfo } from "openzen";
+import { getSettingsListTheme } from "openzen";
 
 // State persisted to session
 interface ToolsState {

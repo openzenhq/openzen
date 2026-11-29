@@ -7,7 +7,7 @@
  * Usage: /session-name [name] - set or show session name
  */
 
-import type { ExtensionAPI } from "sidera";
+import type { ExtensionAPI } from "openzen";
 
 export default function (pi: ExtensionAPI) {
 	pi.registerCommand("session-name", {

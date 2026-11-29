@@ -5,8 +5,8 @@
  * (logo + keybinding hints) with a custom component showing the pi mascot.
  */
 
-import type { ExtensionAPI, Theme } from "sidera";
-import { VERSION } from "sidera";
+import type { ExtensionAPI, Theme } from "openzen";
+import { VERSION } from "openzen";
 
 // --- PI MASCOT ---
 // Based on pi_mascot.ts - the pi agent character

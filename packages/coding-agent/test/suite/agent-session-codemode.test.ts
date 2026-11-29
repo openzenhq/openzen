@@ -1,6 +1,6 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AgentTool } from "@siderahq/pi-agent-core";
+import type { AgentTool } from "@openzenhq/pi-agent-core";
 import {
 	type AssistantImages,
 	type ClassifierModel,
@@ -12,8 +12,8 @@ import {
 	type ImageModel,
 	type ImagesContext,
 	type TranscriptContext,
-} from "@siderahq/pi-ai";
-import type { ToolResultMessage, Usage } from "@siderahq/pi-ai/compat";
+} from "@openzenhq/pi-ai";
+import type { ToolResultMessage, Usage } from "@openzenhq/pi-ai/compat";
 import { Type } from "typebox";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ExtensionAPI } from "../../src/core/extensions/types.ts";

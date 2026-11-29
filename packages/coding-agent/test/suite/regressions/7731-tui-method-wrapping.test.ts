@@ -1,4 +1,4 @@
-import type { TUI } from "@siderahq/pi-tui";
+import type { TUI } from "@openzenhq/pi-tui";
 import { describe, expect, it, vi } from "vitest";
 import { createInteractiveTuiReference } from "../../../src/modes/interactive/interactive-mode.ts";
 

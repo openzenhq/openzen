@@ -25,14 +25,14 @@
  *   pi -e ./built-in-tool-renderer.ts
  */
 
-import { Text } from "@siderahq/pi-tui";
-import type { BashToolDetails, EditToolDetails, ExtensionAPI, ReadToolDetails } from "sidera";
+import { Text } from "@openzenhq/pi-tui";
+import type { BashToolDetails, EditToolDetails, ExtensionAPI, ReadToolDetails } from "openzen";
 import {
 	createBashToolDefinition,
 	createEditToolDefinition,
 	createReadToolDefinition,
 	createWriteToolDefinition,
-} from "sidera";
+} from "openzen";
 
 export default function (pi: ExtensionAPI) {
 	const cwd = process.cwd();

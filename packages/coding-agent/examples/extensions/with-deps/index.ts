@@ -6,7 +6,7 @@
  */
 
 import ms from "ms";
-import type { ExtensionAPI } from "sidera";
+import type { ExtensionAPI } from "openzen";
 import { Type } from "typebox";
 
 export default function (pi: ExtensionAPI) {

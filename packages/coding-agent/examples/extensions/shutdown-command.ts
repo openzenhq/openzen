@@ -5,7 +5,7 @@
  * Demonstrates how extensions can use ctx.shutdown() to exit pi cleanly.
  */
 
-import type { ExtensionAPI } from "sidera";
+import type { ExtensionAPI } from "openzen";
 import { Type } from "typebox";
 
 export default function (pi: ExtensionAPI) {

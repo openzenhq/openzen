@@ -5,7 +5,7 @@ import {
 	type KeyId,
 	TUI_KEYBINDINGS,
 	KeybindingsManager as TuiKeybindingsManager,
-} from "@siderahq/pi-tui";
+} from "@openzenhq/pi-tui";
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 import { Compile } from "typebox/compile";
@@ -174,7 +174,7 @@ const APP_KEYBINDINGS = {
 export type AppKeybinding = keyof typeof APP_KEYBINDINGS;
 export type AppKeybindings = { [K in AppKeybinding]: true };
 
-declare module "@siderahq/pi-tui" {
+declare module "@openzenhq/pi-tui" {
 	interface Keybindings extends AppKeybindings {}
 }
 

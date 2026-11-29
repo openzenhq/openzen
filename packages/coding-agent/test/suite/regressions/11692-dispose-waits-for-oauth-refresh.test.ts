@@ -1,4 +1,4 @@
-import type { Model, OAuthCredential, Provider } from "@siderahq/pi-ai";
+import type { Model, OAuthCredential, Provider } from "@openzenhq/pi-ai";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	AgentSessionRuntime,

@@ -1,6 +1,6 @@
-import type { AgentTool } from "@siderahq/pi-agent-core";
-import { fauxAssistantMessage, fauxToolCall } from "@siderahq/pi-ai";
-import type { ExtensionAPI } from "sidera";
+import type { AgentTool } from "@openzenhq/pi-agent-core";
+import { fauxAssistantMessage, fauxToolCall } from "@openzenhq/pi-ai";
+import type { ExtensionAPI } from "openzen";
 import { Type } from "typebox";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHarness, getAssistantTexts, getUserTexts, type Harness } from "../harness.ts";

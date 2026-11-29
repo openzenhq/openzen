@@ -1,6 +1,6 @@
 import { join } from "node:path";
-import type { ThinkingLevel } from "@siderahq/pi-agent-core";
-import type { Model } from "@siderahq/pi-ai";
+import type { ThinkingLevel } from "@openzenhq/pi-agent-core";
+import type { Model } from "@openzenhq/pi-ai";
 import { getAgentDir } from "../config.ts";
 import { resolvePath } from "../utils/paths.ts";
 import type { SessionStartEvent, ToolDefinition } from "./extensions/index.ts";

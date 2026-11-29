@@ -4,7 +4,7 @@
  * Override settings using SettingsManager.
  */
 
-import { createAgentSession, SessionManager, SettingsManager } from "sidera";
+import { createAgentSession, SessionManager, SettingsManager } from "openzen";
 
 const cwd = process.cwd();
 

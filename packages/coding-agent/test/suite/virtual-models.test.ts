@@ -1,5 +1,5 @@
-import type { AgentTool } from "@siderahq/pi-agent-core";
-import { type FauxResponseStep, fauxAssistantMessage, fauxToolCall } from "@siderahq/pi-ai";
+import type { AgentTool } from "@openzenhq/pi-agent-core";
+import { type FauxResponseStep, fauxAssistantMessage, fauxToolCall } from "@openzenhq/pi-ai";
 import { Type } from "typebox";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExtensionContext } from "../../src/core/extensions/index.ts";

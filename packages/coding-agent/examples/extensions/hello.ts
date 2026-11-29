@@ -2,8 +2,8 @@
  * Hello Tool - Minimal custom tool example
  */
 
-import { Type } from "@siderahq/pi-ai";
-import { defineTool, type ExtensionAPI } from "sidera";
+import { Type } from "@openzenhq/pi-ai";
+import { defineTool, type ExtensionAPI } from "openzen";
 
 const helloTool = defineTool({
 	name: "hello",

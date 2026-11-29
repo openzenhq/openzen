@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { renderToolOutputType } from "@siderahq/pi-codemode/declarations";
+import { renderToolOutputType } from "@openzenhq/pi-codemode/declarations";
 import {
 	createMcpResultSchema,
 	createMcpToolName,
@@ -12,8 +12,8 @@ import {
 	McpAuthRequiredError,
 	McpHttpError,
 	McpSessionExpiredError,
-} from "@siderahq/pi-mcp";
-import { createInMemoryTransportPair, type InMemoryTransport } from "@siderahq/pi-mcp/testing";
+} from "@openzenhq/pi-mcp";
+import { createInMemoryTransportPair, type InMemoryTransport } from "@openzenhq/pi-mcp/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InMemoryAuthStorageBackend } from "../src/core/auth-storage.ts";
 import {
@@ -48,9 +48,9 @@ describe("MCP config", () => {
 		const agentDir = join(root, "agent");
 		const cwd = join(root, "project");
 		mkdirSync(agentDir, { recursive: true });
-		mkdirSync(join(cwd, ".sidera"), { recursive: true });
+		mkdirSync(join(cwd, ".openzen"), { recursive: true });
 		writeFileSync(join(agentDir, "mcp.json"), JSON.stringify(global));
-		writeFileSync(join(cwd, ".sidera", "mcp.json"), JSON.stringify(project));
+		writeFileSync(join(cwd, ".openzen", "mcp.json"), JSON.stringify(project));
 		return { agentDir, cwd };
 	}
 
@@ -95,7 +95,7 @@ describe("MCP config", () => {
 			// An override cannot change the command, which would run with the global env.
 			{ mcpServers: { tools: { enabled: false, args: ["y"] }, missing: { enabled: false } } },
 		);
-		const project = join(paths.cwd, ".sidera", "mcp.json");
+		const project = join(paths.cwd, ".openzen", "mcp.json");
 		const { servers, errors } = loadMcpConfig({ ...paths, projectTrusted: true });
 		expect(servers.map((server) => [server.name, server.override, server.config])).toEqual([
 			["tools", undefined, { command: "x", env: { TOKEN: "secret" } }],
@@ -121,7 +121,7 @@ describe("MCP config", () => {
 	it("reads and edits mcp.json files that start with a UTF-8 BOM", () => {
 		const paths = setup({}, {});
 		const global = join(paths.agentDir, "mcp.json");
-		const project = join(paths.cwd, ".sidera", "mcp.json");
+		const project = join(paths.cwd, ".openzen", "mcp.json");
 		writeFileSync(global, '\uFEFF{"mcpServers":{"demo":{"command":"echo","enabled":false}}}\n');
 		writeFileSync(project, '\uFEFF{"mcpServers":{"local":{"command":"local-cmd"}}}\n');
 

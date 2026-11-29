@@ -7,7 +7,7 @@
 
 import { exec } from "node:child_process";
 import { promisify } from "node:util";
-import type { ExtensionAPI } from "sidera";
+import type { ExtensionAPI } from "openzen";
 
 const execAsync = promisify(exec);
 

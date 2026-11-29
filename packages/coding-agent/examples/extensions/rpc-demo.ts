@@ -17,7 +17,7 @@
  * - setEditorText() - via /rpc-prefill command
  */
 
-import type { ExtensionAPI } from "sidera";
+import type { ExtensionAPI } from "openzen";
 
 export default function (pi: ExtensionAPI) {
 	let turnCount = 0;

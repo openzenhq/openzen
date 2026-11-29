@@ -45,8 +45,8 @@ import {
 	ToolCallArgumentsStream,
 	type ToolResultMessage,
 	type TranscriptContext,
-} from "@siderahq/pi-ai";
-import type { ExtensionAPI } from "sidera";
+} from "@openzenhq/pi-ai";
+import type { ExtensionAPI } from "openzen";
 
 // =============================================================================
 // OAuth implementation adapted for the legacy extension compatibility interface.

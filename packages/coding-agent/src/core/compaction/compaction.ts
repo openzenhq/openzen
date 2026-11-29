@@ -5,7 +5,7 @@
  * and after compaction the session is reloaded.
  */
 
-import type { AgentMessage, StreamFn, ThinkingLevel } from "@siderahq/pi-agent-core";
+import type { AgentMessage, StreamFn, ThinkingLevel } from "@openzenhq/pi-agent-core";
 import {
 	contentText,
 	getCurrentSystemMessage,
@@ -14,7 +14,7 @@ import {
 	type RetryPolicy,
 	retryAssistantCall,
 	uuidv7,
-} from "@siderahq/pi-ai";
+} from "@openzenhq/pi-ai";
 import type {
 	AssistantMessage,
 	Model,
@@ -22,8 +22,8 @@ import type {
 	SystemMessage,
 	TranscriptContext,
 	Usage,
-} from "@siderahq/pi-ai/compat";
-import { completeSimple } from "@siderahq/pi-ai/compat";
+} from "@openzenhq/pi-ai/compat";
+import { completeSimple } from "@openzenhq/pi-ai/compat";
 import { convertToLlm } from "../messages.ts";
 import {
 	buildSessionProjection,

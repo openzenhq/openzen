@@ -1,4 +1,4 @@
-import type { AgentTool, ThinkingLevel } from "@siderahq/pi-agent-core";
+import type { AgentTool, ThinkingLevel } from "@openzenhq/pi-agent-core";
 import {
 	fauxAssistantMessage,
 	fauxToolCall,
@@ -6,7 +6,7 @@ import {
 	type JsonObject,
 	type Model,
 	type Usage,
-} from "@siderahq/pi-ai";
+} from "@openzenhq/pi-ai";
 import { Type } from "typebox";
 import { afterEach, describe, expect, it } from "vitest";
 import type { BuildSystemPromptOptions, ExtensionAPI } from "../../src/index.ts";

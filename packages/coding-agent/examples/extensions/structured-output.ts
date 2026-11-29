@@ -5,8 +5,8 @@
  * without paying for an extra follow-up LLM turn.
  */
 
-import { Text } from "@siderahq/pi-tui";
-import { defineTool, type ExtensionAPI } from "sidera";
+import { Text } from "@openzenhq/pi-tui";
+import { defineTool, type ExtensionAPI } from "openzen";
 import { Type } from "typebox";
 
 interface StructuredOutputDetails {

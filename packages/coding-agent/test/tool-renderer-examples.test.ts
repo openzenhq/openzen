@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getModel } from "@siderahq/pi-ai/compat";
-import type { TUI } from "@siderahq/pi-tui";
+import { getModel } from "@openzenhq/pi-ai/compat";
+import type { TUI } from "@openzenhq/pi-tui";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ToolDefinition } from "../src/core/extensions/types.ts";
 import { DefaultResourceLoader } from "../src/core/resource-loader.ts";

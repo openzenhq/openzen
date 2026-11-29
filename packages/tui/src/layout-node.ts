@@ -1,6 +1,6 @@
 import type { Component } from "./tui.ts";
 
-export const LAYOUT_NODE = Symbol.for("@siderahq/pi-tui/layout-node");
+export const LAYOUT_NODE = Symbol.for("@openzenhq/pi-tui/layout-node");
 
 export interface LayoutViewport {
 	width: number;

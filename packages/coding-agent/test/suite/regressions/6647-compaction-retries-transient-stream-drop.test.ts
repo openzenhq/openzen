@@ -1,5 +1,5 @@
-import type { StreamFn } from "@siderahq/pi-agent-core";
-import { type AssistantMessage, createAssistantMessageEventStream, fauxAssistantMessage } from "@siderahq/pi-ai";
+import type { StreamFn } from "@openzenhq/pi-agent-core";
+import { type AssistantMessage, createAssistantMessageEventStream, fauxAssistantMessage } from "@openzenhq/pi-ai";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHarness, type Harness } from "../harness.ts";
 

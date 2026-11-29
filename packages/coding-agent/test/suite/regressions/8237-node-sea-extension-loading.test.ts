@@ -27,7 +27,7 @@ vi.mock("../../../src/core/extensions/virtual-modules.ts", () => {
 	return {
 		VIRTUAL_MODULES: {
 			typebox: {},
-			sidera: {},
+			openzen: {},
 		},
 	};
 });
@@ -66,6 +66,6 @@ describe("Node SEA extension loading", () => {
 		expect(options.tryNative).toBe(false);
 		expect(options.alias).toBeUndefined();
 		expect(options.virtualModules?.typebox).toBeDefined();
-		expect(options.virtualModules?.["sidera"]).toBeDefined();
+		expect(options.virtualModules?.["openzen"]).toBeDefined();
 	});
 });

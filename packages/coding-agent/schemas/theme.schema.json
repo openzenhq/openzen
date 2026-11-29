@@ -343,8 +343,8 @@
       "additionalProperties": false
     }
   },
-  "title": "sidera Theme",
-  "description": "Theme schema for sidera",
+  "title": "openzen Theme",
+  "description": "Theme schema for openzen",
   "additionalProperties": false,
   "$defs": {
     "ColorValue": {

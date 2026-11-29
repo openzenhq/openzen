@@ -10,7 +10,7 @@
  * extensions system using pi.registerTool().
  */
 
-import { createAgentSession, SessionManager } from "sidera";
+import { createAgentSession, SessionManager } from "openzen";
 
 // Read-only mode (no edit/write)
 const { session: readOnlySession } = await createAgentSession({

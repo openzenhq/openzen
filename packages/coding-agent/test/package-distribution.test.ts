@@ -15,7 +15,7 @@ const packageJson = JSON.parse(
 ) as CodingAgentPackageJson;
 
 describe("package distribution entrypoints", () => {
-	// Sidera publishes one package, so every runtime entrypoint uses the bundle: it inlines the
+	// OpenZen publishes one package, so every runtime entrypoint uses the bundle: it inlines the
 	// workspace packages, and `scripts/build-coding-agent-bundle.mjs` fails when one stays external.
 	test("uses the bundle for every runtime entrypoint", () => {
 		expect(Object.values(packageJson.bin)).toEqual(["dist/bundle/cli.js"]);

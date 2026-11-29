@@ -11,7 +11,7 @@ import {
 	getAgentDir,
 	type PromptTemplate,
 	SessionManager,
-} from "sidera";
+} from "openzen";
 
 // Define custom templates
 const deployTemplate: PromptTemplate = {

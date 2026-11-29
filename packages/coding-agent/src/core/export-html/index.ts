@@ -1,4 +1,4 @@
-import type { AgentState } from "@siderahq/pi-agent-core";
+import type { AgentState } from "@openzenhq/pi-agent-core";
 import { existsSync, readFileSync, writeFileSync } from "fs";
 import { basename, join } from "path";
 import { APP_NAME, getExportTemplateDir } from "../../config.ts";

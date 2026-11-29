@@ -1,4 +1,4 @@
-import type { ImageContent } from "@siderahq/pi-ai";
+import type { ImageContent } from "@openzenhq/pi-ai";
 import type { Args } from "./args.ts";
 
 export interface InitialMessageInput {

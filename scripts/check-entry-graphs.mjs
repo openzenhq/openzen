@@ -19,13 +19,13 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Workspace package name -> its source root, so cross-package imports are followed. */
 const WORKSPACE = {
-	"@siderahq/pi-ai": "packages/ai/src",
-	"@siderahq/pi-agent-core": "packages/agent/src",
-	"@siderahq/pi-codemode": "packages/codemode/src",
-	"@siderahq/pi-telemetry": "packages/telemetry/src",
-	"@siderahq/pi-mcp": "packages/mcp/src",
-	"@siderahq/pi-schema": "packages/schema/src",
-	"@siderahq/pi-tui": "packages/tui/src",
+	"@openzenhq/pi-ai": "packages/ai/src",
+	"@openzenhq/pi-agent-core": "packages/agent/src",
+	"@openzenhq/pi-codemode": "packages/codemode/src",
+	"@openzenhq/pi-telemetry": "packages/telemetry/src",
+	"@openzenhq/pi-mcp": "packages/mcp/src",
+	"@openzenhq/pi-schema": "packages/schema/src",
+	"@openzenhq/pi-tui": "packages/tui/src",
 };
 
 /**

@@ -5,7 +5,7 @@
  * tool that requests a reload once the agent has settled.
  */
 
-import type { ExtensionAPI } from "sidera";
+import type { ExtensionAPI } from "openzen";
 import { Type } from "typebox";
 
 export default function (pi: ExtensionAPI) {

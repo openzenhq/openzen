@@ -1,4 +1,4 @@
-import type { ExtensionAPI, ExtensionContext } from "sidera";
+import type { ExtensionAPI, ExtensionContext } from "openzen";
 
 const COMPACT_THRESHOLD_TOKENS = 100_000;
 

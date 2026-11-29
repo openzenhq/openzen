@@ -1,5 +1,5 @@
-import { type AssistantMessage, fauxAssistantMessage, fauxProvider } from "@siderahq/pi-ai";
-import { getApiProvider } from "@siderahq/pi-ai/compat";
+import { type AssistantMessage, fauxAssistantMessage, fauxProvider } from "@openzenhq/pi-ai";
+import { getApiProvider } from "@openzenhq/pi-ai/compat";
 import { expect, it } from "vitest";
 import { createHarness } from "../harness.ts";
 

@@ -8,8 +8,8 @@
  * Usage: /status-card [message]
  */
 
-import { Box, Text } from "@siderahq/pi-tui";
-import type { ExtensionAPI } from "sidera";
+import { Box, Text } from "@openzenhq/pi-tui";
+import type { ExtensionAPI } from "openzen";
 
 interface StatusCardData {
 	message: string;

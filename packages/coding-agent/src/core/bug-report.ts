@@ -1,7 +1,7 @@
 import * as os from "node:os";
-import type { AgentMessage, StreamFn, ThinkingLevel } from "@siderahq/pi-agent-core";
-import { contentText, normalizeContext, type RetryPolicy, uuidv7 } from "@siderahq/pi-ai";
-import type { Api, Model, Provider, SimpleStreamOptions } from "@siderahq/pi-ai/compat";
+import type { AgentMessage, StreamFn, ThinkingLevel } from "@openzenhq/pi-agent-core";
+import { contentText, normalizeContext, type RetryPolicy, uuidv7 } from "@openzenhq/pi-ai";
+import type { Api, Model, Provider, SimpleStreamOptions } from "@openzenhq/pi-ai/compat";
 import { VERSION } from "../config.ts";
 import { getPiUserAgent } from "../utils/pi-user-agent.ts";
 import { writeZipArchive } from "../utils/zip.ts";

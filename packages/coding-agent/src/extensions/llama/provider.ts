@@ -9,10 +9,10 @@ import {
 	type Provider,
 	type ProviderStreamOptions,
 	type RefreshModelsContext,
-} from "@siderahq/pi-ai";
-import { llamaCppClassifyApi } from "@siderahq/pi-ai/api/llama-cpp-classify.lazy";
-import { typesafeSystemOneApi } from "@siderahq/pi-ai/api/typesafe-system-one.lazy";
-import { stream, streamSimple } from "@siderahq/pi-ai/compat";
+} from "@openzenhq/pi-ai";
+import { llamaCppClassifyApi } from "@openzenhq/pi-ai/api/llama-cpp-classify.lazy";
+import { typesafeSystemOneApi } from "@openzenhq/pi-ai/api/typesafe-system-one.lazy";
+import { stream, streamSimple } from "@openzenhq/pi-ai/compat";
 import {
 	LlamaClient,
 	type LlamaModelInfo,

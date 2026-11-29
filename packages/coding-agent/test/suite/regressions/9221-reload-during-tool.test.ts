@@ -1,5 +1,5 @@
-import { fauxAssistantMessage, fauxToolCall } from "@siderahq/pi-ai";
-import type { ToolResultMessage } from "@siderahq/pi-ai/compat";
+import { fauxAssistantMessage, fauxToolCall } from "@openzenhq/pi-ai";
+import type { ToolResultMessage } from "@openzenhq/pi-ai/compat";
 import { Type } from "typebox";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { assistantMsg, userMsg } from "../../utilities.ts";

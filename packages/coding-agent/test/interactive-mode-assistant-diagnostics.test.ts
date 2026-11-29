@@ -1,5 +1,5 @@
-import type { AssistantMessage } from "@siderahq/pi-ai";
-import { Container } from "@siderahq/pi-tui";
+import type { AssistantMessage } from "@openzenhq/pi-ai";
+import { Container } from "@openzenhq/pi-tui";
 import { describe, expect, test } from "vitest";
 import { InteractiveMode } from "../src/modes/interactive/interactive-mode.ts";
 import { initTheme } from "../src/modes/interactive/theme/theme.ts";

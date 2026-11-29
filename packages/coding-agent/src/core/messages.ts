@@ -5,8 +5,8 @@
  * and provides a transformer to convert them to LLM-compatible messages.
  */
 
-import type { AgentMessage } from "@siderahq/pi-agent-core";
-import type { ImageContent, Message, TextContent } from "@siderahq/pi-ai";
+import type { AgentMessage } from "@openzenhq/pi-agent-core";
+import type { ImageContent, Message, TextContent } from "@openzenhq/pi-ai";
 
 export const COMPACTION_SUMMARY_PREFIX = `The conversation history before this point was compacted into the following summary:
 
@@ -69,7 +69,7 @@ export interface CompactionSummaryMessage {
 }
 
 // Extend CustomAgentMessages via declaration merging
-declare module "@siderahq/pi-agent-core" {
+declare module "@openzenhq/pi-agent-core" {
 	interface CustomAgentMessages {
 		bashExecution: BashExecutionMessage;
 		custom: CustomMessage;

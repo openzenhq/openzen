@@ -5,7 +5,7 @@
  * from cwd and ~/.pi/agent. Model chosen from settings or first available.
  */
 
-import { createAgentSession } from "sidera";
+import { createAgentSession } from "openzen";
 
 const { session } = await createAgentSession();
 

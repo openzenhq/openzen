@@ -16,10 +16,10 @@ import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { AgentToolResult, ThinkingLevel } from "@siderahq/pi-agent-core";
-import type { Message } from "@siderahq/pi-ai";
-import { StringEnum } from "@siderahq/pi-ai";
-import { Container, Markdown, Spacer, Text } from "@siderahq/pi-tui";
+import type { AgentToolResult, ThinkingLevel } from "@openzenhq/pi-agent-core";
+import type { Message } from "@openzenhq/pi-ai";
+import { StringEnum } from "@openzenhq/pi-ai";
+import { Container, Markdown, Spacer, Text } from "@openzenhq/pi-tui";
 import {
 	CONFIG_DIR_NAME,
 	DEFAULT_MAX_BYTES,
@@ -31,7 +31,7 @@ import {
 	type JsonAgentSessionEvent,
 	truncateHead,
 	withFileMutationQueue,
-} from "sidera";
+} from "openzen";
 import { Type } from "typebox";
 import { type AgentConfig, type AgentScope, discoverAgents } from "./agents.ts";
 

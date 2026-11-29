@@ -11,8 +11,8 @@ import { createInMemoryModelRegistry, getModelRuntime } from "./model-runtime-te
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AgentTool } from "@siderahq/pi-agent-core";
-import { Agent } from "@siderahq/pi-agent-core";
+import type { AgentTool } from "@openzenhq/pi-agent-core";
+import { Agent } from "@openzenhq/pi-agent-core";
 import type {
 	AssistantMessage,
 	AssistantMessageEvent,
@@ -26,8 +26,8 @@ import type {
 	ToolCall,
 	TranscriptContext,
 	Usage,
-} from "@siderahq/pi-ai";
-import { createAssistantMessageEventStream } from "@siderahq/pi-ai";
+} from "@openzenhq/pi-ai";
+import { createAssistantMessageEventStream } from "@openzenhq/pi-ai";
 import { AgentSession, type AgentSessionEvent } from "../src/core/agent-session.ts";
 import { AuthStorage } from "../src/core/auth-storage.ts";
 import { SessionManager } from "../src/core/session-manager.ts";

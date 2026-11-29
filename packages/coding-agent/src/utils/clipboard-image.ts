@@ -1,4 +1,4 @@
-import { getNativeClipboard } from "@siderahq/pi-tui";
+import { getNativeClipboard } from "@openzenhq/pi-tui";
 import { randomUUID } from "crypto";
 import { readFileSync, unlinkSync } from "fs";
 import { tmpdir } from "os";

@@ -1357,7 +1357,7 @@ describe("Generate E2E Tests", () => {
 	});
 
 	// =========================================================================
-	// OAuth-based providers (credentials from ~/.sidera/agent/oauth.json)
+	// OAuth-based providers (credentials from ~/.openzen/agent/oauth.json)
 	// Tokens are resolved at module level (see oauthTokens above)
 	// =========================================================================
 

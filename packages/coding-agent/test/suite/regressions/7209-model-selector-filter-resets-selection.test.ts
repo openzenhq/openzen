@@ -1,4 +1,4 @@
-import { setKeybindings, type TUI } from "@siderahq/pi-tui";
+import { setKeybindings, type TUI } from "@openzenhq/pi-tui";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { KeybindingsManager } from "../../../src/core/keybindings.ts";
 import { ModelSelectorComponent } from "../../../src/modes/interactive/components/model-selector.ts";

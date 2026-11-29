@@ -7,8 +7,8 @@
  * Usage: /status [message] - sends a status message with custom rendering
  */
 
-import { Box, Text } from "@siderahq/pi-tui";
-import type { ExtensionAPI } from "sidera";
+import { Box, Text } from "@openzenhq/pi-tui";
+import type { ExtensionAPI } from "openzen";
 
 export default function (pi: ExtensionAPI) {
 	// Register custom renderer for "status-update" messages

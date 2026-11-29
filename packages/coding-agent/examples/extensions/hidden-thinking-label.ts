@@ -18,7 +18,7 @@
  *   /thinking-label          Reset to the default label
  */
 
-import type { ExtensionAPI, ExtensionContext } from "sidera";
+import type { ExtensionAPI, ExtensionContext } from "openzen";
 
 const DEFAULT_LABEL = "Pondering...";
 

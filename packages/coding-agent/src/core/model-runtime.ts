@@ -56,9 +56,9 @@ import {
 	type ProviderRequestOptions,
 	type SimpleStreamOptions,
 	type StreamOptions,
-} from "@siderahq/pi-ai";
-import * as builtinProviderCatalog from "@siderahq/pi-ai/providers/all";
-import { personalizeOpenRouterCatalog } from "@siderahq/pi-ai/providers/openrouter";
+} from "@openzenhq/pi-ai";
+import * as builtinProviderCatalog from "@openzenhq/pi-ai/providers/all";
+import { personalizeOpenRouterCatalog } from "@openzenhq/pi-ai/providers/openrouter";
 import {
 	assertChatModel,
 	assertClassifierInputSupported,
@@ -66,7 +66,7 @@ import {
 	assertImageModel,
 	classifierErrorResult,
 	imageErrorResult,
-} from "@siderahq/pi-ai/utils/model-operations";
+} from "@openzenhq/pi-ai/utils/model-operations";
 import { getAgentDir } from "../config.ts";
 import { operationSignal, raceWithAbortSignal } from "../utils/abort.ts";
 import { AuthStorage as DefaultAuthStorage } from "./auth-storage.ts";

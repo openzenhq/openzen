@@ -15,11 +15,9 @@
  */
 
 import { mkdtemp, writeFile } from "node:fs/promises";
-import { Text } from "@siderahq/pi-tui";
+import { Text } from "@openzenhq/pi-tui";
 import { execSync } from "child_process";
-import { tmpdir } from "os";
-import { join } from "path";
-import type { ExtensionAPI } from "sidera";
+import type { ExtensionAPI } from "openzen";
 import {
 	DEFAULT_MAX_BYTES,
 	DEFAULT_MAX_LINES,
@@ -27,7 +25,9 @@ import {
 	type TruncationResult,
 	truncateHead,
 	withFileMutationQueue,
-} from "sidera";
+} from "openzen";
+import { tmpdir } from "os";
+import { join } from "path";
 import { Type } from "typebox";
 
 const RgParams = Type.Object({

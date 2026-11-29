@@ -1,5 +1,5 @@
-import type { ModelsRefreshResult } from "@siderahq/pi-ai";
-import { setKeybindings, type TUI } from "@siderahq/pi-tui";
+import type { ModelsRefreshResult } from "@openzenhq/pi-ai";
+import { setKeybindings, type TUI } from "@openzenhq/pi-tui";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { KeybindingsManager } from "../src/core/keybindings.ts";
 import { ModelSelectorComponent } from "../src/modes/interactive/components/model-selector.ts";

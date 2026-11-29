@@ -1,4 +1,4 @@
-import type { TerminalColors, TUI } from "@siderahq/pi-tui";
+import type { TerminalColors, TUI } from "@openzenhq/pi-tui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsManager } from "../src/core/settings-manager.ts";
 import {

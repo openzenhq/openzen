@@ -13,9 +13,9 @@
  *   pi --extension examples/extensions/custom-compaction.ts
  */
 
-import { uuidv7 } from "@siderahq/pi-ai";
-import type { ExtensionAPI } from "sidera";
-import { convertToLlm, serializeConversation } from "sidera";
+import { uuidv7 } from "@openzenhq/pi-ai";
+import type { ExtensionAPI } from "openzen";
+import { convertToLlm, serializeConversation } from "openzen";
 
 export default function (pi: ExtensionAPI) {
 	pi.on("session_before_compact", async (event, ctx) => {

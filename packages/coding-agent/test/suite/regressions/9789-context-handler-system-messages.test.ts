@@ -1,5 +1,10 @@
-import type { AgentMessage } from "@siderahq/pi-agent-core";
-import { fauxAssistantMessage, getCurrentSystemPrompt, getCurrentTools, type TranscriptContext } from "@siderahq/pi-ai";
+import type { AgentMessage } from "@openzenhq/pi-agent-core";
+import {
+	fauxAssistantMessage,
+	getCurrentSystemPrompt,
+	getCurrentTools,
+	type TranscriptContext,
+} from "@openzenhq/pi-ai";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ExtensionFactory } from "../../../src/index.ts";
 import { createHarness, type Harness } from "../harness.ts";

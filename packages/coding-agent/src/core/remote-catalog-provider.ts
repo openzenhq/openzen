@@ -6,7 +6,7 @@ import {
 	type ModelType,
 	type Provider,
 	type RefreshModelsContext,
-} from "@siderahq/pi-ai";
+} from "@openzenhq/pi-ai";
 import { SITE_URL, VERSION } from "../config.ts";
 import { fetchWithRetry } from "../utils/management-http.ts";
 import { getPiUserAgent } from "../utils/pi-user-agent.ts";

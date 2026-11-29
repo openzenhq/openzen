@@ -1,6 +1,6 @@
-import type { TextContent } from "@siderahq/pi-ai";
-import type { Component } from "@siderahq/pi-tui";
-import { Box, Container, Markdown, type MarkdownTheme, Spacer, Text } from "@siderahq/pi-tui";
+import type { TextContent } from "@openzenhq/pi-ai";
+import type { Component } from "@openzenhq/pi-tui";
+import { Box, Container, Markdown, type MarkdownTheme, Spacer, Text } from "@openzenhq/pi-tui";
 import type { MarkdownTransformer, MessageRenderer } from "../../../core/extensions/types.ts";
 import type { CustomMessage } from "../../../core/messages.ts";
 import { getMarkdownTheme, theme } from "../theme/theme.ts";

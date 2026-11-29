@@ -14,7 +14,7 @@
 import { createReadStream } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import type { ExtensionAPI } from "sidera";
+import type { ExtensionAPI } from "openzen";
 
 interface ConflictBlock {
 	file: string;

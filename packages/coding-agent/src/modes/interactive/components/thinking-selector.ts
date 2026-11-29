@@ -1,4 +1,4 @@
-import type { ThinkingLevel } from "@siderahq/pi-agent-core";
+import type { ThinkingLevel } from "@openzenhq/pi-agent-core";
 import {
 	Container,
 	type Focusable,
@@ -10,7 +10,7 @@ import {
 	type SelectListLayoutOptions,
 	Spacer,
 	Text,
-} from "@siderahq/pi-tui";
+} from "@openzenhq/pi-tui";
 import { getSelectListTheme, theme } from "../theme/theme.ts";
 import { DynamicBorder } from "./dynamic-border.ts";
 import { keyDisplayText } from "./keybinding-hints.ts";

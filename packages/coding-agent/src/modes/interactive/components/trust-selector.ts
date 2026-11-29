@@ -1,4 +1,4 @@
-import { Container, getKeybindings, Spacer, Text } from "@siderahq/pi-tui";
+import { Container, getKeybindings, Spacer, Text } from "@openzenhq/pi-tui";
 import {
 	getProjectTrustOptions,
 	type ProjectTrustOption,

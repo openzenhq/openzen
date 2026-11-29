@@ -9,8 +9,8 @@
  * - ctrl+c, ctrl+d, etc. work in both modes
  */
 
-import { matchesKey, truncateToWidth, visibleWidth } from "@siderahq/pi-tui";
-import { CustomEditor, type ExtensionAPI } from "sidera";
+import { matchesKey, truncateToWidth, visibleWidth } from "@openzenhq/pi-tui";
+import { CustomEditor, type ExtensionAPI } from "openzen";
 
 // Normal mode key mappings: key -> escape sequence (or null for mode switch)
 const NORMAL_KEYS: Record<string, string | null> = {

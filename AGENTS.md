@@ -35,10 +35,10 @@
 
 User-visible identity comes from `packages/coding-agent/src/config.ts`: `APP_NAME`, `CONFIG_DIR_NAME`, and `SITE_URL`. Package metadata (`piConfig` in `packages/coding-agent/package.json`) drives the app name and config directory, so do not hardcode either in messages.
 
-- Messages, usage text, and tests use `APP_NAME` and `CONFIG_DIR_NAME`, never the literal `sidera` or `.sidera`.
+- Messages, usage text, and tests use `APP_NAME` and `CONFIG_DIR_NAME`, never the literal `openzen` or `.openzen`.
 - Feature URLs (version check, remote model catalog, shared sessions, managed installer, changelog) derive from `SITE_URL`.
 - Provider attribution and the `User-Agent` product name live in `packages/ai/src/utils/identity.ts`.
-- Internal packages use the `@siderahq/` scope with their original `pi-` names; only `sidera` is published, so those names never reach npm. Extensions may import either that scope or the upstream `@earendil-works/` alias, which the extension loader maps to the same bundled modules.
+- Internal packages use the `@openzenhq/` scope with their original `pi-` names; only `openzen` is published, so those names never reach npm. Extensions may import either that scope or the upstream `@earendil-works/` alias, which the extension loader maps to the same bundled modules.
 
 ## Reviews
 
@@ -113,9 +113,9 @@ When closing issues via commit:
 
 - Include `fixes #<number>` or `closes #<number>` in the message so merging auto-closes the issue. For multiple issues, repeat the keyword per issue (`closes #1, closes #2`); a shared keyword (`closes #1, #2`) only closes the first.
 
-## Testing Sidera's interactive mode with tmux
+## Testing OpenZen's interactive mode with tmux
 
-For testing the interactive mode, load and follow [.sidera/skills/interactive-testing.md](.sidera/skills/interactive-testing.md).
+For testing the interactive mode, load and follow [.openzen/skills/interactive-testing.md](.openzen/skills/interactive-testing.md).
 
 ## Changelog
 
@@ -136,7 +136,7 @@ Attribution:
 
 ## Releasing
 
-For release preparation, publishing, verification, or recovery, load and follow [.sidera/skills/release.md](.sidera/skills/release.md).
+For release preparation, publishing, verification, or recovery, load and follow [.openzen/skills/release.md](.openzen/skills/release.md).
 
 ## User Override
 

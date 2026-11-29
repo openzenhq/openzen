@@ -1,4 +1,4 @@
-import { setKeybindings, TuiMainScreen } from "@siderahq/pi-tui";
+import { setKeybindings, TuiMainScreen } from "@openzenhq/pi-tui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultEditorTheme } from "../../tui/test/test-themes.ts";
 import { VirtualTerminal } from "../../tui/test/virtual-terminal.ts";

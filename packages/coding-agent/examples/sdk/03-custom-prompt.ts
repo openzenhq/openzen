@@ -4,7 +4,7 @@
  * Shows how to replace or modify the default system prompt.
  */
 
-import { createAgentSession, DefaultResourceLoader, getAgentDir, SessionManager } from "sidera";
+import { createAgentSession, DefaultResourceLoader, getAgentDir, SessionManager } from "openzen";
 
 const cwd = process.cwd();
 const agentDir = getAgentDir();

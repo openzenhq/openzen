@@ -1,4 +1,4 @@
-import { type Model, modelsAreEqual } from "@siderahq/pi-ai";
+import { type Model, modelsAreEqual } from "@openzenhq/pi-ai";
 import {
 	Container,
 	type Focusable,
@@ -9,7 +9,7 @@ import {
 	Spacer,
 	Text,
 	type TUI,
-} from "@siderahq/pi-tui";
+} from "@openzenhq/pi-tui";
 import type { ModelRuntime } from "../../../core/model-runtime.ts";
 import { refreshModelCatalogs } from "../model-catalog-refresh.ts";
 import { getDistinctModelName, getModelSelectorSearchText } from "../model-search.ts";

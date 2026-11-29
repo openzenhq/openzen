@@ -1,7 +1,7 @@
-import { uuidv7 } from "@siderahq/pi-ai";
-import { Container, Markdown, matchesKey, Text } from "@siderahq/pi-tui";
-import type { ExtensionAPI, ExtensionCommandContext } from "sidera";
-import { DynamicBorder, getMarkdownTheme } from "sidera";
+import { uuidv7 } from "@openzenhq/pi-ai";
+import { Container, Markdown, matchesKey, Text } from "@openzenhq/pi-tui";
+import type { ExtensionAPI, ExtensionCommandContext } from "openzen";
+import { DynamicBorder, getMarkdownTheme } from "openzen";
 
 type ContentBlock = {
 	type?: string;

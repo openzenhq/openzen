@@ -12,7 +12,7 @@ import {
 	type McpOAuthConfig as McpOAuthFields,
 	type McpStdioServerConfig as McpStdioServerFields,
 	validateMcpServerConfig as validateMcpServerFields,
-} from "@siderahq/pi-mcp";
+} from "@openzenhq/pi-mcp";
 
 /**
  * Regular expression for a tool name pattern where `*` matches any characters, as `toolExposure`,

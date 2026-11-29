@@ -4,8 +4,8 @@
  * Escape in editor returns to options, Escape in options cancels
  */
 
-import { Editor, type EditorTheme, Key, matchesKey, Text, visibleWidth, wrapTextWithAnsi } from "@siderahq/pi-tui";
-import type { ExtensionAPI } from "sidera";
+import { Editor, type EditorTheme, Key, matchesKey, Text, visibleWidth, wrapTextWithAnsi } from "@openzenhq/pi-tui";
+import type { ExtensionAPI } from "openzen";
 import { Type } from "typebox";
 
 interface OptionWithDesc {

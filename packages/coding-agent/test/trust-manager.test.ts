@@ -40,20 +40,20 @@ describe("ProjectTrustStore", () => {
 		const originalHome = process.env.HOME;
 		process.env.HOME = tempDir;
 		try {
-			mkdirSync(join(tempDir, ".sidera", "agent"), { recursive: true });
+			mkdirSync(join(tempDir, ".openzen", "agent"), { recursive: true });
 			mkdirSync(join(tempDir, ".agents", "skills"), { recursive: true });
 			expect(hasTrustRequiringProjectResources(tempDir)).toBe(false);
 			expect(hasTrustRequiringProjectResources(cwd)).toBe(false);
 
-			writeFileSync(join(tempDir, ".sidera", "settings.json"), "{}");
+			writeFileSync(join(tempDir, ".openzen", "settings.json"), "{}");
 			expect(hasTrustRequiringProjectResources(tempDir)).toBe(true);
-			rmSync(join(tempDir, ".sidera", "settings.json"), { force: true });
+			rmSync(join(tempDir, ".openzen", "settings.json"), { force: true });
 
-			mkdirSync(join(cwd, ".sidera"), { recursive: true });
-			writeFileSync(join(cwd, ".sidera", "settings.json"), "{}");
+			mkdirSync(join(cwd, ".openzen"), { recursive: true });
+			writeFileSync(join(cwd, ".openzen", "settings.json"), "{}");
 			expect(hasTrustRequiringProjectResources(cwd)).toBe(true);
 
-			rmSync(join(cwd, ".sidera"), { recursive: true, force: true });
+			rmSync(join(cwd, ".openzen"), { recursive: true, force: true });
 			mkdirSync(join(cwd, ".agents", "skills"), { recursive: true });
 			expect(hasTrustRequiringProjectResources(cwd)).toBe(true);
 		} finally {

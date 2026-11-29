@@ -1,4 +1,4 @@
-import { type ClientIdentity, PI_ATTRIBUTION } from "@siderahq/pi-ai";
+import { type ClientIdentity, PI_ATTRIBUTION } from "@openzenhq/pi-ai";
 import { VERSION } from "../config.ts";
 
 /**

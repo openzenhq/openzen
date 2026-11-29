@@ -1,4 +1,4 @@
-import { resetCapabilitiesCache, setCapabilities } from "@siderahq/pi-tui";
+import { resetCapabilitiesCache, setCapabilities } from "@openzenhq/pi-tui";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MarkdownTransformContext } from "../src/core/extensions/types.ts";
 import type { MermaidRenderingMode } from "../src/core/settings-manager.ts";

@@ -16,9 +16,8 @@
  * Then use ctrl+o to toggle between minimal (collapsed) and full (expanded) views.
  */
 
-import { Text } from "@siderahq/pi-tui";
-import { homedir } from "os";
-import type { ExtensionAPI } from "sidera";
+import { Text } from "@openzenhq/pi-tui";
+import type { ExtensionAPI } from "openzen";
 import {
 	createBashToolDefinition,
 	createEditToolDefinition,
@@ -28,7 +27,8 @@ import {
 	createReadToolDefinition,
 	createWriteToolDefinition,
 	formatReadLineRange,
-} from "sidera";
+} from "openzen";
+import { homedir } from "os";
 
 /**
  * Shorten a path by replacing home directory with ~

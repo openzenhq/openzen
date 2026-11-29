@@ -1,4 +1,4 @@
-import { type Component, setKeybindings, type TUI } from "@siderahq/pi-tui";
+import { type Component, setKeybindings, type TUI } from "@openzenhq/pi-tui";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExtensionCommandContext } from "../src/core/extensions/types.ts";
 import { KeybindingsManager } from "../src/core/keybindings.ts";

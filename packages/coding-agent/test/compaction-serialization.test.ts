@@ -1,4 +1,4 @@
-import type { Message } from "@siderahq/pi-ai";
+import type { Message } from "@openzenhq/pi-ai";
 import { describe, expect, it } from "vitest";
 import { serializeConversation } from "../src/core/compaction/utils.ts";
 

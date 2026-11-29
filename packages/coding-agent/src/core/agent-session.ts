@@ -31,8 +31,8 @@ import {
 	runToolCall,
 	type StreamFn,
 	type ThinkingLevel,
-} from "@siderahq/pi-agent-core";
-import { contentText, getCurrentSystemMessage, getCurrentTools, retryDelayMs } from "@siderahq/pi-ai";
+} from "@openzenhq/pi-agent-core";
+import { contentText, getCurrentSystemMessage, getCurrentTools, retryDelayMs } from "@openzenhq/pi-ai";
 import type {
 	AssistantMessage,
 	AuthResult,
@@ -44,7 +44,7 @@ import type {
 	ToolResultMessage,
 	Usage,
 	UserMessage,
-} from "@siderahq/pi-ai/compat";
+} from "@openzenhq/pi-ai/compat";
 import {
 	clampThinkingLevel,
 	cleanupSessionResources,
@@ -56,7 +56,7 @@ import {
 	type RetryCallbacks,
 	resetApiProviders,
 	streamSimple,
-} from "@siderahq/pi-ai/compat";
+} from "@openzenhq/pi-ai/compat";
 import { getThemeByName, theme } from "../modes/interactive/theme/theme.ts";
 import { stripFrontmatter } from "../utils/frontmatter.ts";
 import { processImage } from "../utils/image-process.ts";

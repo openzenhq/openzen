@@ -1,4 +1,4 @@
-import { formatUserAgent } from "@siderahq/pi-ai";
+import { formatUserAgent } from "@openzenhq/pi-ai";
 
 /** pi's `User-Agent` for its own network requests; the same detailed form pi-ai sends to providers. */
 export function getPiUserAgent(version: string): string {

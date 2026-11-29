@@ -1,10 +1,10 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Agent } from "@siderahq/pi-agent-core";
-import type { Api, Model } from "@siderahq/pi-ai";
-import { getModel, streamSimple } from "@siderahq/pi-ai/compat";
-import { getBuiltinModels, getBuiltinProviders } from "@siderahq/pi-ai/providers/all";
+import { Agent } from "@openzenhq/pi-agent-core";
+import type { Api, Model } from "@openzenhq/pi-ai";
+import { getModel, streamSimple } from "@openzenhq/pi-ai/compat";
+import { getBuiltinModels, getBuiltinProviders } from "@openzenhq/pi-ai/providers/all";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { AgentSession } from "../src/core/agent-session.ts";
 import { AuthStorage } from "../src/core/auth-storage.ts";

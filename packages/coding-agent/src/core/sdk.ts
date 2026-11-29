@@ -1,7 +1,7 @@
 import { join } from "node:path";
-import { Agent, type AgentMessage, setDefaultStreamFn, type ThinkingLevel } from "@siderahq/pi-agent-core";
-import type { ModelsSimpleStreamOptions } from "@siderahq/pi-ai";
-import { clampThinkingLevel, type Message, type Model, streamSimple } from "@siderahq/pi-ai/compat";
+import { Agent, type AgentMessage, setDefaultStreamFn, type ThinkingLevel } from "@openzenhq/pi-agent-core";
+import type { ModelsSimpleStreamOptions } from "@openzenhq/pi-ai";
+import { clampThinkingLevel, type Message, type Model, streamSimple } from "@openzenhq/pi-ai/compat";
 import { getAgentDir } from "../config.ts";
 import { resolvePath } from "../utils/paths.ts";
 import { AgentSession, markRuntimeStreamFunction } from "./agent-session.ts";
@@ -48,7 +48,7 @@ setDefaultStreamFn(streamSimple);
 export interface CreateAgentSessionOptions {
 	/** Working directory for project-local discovery. Default: process.cwd() */
 	cwd?: string;
-	/** Global config directory. Default: ~/.sidera/agent */
+	/** Global config directory. Default: ~/.openzen/agent */
 	agentDir?: string;
 
 	/** Canonical model/auth runtime. Defaults to a runtime using agentDir/auth.json and models.json. */
@@ -162,7 +162,7 @@ function getDefaultAgentDir(): string {
  * const { session } = await createAgentSession();
  *
  * // With explicit model
- * import { getModel } from '@siderahq/pi-ai';
+ * import { getModel } from '@openzenhq/pi-ai';
  * const { session } = await createAgentSession({
  *   model: getModel('anthropic', 'claude-opus-4-5'),
  *   thinkingLevel: 'high',

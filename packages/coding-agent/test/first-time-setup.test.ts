@@ -1,4 +1,4 @@
-import { setKeybindings } from "@siderahq/pi-tui";
+import { setKeybindings } from "@openzenhq/pi-tui";
 import { mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";

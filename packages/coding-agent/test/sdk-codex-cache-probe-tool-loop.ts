@@ -12,7 +12,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
-import { normalizeContext } from "@siderahq/pi-ai";
+import { normalizeContext } from "@openzenhq/pi-ai";
 import {
 	type Api,
 	type AssistantMessage,
@@ -21,7 +21,7 @@ import {
 	getModel,
 	type Model,
 	type SimpleStreamOptions,
-} from "@siderahq/pi-ai/compat";
+} from "@openzenhq/pi-ai/compat";
 import { Type } from "typebox";
 import {
 	getOpenAICodexWebSocketDebugStats,

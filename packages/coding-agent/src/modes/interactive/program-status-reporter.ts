@@ -1,4 +1,4 @@
-import type { ProgramStatus, Terminal } from "@siderahq/pi-tui";
+import type { ProgramStatus, Terminal } from "@openzenhq/pi-tui";
 import { APP_NAME } from "../../config.ts";
 import type { AgentSessionEvent } from "../../core/agent-session.ts";
 

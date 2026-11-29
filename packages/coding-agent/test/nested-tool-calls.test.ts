@@ -1,5 +1,5 @@
-import type { AgentTool, AgentToolCall } from "@siderahq/pi-agent-core";
-import type { Usage } from "@siderahq/pi-ai";
+import type { AgentTool, AgentToolCall } from "@openzenhq/pi-agent-core";
+import type { Usage } from "@openzenhq/pi-ai";
 import { Type } from "typebox";
 import { describe, expect, it } from "vitest";
 import {

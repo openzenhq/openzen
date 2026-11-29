@@ -7,9 +7,9 @@ import * as fs from "node:fs";
 import { createRequire } from "node:module";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Provider } from "@siderahq/pi-ai";
-import { mcpNamespace } from "@siderahq/pi-mcp";
-import type { KeyId } from "@siderahq/pi-tui";
+import type { Provider } from "@openzenhq/pi-ai";
+import { mcpNamespace } from "@openzenhq/pi-mcp";
+import type { KeyId } from "@openzenhq/pi-tui";
 import type { createJiti } from "jiti";
 import { CONFIG_DIR_NAME, getAgentDir, isBunBinary, isBundledNode } from "../../config.ts";
 import { canonicalizePath, pathsEqual, resolvePath } from "../../utils/paths.ts";
@@ -89,26 +89,26 @@ function getAliases(): Record<string, string> {
 	};
 
 	const piCodingAgentEntry = packageIndex;
-	const piAgentCoreEntry = resolveWorkspaceOrImport("agent/dist/index.js", "@siderahq/pi-agent-core");
-	const piTuiEntry = resolveWorkspaceOrImport("tui/dist/index.js", "@siderahq/pi-tui");
+	const piAgentCoreEntry = resolveWorkspaceOrImport("agent/dist/index.js", "@openzenhq/pi-agent-core");
+	const piTuiEntry = resolveWorkspaceOrImport("tui/dist/index.js", "@openzenhq/pi-tui");
 	// Extensions resolve the pi-ai root to the extension view: the compat
 	// entrypoint (a strict superset of the core entrypoint) plus TypeBox's Type,
 	// Static and TSchema, so extensions using the old global API and pi-ai's
 	// former TypeBox re-exports keep working.
 	const piAiCompatEntry = path.resolve(__dirname, "pi-ai-extension-view.js");
-	const piAiModelsEntry = resolveWorkspaceOrImport("ai/dist/models.js", "@siderahq/pi-ai/models");
-	const piAiOauthEntry = resolveWorkspaceOrImport("ai/dist/oauth.js", "@siderahq/pi-ai/oauth");
-	const piAiProvidersEntry = resolveWorkspaceOrImport("ai/dist/providers/all.js", "@siderahq/pi-ai/providers/all");
+	const piAiModelsEntry = resolveWorkspaceOrImport("ai/dist/models.js", "@openzenhq/pi-ai/models");
+	const piAiOauthEntry = resolveWorkspaceOrImport("ai/dist/oauth.js", "@openzenhq/pi-ai/oauth");
+	const piAiProvidersEntry = resolveWorkspaceOrImport("ai/dist/providers/all.js", "@openzenhq/pi-ai/providers/all");
 
 	_aliases = {
-		sidera: piCodingAgentEntry,
-		"@siderahq/pi-agent-core": piAgentCoreEntry,
-		"@siderahq/pi-tui": piTuiEntry,
-		"@siderahq/pi-ai/providers/all": piAiProvidersEntry,
-		"@siderahq/pi-ai/compat": piAiCompatEntry,
-		"@siderahq/pi-ai/models": piAiModelsEntry,
-		"@siderahq/pi-ai/oauth": piAiOauthEntry,
-		"@siderahq/pi-ai": piAiCompatEntry,
+		openzen: piCodingAgentEntry,
+		"@openzenhq/pi-agent-core": piAgentCoreEntry,
+		"@openzenhq/pi-tui": piTuiEntry,
+		"@openzenhq/pi-ai/providers/all": piAiProvidersEntry,
+		"@openzenhq/pi-ai/compat": piAiCompatEntry,
+		"@openzenhq/pi-ai/models": piAiModelsEntry,
+		"@openzenhq/pi-ai/oauth": piAiOauthEntry,
+		"@openzenhq/pi-ai": piAiCompatEntry,
 		// Upstream scopes: extensions written for pi keep importing these names, so they resolve to
 		// this build instead of an installed pi package.
 		"@earendil-works/pi-coding-agent": piCodingAgentEntry,

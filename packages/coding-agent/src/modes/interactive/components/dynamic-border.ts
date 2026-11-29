@@ -1,4 +1,4 @@
-import type { Component } from "@siderahq/pi-tui";
+import type { Component } from "@openzenhq/pi-tui";
 import { theme } from "../theme/theme.ts";
 
 /**

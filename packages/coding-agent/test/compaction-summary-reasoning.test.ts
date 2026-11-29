@@ -1,5 +1,5 @@
-import type { AgentMessage } from "@siderahq/pi-agent-core";
-import { type AssistantMessage, type Model, normalizeContext, type TranscriptContext } from "@siderahq/pi-ai";
+import type { AgentMessage } from "@openzenhq/pi-agent-core";
+import { type AssistantMessage, type Model, normalizeContext, type TranscriptContext } from "@openzenhq/pi-ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	type CompactionPreparation,
@@ -13,8 +13,8 @@ const { completeSimpleMock } = vi.hoisted(() => ({
 	completeSimpleMock: vi.fn(),
 }));
 
-vi.mock("@siderahq/pi-ai/compat", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("@siderahq/pi-ai/compat")>();
+vi.mock("@openzenhq/pi-ai/compat", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@openzenhq/pi-ai/compat")>();
 	return {
 		...actual,
 		completeSimple: completeSimpleMock,

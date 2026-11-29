@@ -6,8 +6,8 @@
  * as expandable custom entries.
  */
 
-import { Box, Text } from "@siderahq/pi-tui";
-import type { ExtensionAPI } from "sidera";
+import { Box, Text } from "@openzenhq/pi-tui";
+import type { ExtensionAPI } from "openzen";
 
 const ENTRY_TYPE = "debug-provider-events";
 const STATUS_KEY = "debug-provider";

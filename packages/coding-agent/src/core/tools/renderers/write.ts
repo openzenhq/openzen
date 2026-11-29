@@ -6,7 +6,7 @@
  * definition, so the tool's public shape is unchanged.
  */
 
-import { Container, Text } from "@siderahq/pi-tui";
+import { Container, Text } from "@openzenhq/pi-tui";
 import { keyHint } from "../../../modes/interactive/components/keybinding-hints.ts";
 import {
 	CodeHighlighter,

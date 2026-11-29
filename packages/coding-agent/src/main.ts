@@ -6,8 +6,8 @@
  */
 
 import { createInterface } from "node:readline";
-import { type ImageContent, modelsAreEqual } from "@siderahq/pi-ai";
-import { setCapabilityOverrides, takeProgramResumeToken } from "@siderahq/pi-tui";
+import { type ImageContent, modelsAreEqual } from "@openzenhq/pi-ai";
+import { setCapabilityOverrides, takeProgramResumeToken } from "@openzenhq/pi-tui";
 import chalk from "chalk";
 import { applyAgentDirArg } from "./cli/agent-dir-arg.ts";
 import { type Args, type Mode, normalizeSessionName, parseArgs, printHelp } from "./cli/args.ts";

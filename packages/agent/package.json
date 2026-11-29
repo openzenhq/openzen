@@ -1,5 +1,5 @@
 {
-	"name": "@siderahq/pi-agent-core",
+	"name": "@openzenhq/pi-agent-core",
 	"version": "0.0.1",
 	"private": true,
 	"description": "General-purpose agent with transport abstraction, state management, and attachment support",
@@ -24,8 +24,8 @@
 		"prepublishOnly": "npm run build"
 	},
 	"dependencies": {
-		"@siderahq/pi-ai": "0.0.1",
-		"@siderahq/pi-schema": "0.0.1"
+		"@openzenhq/pi-ai": "0.0.1",
+		"@openzenhq/pi-schema": "0.0.1"
 	},
 	"keywords": [
 		"ai",

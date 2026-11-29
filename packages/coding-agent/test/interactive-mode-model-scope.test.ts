@@ -1,4 +1,4 @@
-import { Container } from "@siderahq/pi-tui";
+import { Container } from "@openzenhq/pi-tui";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { InteractiveMode } from "../src/modes/interactive/interactive-mode.ts";
 import { initTheme } from "../src/modes/interactive/theme/theme.ts";

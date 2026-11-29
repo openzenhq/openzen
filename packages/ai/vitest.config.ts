@@ -12,7 +12,7 @@ export default defineConfig({
 		silent: "passed-only",
 	},
 	resolve: {
-		alias: [{ find: /^@siderahq\/pi-telemetry$/, replacement: telemetrySrcIndex }],
+		alias: [{ find: /^@openzenhq\/pi-telemetry$/, replacement: telemetrySrcIndex }],
 		// Workspace packages without a build (pi-schema) resolve to their source.
 		conditions: ["source"],
 	},

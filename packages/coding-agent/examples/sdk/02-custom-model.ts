@@ -4,7 +4,7 @@
  * Shows how to select a specific model and thinking level.
  */
 
-import { createAgentSession, ModelRuntime } from "sidera";
+import { createAgentSession, ModelRuntime } from "openzen";
 
 const modelRuntime = await ModelRuntime.create();
 

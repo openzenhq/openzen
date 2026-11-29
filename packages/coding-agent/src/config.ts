@@ -368,7 +368,7 @@ export function getSelfUpdateUnavailableInstruction(
 	const method = detectInstallMethod();
 	const target = normalizeSelfUpdatePackageTarget(updatePackageTarget);
 	if (method === "bun-binary") {
-		return `Download from: https://github.com/siderahq/sidera/releases/latest`;
+		return `Download from: https://github.com/openzenhq/openzen/releases/latest`;
 	}
 	const command = getSelfUpdateCommandForMethod(method, packageName, target, npmCommand);
 	// Path-based detection also matches installs that only live under a package manager's directory,
@@ -600,10 +600,10 @@ try {
 }
 
 const piConfigName: string | undefined = pkg.piConfig?.name;
-export const PACKAGE_NAME: string = pkg.name || "sidera";
-export const APP_NAME: string = piConfigName || "sidera";
+export const PACKAGE_NAME: string = pkg.name || "openzen";
+export const APP_NAME: string = piConfigName || "openzen";
 export const APP_TITLE: string = piConfigName ? APP_NAME : "π";
-export const CONFIG_DIR_NAME: string = pkg.piConfig?.configDir || ".sidera";
+export const CONFIG_DIR_NAME: string = pkg.piConfig?.configDir || ".openzen";
 export const VERSION: string = pkg.version || "0.0.0";
 
 /**
@@ -611,9 +611,9 @@ export const VERSION: string = pkg.version || "0.0.0";
  * catalog, shared sessions, the managed installer, changelog links) derives its URL from here, so a
  * new domain is one edit. Each of those features degrades gracefully while the site is unreachable.
  */
-export const SITE_URL = "https://sidera.dev";
+export const SITE_URL = "https://openzen.dev";
 
-// e.g., SIDERA_CODING_AGENT_DIR or TAU_CODING_AGENT_DIR
+// e.g., OPENZEN_CODING_AGENT_DIR or TAU_CODING_AGENT_DIR
 export const ENV_AGENT_DIR = `${APP_NAME.toUpperCase()}_CODING_AGENT_DIR`;
 export const ENV_SESSION_DIR = `${APP_NAME.toUpperCase()}_CODING_AGENT_SESSION_DIR`;
 
@@ -630,15 +630,15 @@ export function getShareViewerUrl(gistId: string): string {
 }
 
 // =============================================================================
-// User Config Paths (~/.sidera/agent/*)
+// User Config Paths (~/.openzen/agent/*)
 // Read these when needed, never into a module-level constant. main() applies --agent-dir by setting
-// SIDERA_CODING_AGENT_DIR after every module has loaded, so a value cached at load silently keeps ~/.sidera/agent with the
+// OPENZEN_CODING_AGENT_DIR after every module has loaded, so a value cached at load silently keeps ~/.openzen/agent with the
 // flag, and pi mixes two profiles (for example credentials from the wrong auth.json). With the variable set before
 // pi starts it works, so tests that only set the variable do not catch it.
 // =============================================================================
 
 /**
- * Get the agent config directory (e.g., ~/.sidera/agent/). `--agent-dir` sets SIDERA_CODING_AGENT_DIR at startup, so this
+ * Get the agent config directory (e.g., ~/.openzen/agent/). `--agent-dir` sets OPENZEN_CODING_AGENT_DIR at startup, so this
  * reads both. Do not cache the result at module load (see above).
  */
 export function getAgentDir(): string {
@@ -649,7 +649,7 @@ export function getAgentDir(): string {
 	return getHomeAgentDir();
 }
 
-/** True unless `--agent-dir` or SIDERA_CODING_AGENT_DIR moved the agent config directory away from ~/.sidera/agent/ */
+/** True unless `--agent-dir` or OPENZEN_CODING_AGENT_DIR moved the agent config directory away from ~/.openzen/agent/ */
 export function usesDefaultAgentDir(): boolean {
 	return pathsEqual(getAgentDir(), getHomeAgentDir());
 }

@@ -9,8 +9,8 @@ import {
 	type ModelsSimpleStreamOptions,
 	normalizeContext,
 	type Usage,
-} from "@siderahq/pi-ai";
-import { getBuiltinModel } from "@siderahq/pi-ai/providers/all";
+} from "@openzenhq/pi-ai";
+import { getBuiltinModel } from "@openzenhq/pi-ai/providers/all";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthStorage } from "../src/core/auth-storage.ts";
 import {

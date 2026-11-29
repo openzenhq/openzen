@@ -8,10 +8,10 @@
  *   node test.ts claude-sonnet-4-5-20250929 --thinking
  */
 
-import { type Api, type Context, type Model, registerApiProvider, streamSimple } from "@siderahq/pi-ai/compat";
+import { type Api, type Context, type Model, registerApiProvider, streamSimple } from "@openzenhq/pi-ai/compat";
 import { readFileSync } from "fs";
+import { getAgentDir } from "openzen";
 import { join } from "path";
-import { getAgentDir } from "sidera";
 import { MODELS, streamGitLabDuo } from "./index.ts";
 
 const MODEL_MAP = new Map(MODELS.map((m) => [m.id, m]));

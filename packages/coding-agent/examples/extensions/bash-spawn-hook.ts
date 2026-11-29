@@ -7,8 +7,8 @@
  *   pi -e ./bash-spawn-hook.ts
  */
 
-import type { ExtensionAPI } from "sidera";
-import { createBashTool } from "sidera";
+import type { ExtensionAPI } from "openzen";
+import { createBashTool } from "openzen";
 
 export default function (pi: ExtensionAPI) {
 	const cwd = process.cwd();

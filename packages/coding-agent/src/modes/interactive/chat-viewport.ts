@@ -1,4 +1,4 @@
-import { type Component, ScrollView, type ScrollViewScrollbar, VStack } from "@siderahq/pi-tui";
+import { type Component, ScrollView, type ScrollViewScrollbar, VStack } from "@openzenhq/pi-tui";
 
 export interface ChatViewportOptions {
 	readonly document: Component;

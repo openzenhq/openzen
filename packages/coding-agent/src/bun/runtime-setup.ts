@@ -1,6 +1,6 @@
-import { bedrockProviderModule } from "@siderahq/pi-ai/bedrock-provider";
-import { registerBunOAuthFlows } from "@siderahq/pi-ai/bun-oauth";
-import { setBedrockProviderModule } from "@siderahq/pi-ai/compat";
+import { bedrockProviderModule } from "@openzenhq/pi-ai/bedrock-provider";
+import { registerBunOAuthFlows } from "@openzenhq/pi-ai/bun-oauth";
+import { setBedrockProviderModule } from "@openzenhq/pi-ai/compat";
 // Bun loads .wasm imports as files: embedded in compiled executables, evaluating to a readable path.
 import quickjsWasmPath from "quickjs-wasi/quickjs.wasm";
 import { APP_NAME, setEmbeddedQuickJSWasmPath } from "../config.ts";

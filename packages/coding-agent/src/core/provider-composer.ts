@@ -25,9 +25,9 @@ import {
 	type SimpleStreamOptions,
 	type StreamOptions,
 	type TranscriptContext,
-} from "@siderahq/pi-ai";
-import { getApiProvider } from "@siderahq/pi-ai/compat";
-import { classifierErrorResult, imageErrorResult } from "@siderahq/pi-ai/utils/model-operations";
+} from "@openzenhq/pi-ai";
+import { getApiProvider } from "@openzenhq/pi-ai/compat";
+import { classifierErrorResult, imageErrorResult } from "@openzenhq/pi-ai/utils/model-operations";
 import type { ModelConfig, ModelsJsonModel, ModelsJsonModelOverride, ModelsJsonProvider } from "./model-config.ts";
 import {
 	clearConfigValueCache,

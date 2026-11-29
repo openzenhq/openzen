@@ -1,4 +1,4 @@
-import { replaceControlCharacters } from "@siderahq/pi-tui";
+import { replaceControlCharacters } from "@openzenhq/pi-tui";
 
 /**
  * The `http:` or `https:` URL `value` names, normalized, or undefined. The shared launcher also opens files and custom

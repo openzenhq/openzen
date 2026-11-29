@@ -2,8 +2,8 @@
  * List available models with optional fuzzy search
  */
 
-import type { Api, Model } from "@siderahq/pi-ai";
-import { fuzzyFilter } from "@siderahq/pi-tui";
+import type { Api, Model } from "@openzenhq/pi-ai";
+import { fuzzyFilter } from "@openzenhq/pi-tui";
 import { formatNoModelsAvailableMessage } from "../core/auth-guidance.ts";
 import type { ModelRuntime } from "../core/model-runtime.ts";
 

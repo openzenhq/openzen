@@ -169,8 +169,8 @@ describe("detectInstallMethod", () => {
 		);
 
 		expect(detectInstallMethod()).toBe("pnpm");
-		expect(getUpdateInstruction("sidera")).toBe(
-			"Run: pnpm install -g --ignore-scripts --config.minimumReleaseAge=0 sidera",
+		expect(getUpdateInstruction("openzen")).toBe(
+			"Run: pnpm install -g --ignore-scripts --config.minimumReleaseAge=0 openzen",
 		);
 	});
 
@@ -178,9 +178,9 @@ describe("detectInstallMethod", () => {
 		setExecPath("/usr/local/bin/node");
 
 		expect(detectInstallMethod()).toBe("unknown");
-		expect(getSelfUpdateCommand("sidera")).toBeUndefined();
-		expect(getUpdateInstruction("sidera")).toBe(
-			"Update sidera using the package manager, wrapper, or source checkout that provides this installation.",
+		expect(getSelfUpdateCommand("openzen")).toBeUndefined();
+		expect(getUpdateInstruction("openzen")).toBe(
+			"Update openzen using the package manager, wrapper, or source checkout that provides this installation.",
 		);
 	});
 
@@ -205,37 +205,37 @@ describe("detectInstallMethod", () => {
 		setExecPath(join(packageDir, "dist", "cli.js"));
 
 		expect(detectInstallMethod()).toBe("pnpm");
-		expect(getSelfUpdateCommand("sidera")).toBeUndefined();
-		expect(getSelfUpdateUnavailableInstruction("sidera")).toBe(
-			"Update sidera using the package manager, wrapper, or source checkout that provides this installation.",
+		expect(getSelfUpdateCommand("openzen")).toBeUndefined();
+		expect(getSelfUpdateUnavailableInstruction("openzen")).toBe(
+			"Update openzen using the package manager, wrapper, or source checkout that provides this installation.",
 		);
 	});
 
 	test("self-updates npm installs from custom prefixes", () => {
 		const { prefix } = createNpmPrefixInstall();
 
-		const command = getSelfUpdateCommand("sidera");
+		const command = getSelfUpdateCommand("openzen");
 
 		expect(detectInstallMethod()).toBe("npm");
 		expect(command).toEqual({
 			command: "npm",
-			args: ["--prefix", prefix, "install", "-g", "--ignore-scripts", "--min-release-age=0", "sidera"],
-			display: `npm --prefix ${prefix} install -g --ignore-scripts --min-release-age=0 sidera`,
+			args: ["--prefix", prefix, "install", "-g", "--ignore-scripts", "--min-release-age=0", "openzen"],
+			display: `npm --prefix ${prefix} install -g --ignore-scripts --min-release-age=0 openzen`,
 		});
 	});
 
 	test("self-updates exact npm versions without uninstalling the current package", () => {
 		const { prefix } = createNpmPrefixInstall();
 
-		const command = getSelfUpdateCommand("sidera", undefined, {
-			packageName: "sidera",
-			installSpec: "sidera@1.2.3",
+		const command = getSelfUpdateCommand("openzen", undefined, {
+			packageName: "openzen",
+			installSpec: "openzen@1.2.3",
 		});
 
 		expect(command).toEqual({
 			command: "npm",
-			args: ["--prefix", prefix, "install", "-g", "--ignore-scripts", "--min-release-age=0", "sidera@1.2.3"],
-			display: `npm --prefix ${prefix} install -g --ignore-scripts --min-release-age=0 sidera@1.2.3`,
+			args: ["--prefix", prefix, "install", "-g", "--ignore-scripts", "--min-release-age=0", "openzen@1.2.3"],
+			display: `npm --prefix ${prefix} install -g --ignore-scripts --min-release-age=0 openzen@1.2.3`,
 		});
 	});
 
@@ -266,19 +266,19 @@ describe("detectInstallMethod", () => {
 	test("self-update respects configured npmCommand", () => {
 		const { prefix } = createNpmPrefixInstall();
 
-		const command = getSelfUpdateCommand("sidera", ["npm", "--prefix", prefix]);
+		const command = getSelfUpdateCommand("openzen", ["npm", "--prefix", prefix]);
 
 		expect(command).toEqual({
 			command: "npm",
-			args: ["--prefix", prefix, "install", "-g", "--ignore-scripts", "--min-release-age=0", "sidera"],
-			display: `npm --prefix ${prefix} install -g --ignore-scripts --min-release-age=0 sidera`,
+			args: ["--prefix", prefix, "install", "-g", "--ignore-scripts", "--min-release-age=0", "openzen"],
+			display: `npm --prefix ${prefix} install -g --ignore-scripts --min-release-age=0 openzen`,
 		});
 	});
 
 	test("self-update treats empty npmCommand as unset", () => {
 		const { prefix } = createNpmPrefixInstall();
 
-		const command = getSelfUpdateCommand("sidera", []);
+		const command = getSelfUpdateCommand("openzen", []);
 
 		expect(command?.args).toEqual([
 			"--prefix",
@@ -287,16 +287,16 @@ describe("detectInstallMethod", () => {
 			"-g",
 			"--ignore-scripts",
 			"--min-release-age=0",
-			"sidera",
+			"openzen",
 		]);
 	});
 
 	test("quotes npm self-update display paths", () => {
 		const { prefix } = createNpmPrefixInstall("pi prefix ");
 
-		const command = getSelfUpdateCommand("sidera");
+		const command = getSelfUpdateCommand("openzen");
 
-		expect(command?.display).toBe(`npm --prefix "${prefix}" install -g --ignore-scripts --min-release-age=0 sidera`);
+		expect(command?.display).toBe(`npm --prefix "${prefix}" install -g --ignore-scripts --min-release-age=0 openzen`);
 	});
 
 	test("does not infer Windows npm custom prefixes from package paths", () => {
@@ -305,19 +305,19 @@ describe("detectInstallMethod", () => {
 		setExecPath(`${packageDir}\\dist\\cli.js`);
 
 		expect(detectInstallMethod()).toBe("npm");
-		expect(getUpdateInstruction("sidera")).toBe("Run: npm install -g --ignore-scripts --min-release-age=0 sidera");
+		expect(getUpdateInstruction("openzen")).toBe("Run: npm install -g --ignore-scripts --min-release-age=0 openzen");
 	});
 
 	test("self-updates bun global installs from bun pm bin", () => {
 		createBunGlobalInstall();
 
-		const command = getSelfUpdateCommand("sidera");
+		const command = getSelfUpdateCommand("openzen");
 
 		expect(detectInstallMethod()).toBe("bun");
 		expect(command).toEqual({
 			command: "bun",
-			args: ["install", "-g", "--ignore-scripts", "--minimum-release-age=0", "sidera"],
-			display: "bun install -g --ignore-scripts --minimum-release-age=0 sidera",
+			args: ["install", "-g", "--ignore-scripts", "--minimum-release-age=0", "openzen"],
+			display: "bun install -g --ignore-scripts --minimum-release-age=0 openzen",
 		});
 	});
 
@@ -351,7 +351,7 @@ describe("detectInstallMethod", () => {
 		const temp = mkdtempSync(join(tmpdir(), "pi-pnpm11-"));
 		const binDir = join(temp, "bin");
 		const root = join(temp, "Library", "pnpm", "global", "v11");
-		const packageName = "sidera";
+		const packageName = "openzen";
 		const globalPackageDir = join(root, "11e9a", "node_modules", "@earendil-works", "pi-coding-agent");
 		const storePackageDir = join(
 			temp,
@@ -445,8 +445,8 @@ describe("detectInstallMethod", () => {
 		const { packageDir } = createNpmPrefixInstall();
 		chmodSync(packageDir, 0o500);
 
-		expect(getSelfUpdateCommand("sidera")).toBeUndefined();
-		expect(getSelfUpdateUnavailableInstruction("sidera")).toContain("the install path is not writable");
+		expect(getSelfUpdateCommand("openzen")).toBeUndefined();
+		expect(getSelfUpdateUnavailableInstruction("openzen")).toContain("the install path is not writable");
 	});
 });
 
@@ -494,13 +494,13 @@ describe("configured self-update command", () => {
 	test("fills placeholders in every argument", () => {
 		const command = makeConfiguredSelfUpdateCommand(
 			["wrapper", "install", "{installSpec}", "--name={packageName}", "--version", "{version}", "{unknown}"],
-			{ packageName: "sidera", version: "1.2.3" },
+			{ packageName: "openzen", version: "1.2.3" },
 		);
 
 		expect(command).toEqual({
 			command: "wrapper",
-			args: ["install", "sidera@1.2.3", "--name=sidera", "--version", "1.2.3", "{unknown}"],
-			display: "wrapper install sidera@1.2.3 --name=sidera --version 1.2.3 {unknown}",
+			args: ["install", "openzen@1.2.3", "--name=openzen", "--version", "1.2.3", "{unknown}"],
+			display: "wrapper install openzen@1.2.3 --name=openzen --version 1.2.3 {unknown}",
 		});
 	});
 });

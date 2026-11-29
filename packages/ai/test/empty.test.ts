@@ -700,7 +700,7 @@ describe("AI Providers Empty Message Tests", () => {
 	});
 
 	// =========================================================================
-	// OAuth-based providers (credentials from ~/.sidera/agent/oauth.json)
+	// OAuth-based providers (credentials from ~/.openzen/agent/oauth.json)
 	// =========================================================================
 
 	describe("Anthropic OAuth Provider Empty Messages", () => {

@@ -1,4 +1,4 @@
-import type { ApiKeyAuth, AuthCheck, OAuthAuth } from "@siderahq/pi-ai";
+import type { ApiKeyAuth, AuthCheck, OAuthAuth } from "@openzenhq/pi-ai";
 import {
 	Container,
 	type Focusable,
@@ -9,7 +9,7 @@ import {
 	Spacer,
 	TruncatedText,
 	type TUI,
-} from "@siderahq/pi-tui";
+} from "@openzenhq/pi-tui";
 import { isPreferredProvider } from "../../../core/preferred-providers.ts";
 import { theme } from "../theme/theme.ts";
 import { DynamicBorder } from "./dynamic-border.ts";

@@ -1,5 +1,5 @@
 {
-	"name": "@siderahq/pi-telemetry",
+	"name": "@openzenhq/pi-telemetry",
 	"version": "0.0.1",
 	"private": true,
 	"description": "Vendor-neutral telemetry contracts and typed schema utilities for pi",

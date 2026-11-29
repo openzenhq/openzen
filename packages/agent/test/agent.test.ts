@@ -1,4 +1,4 @@
-import { type ClientIdentity, PI_ATTRIBUTION } from "@siderahq/pi-ai";
+import { type ClientIdentity, PI_ATTRIBUTION } from "@openzenhq/pi-ai";
 import {
 	type AssistantMessage,
 	createAssistantMessageEventStream,
@@ -6,8 +6,8 @@ import {
 	getModel,
 	toToolDeclaration,
 	type UserMessage,
-} from "@siderahq/pi-ai/compat";
-import { obj } from "@siderahq/pi-schema";
+} from "@openzenhq/pi-ai/compat";
+import { obj } from "@openzenhq/pi-schema";
 import { describe, expect, it } from "vitest";
 import {
 	Agent,

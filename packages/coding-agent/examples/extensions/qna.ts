@@ -7,9 +7,9 @@
  * 3. Loads the result into the editor for user to fill in answers
  */
 
-import type { UserMessage } from "@siderahq/pi-ai";
-import type { ExtensionAPI } from "sidera";
-import { BorderedLoader } from "sidera";
+import type { UserMessage } from "@openzenhq/pi-ai";
+import type { ExtensionAPI } from "openzen";
+import { BorderedLoader } from "openzen";
 
 const SYSTEM_PROMPT = `You are a question extractor. Given text from a conversation, extract any questions that need answering and format them for the user to fill in.
 

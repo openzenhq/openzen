@@ -1,4 +1,4 @@
-import type { Usage } from "@siderahq/pi-ai/compat";
+import type { Usage } from "@openzenhq/pi-ai/compat";
 import { describe, expect, it } from "vitest";
 import { combineUsage } from "../src/core/usage-totals.ts";
 

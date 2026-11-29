@@ -1,4 +1,4 @@
-import { type TUI, TuiAltScreen } from "@siderahq/pi-tui";
+import { type TUI, TuiAltScreen } from "@openzenhq/pi-tui";
 import type { EasterEgg3d } from "./easter-egg-3d.ts";
 
 /**

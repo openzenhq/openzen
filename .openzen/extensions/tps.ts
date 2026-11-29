@@ -1,5 +1,5 @@
-import type { AssistantMessage } from "@siderahq/pi-ai";
-import type { ExtensionAPI } from "sidera";
+import type { AssistantMessage } from "@openzenhq/pi-ai";
+import type { ExtensionAPI } from "openzen";
 
 function isAssistantMessage(message: unknown): message is AssistantMessage {
 	if (!message || typeof message !== "object") return false;

@@ -21,8 +21,8 @@ import {
 	type SimpleStreamOptions,
 	type ThinkingLevelMap,
 	type TranscriptContext,
-} from "@siderahq/pi-ai/compat";
-import type { ExtensionAPI } from "sidera";
+} from "@openzenhq/pi-ai/compat";
+import type { ExtensionAPI } from "openzen";
 
 // =============================================================================
 // Constants

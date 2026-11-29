@@ -29,12 +29,12 @@ describe("issue #8337 UTF-8 BOM parsing", () => {
 
 		const agentDir = join(testDir, "agent");
 		const projectDir = join(testDir, "project");
-		mkdirSync(join(projectDir, ".sidera"), { recursive: true });
+		mkdirSync(join(projectDir, ".openzen"), { recursive: true });
 		mkdirSync(agentDir, { recursive: true });
 		const globalSettingsPath = join(agentDir, "settings.json");
 		writeFileSync(globalSettingsPath, `\uFEFF${JSON.stringify({ defaultModel: "global-model" })}`);
 		writeFileSync(
-			join(projectDir, ".sidera", "settings.json"),
+			join(projectDir, ".openzen", "settings.json"),
 			`\uFEFF${JSON.stringify({ defaultProvider: "project-provider" })}`,
 		);
 

@@ -22,10 +22,10 @@ describe("normalizeChangelogLinks", () => {
 
 		expect(normalizeChangelogLinks(markdown, entry)).toBe(
 			[
-				"[Project Trust](https://github.com/siderahq/sidera/blob/v0.79.0/packages/coding-agent/README.md#project-trust)",
-				"[Extensions](https://github.com/siderahq/sidera/blob/v0.79.0/packages/coding-agent/docs/extensions.md#project_trust)",
-				"[Examples](https://github.com/siderahq/sidera/tree/v0.79.0/packages/coding-agent/examples/extensions/)",
-				"[Root README](https://github.com/siderahq/sidera/blob/v0.79.0/README.md#supply-chain-hardening)",
+				"[Project Trust](https://github.com/openzenhq/openzen/blob/v0.79.0/packages/coding-agent/README.md#project-trust)",
+				"[Extensions](https://github.com/openzenhq/openzen/blob/v0.79.0/packages/coding-agent/docs/extensions.md#project_trust)",
+				"[Examples](https://github.com/openzenhq/openzen/tree/v0.79.0/packages/coding-agent/examples/extensions/)",
+				"[Root README](https://github.com/openzenhq/openzen/blob/v0.79.0/README.md#supply-chain-hardening)",
 			].join("\n"),
 		);
 	});
@@ -41,9 +41,9 @@ describe("normalizeChangelogLinks", () => {
 
 		expect(normalizeChangelogLinks(markdown, "0.79.0")).toBe(
 			[
-				"[#5167](https://github.com/siderahq/sidera/pull/5167)",
-				"[#4163](https://github.com/siderahq/sidera/issues/4163)",
-				"[Agent README](https://github.com/siderahq/sidera/blob/v0.79.0/packages/agent/README.md)",
+				"[#5167](https://github.com/openzenhq/openzen/pull/5167)",
+				"[#4163](https://github.com/openzenhq/openzen/issues/4163)",
+				"[Agent README](https://github.com/openzenhq/openzen/blob/v0.79.0/packages/agent/README.md)",
 				"[External](https://example.com/docs)",
 				"[Local anchor](#settings)",
 			].join("\n"),

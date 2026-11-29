@@ -8,9 +8,9 @@
  * Token stats come from ctx.sessionManager/ctx.model (already accessible).
  */
 
-import type { AssistantMessage } from "@siderahq/pi-ai";
-import { truncateToWidth, visibleWidth } from "@siderahq/pi-tui";
-import type { ExtensionAPI } from "sidera";
+import type { AssistantMessage } from "@openzenhq/pi-ai";
+import { truncateToWidth, visibleWidth } from "@openzenhq/pi-tui";
+import type { ExtensionAPI } from "openzen";
 
 export default function (pi: ExtensionAPI) {
 	let enabled = false;

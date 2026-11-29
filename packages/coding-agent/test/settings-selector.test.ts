@@ -1,4 +1,4 @@
-import { setKeybindings } from "@siderahq/pi-tui";
+import { setKeybindings } from "@openzenhq/pi-tui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { KeybindingsManager } from "../src/core/keybindings.ts";
 import {

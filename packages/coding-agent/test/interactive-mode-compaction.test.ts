@@ -1,5 +1,5 @@
-import type { Usage } from "@siderahq/pi-ai";
-import { Container } from "@siderahq/pi-tui";
+import type { Usage } from "@openzenhq/pi-ai";
+import { Container } from "@openzenhq/pi-tui";
 import { describe, expect, test, vi } from "vitest";
 import type { SessionEntry } from "../src/core/session-manager.ts";
 import { InteractiveMode } from "../src/modes/interactive/interactive-mode.ts";

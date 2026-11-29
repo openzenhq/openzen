@@ -1,5 +1,5 @@
-import type { AssistantMessage } from "@siderahq/pi-ai";
-import { type Component, Container, Markdown, type MarkdownTheme, MouseRegion, Spacer, Text } from "@siderahq/pi-tui";
+import type { AssistantMessage } from "@openzenhq/pi-ai";
+import { type Component, Container, Markdown, type MarkdownTheme, MouseRegion, Spacer, Text } from "@openzenhq/pi-tui";
 import type { MarkdownTransformer } from "../../../core/extensions/types.ts";
 import { getMarkdownTheme, theme } from "../theme/theme.ts";
 import { createMarkdownTransform } from "./markdown-transform.ts";

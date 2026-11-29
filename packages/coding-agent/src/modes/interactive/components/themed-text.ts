@@ -1,4 +1,4 @@
-import { Text } from "@siderahq/pi-tui";
+import { Text } from "@openzenhq/pi-tui";
 
 /**
  * Text whose content applies theme colors. Plain `Text` keeps the colors its string was built with, so

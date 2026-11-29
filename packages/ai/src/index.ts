@@ -1,8 +1,8 @@
 // Core only, side-effect free: no generated catalogs, no provider factories,
 // no api-registry, no OAuth implementations, no compat. Provider factories
-// live under "@siderahq/pi-ai/providers/*", API implementations under
-// "@siderahq/pi-ai/api/*", the old global API under
-// "@siderahq/pi-ai/compat".
+// live under "@openzenhq/pi-ai/providers/*", API implementations under
+// "@openzenhq/pi-ai/api/*", the old global API under
+// "@openzenhq/pi-ai/compat".
 export type { AnthropicEffort, AnthropicOptions, AnthropicThinkingDisplay } from "./api/anthropic-messages.ts";
 export type { AzureOpenAIResponsesOptions } from "./api/azure-openai-responses.ts";
 export type { BedrockOptions, BedrockThinkingDisplay } from "./api/bedrock-converse-stream.ts";

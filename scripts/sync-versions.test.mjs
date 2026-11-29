@@ -30,20 +30,20 @@ test("pins published and private dependencies without touching registry aliases,
 	const root = await mkdtemp(join(tmpdir(), "pi-sync-versions-"));
 	try {
 		await writeManifest(root, "packages/ai", {
-			name: "@siderahq/pi-ai",
+			name: "@openzenhq/pi-ai",
 			version: "2.0.0",
 		});
 		await writeManifest(root, "packages/coding-agent", {
-			name: "sidera",
+			name: "openzen",
 			version: "2.0.0",
 			dependencies: {
-				"@siderahq/pi-ai": "^2.0.0",
+				"@openzenhq/pi-ai": "^2.0.0",
 			},
 			devDependencies: {
-				"@siderahq/pi-ai": "~1.0.0",
+				"@openzenhq/pi-ai": "~1.0.0",
 			},
 			optionalDependencies: {
-				"@siderahq/pi-ai": "1.0.0",
+				"@openzenhq/pi-ai": "1.0.0",
 			},
 		});
 		await writeManifest(root, "packages/evals", {
@@ -51,8 +51,8 @@ test("pins published and private dependencies without touching registry aliases,
 			version: "9.9.9",
 			private: true,
 			dependencies: {
-				"sidera": "^1.0.0",
-				"@mariozechner/pi-ai": "npm:@siderahq/pi-ai@1.0.0",
+				"openzen": "^1.0.0",
+				"@mariozechner/pi-ai": "npm:@openzenhq/pi-ai@1.0.0",
 			},
 		});
 		await writeManifest(root, "apps/p2", {
@@ -60,7 +60,7 @@ test("pins published and private dependencies without touching registry aliases,
 			version: "0.0.1",
 			private: true,
 			dependencies: {
-				"@siderahq/pi-ai": "1.0.0",
+				"@openzenhq/pi-ai": "1.0.0",
 			},
 		});
 		await writeManifest(root, "packages/coding-agent/install-lock", {
@@ -68,7 +68,7 @@ test("pins published and private dependencies without touching registry aliases,
 			version: "0.0.0",
 			private: true,
 			dependencies: {
-				"sidera": "^1.0.0",
+				"openzen": "^1.0.0",
 			},
 		});
 
@@ -77,23 +77,23 @@ test("pins published and private dependencies without touching registry aliases,
 
 		const agentManifest = await readManifest(root, "packages/coding-agent");
 		for (const section of ["dependencies", "devDependencies", "optionalDependencies"]) {
-			assert.equal(agentManifest[section]["@siderahq/pi-ai"], "2.0.0");
+			assert.equal(agentManifest[section]["@openzenhq/pi-ai"], "2.0.0");
 		}
 		const evalsManifest = await readManifest(root, "packages/evals");
-		assert.equal(evalsManifest.dependencies["sidera"], "2.0.0");
-		assert.equal(evalsManifest.dependencies["@mariozechner/pi-ai"], "npm:@siderahq/pi-ai@1.0.0");
+		assert.equal(evalsManifest.dependencies["openzen"], "2.0.0");
+		assert.equal(evalsManifest.dependencies["@mariozechner/pi-ai"], "npm:@openzenhq/pi-ai@1.0.0");
 		const appManifest = await readManifest(root, "apps/p2");
-		assert.equal(appManifest.dependencies["@siderahq/pi-ai"], "2.0.0");
+		assert.equal(appManifest.dependencies["@openzenhq/pi-ai"], "2.0.0");
 		assert.equal(appManifest.version, "0.0.1");
 		const generatedManifest = await readManifest(root, "packages/coding-agent/install-lock");
-		assert.equal(generatedManifest.dependencies["sidera"], "^1.0.0");
+		assert.equal(generatedManifest.dependencies["openzen"], "^1.0.0");
 
 		const alreadySynced = runSyncVersions(root);
 		assert.equal(alreadySynced.status, 0, alreadySynced.stderr);
 		assert.match(alreadySynced.stdout, /All inter-package dependencies are already in sync/);
 
 		await writeManifest(root, "packages/ai", {
-			name: "@siderahq/pi-ai",
+			name: "@openzenhq/pi-ai",
 			version: "3.0.0",
 		});
 		const lockstepFailure = runSyncVersions(root);
@@ -107,12 +107,12 @@ test("syncs to the published packages only, not to private fixtures or nested co
 	const root = await mkdtemp(join(tmpdir(), "pi-sync-versions-"));
 	try {
 		await writeManifest(root, "packages/coding-agent", {
-			name: "sidera",
+			name: "openzen",
 			version: "2.0.0",
 		});
 		// Leftover output of scripts/build-binaries.sh: a non-private copy of the manifest at an older version.
 		await writeManifest(root, "packages/coding-agent/binaries/darwin-arm64", {
-			name: "sidera",
+			name: "openzen",
 			version: "1.0.0",
 		});
 		await writeManifest(root, "packages/chord/test/examples/deps/greeting", {
@@ -129,13 +129,13 @@ test("syncs to the published packages only, not to private fixtures or nested co
 			name: "@earendil-works/pi-evals",
 			version: "2.0.0",
 			private: true,
-			dependencies: { "sidera": "1.0.0" },
+			dependencies: { "openzen": "1.0.0" },
 		});
 
 		const result = runSyncVersions(root);
 		assert.equal(result.status, 0, result.stderr);
 		const evalsManifest = await readManifest(root, "packages/evals");
-		assert.equal(evalsManifest.dependencies["sidera"], "2.0.0");
+		assert.equal(evalsManifest.dependencies["openzen"], "2.0.0");
 		const pluginManifest = await readManifest(root, "packages/chord/test/examples/plugins/report");
 		assert.equal(pluginManifest.dependencies["example-greeting"], "file:../../deps/greeting");
 	} finally {
@@ -147,7 +147,7 @@ test("writes the pi-ai version constant", async () => {
 	const root = await mkdtemp(join(tmpdir(), "pi-sync-versions-"));
 	try {
 		await writeManifest(root, "packages/ai", {
-			name: "@siderahq/pi-ai",
+			name: "@openzenhq/pi-ai",
 			version: "2.0.0",
 		});
 		const versionPath = join(root, "packages/ai/src/utils/version.ts");

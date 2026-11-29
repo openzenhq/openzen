@@ -10,9 +10,9 @@
  * correct for that point in history.
  */
 
-import { StringEnum } from "@siderahq/pi-ai";
-import { matchesKey, Text, truncateToWidth } from "@siderahq/pi-tui";
-import type { ExtensionAPI, ExtensionContext, Theme } from "sidera";
+import { StringEnum } from "@openzenhq/pi-ai";
+import { matchesKey, Text, truncateToWidth } from "@openzenhq/pi-tui";
+import type { ExtensionAPI, ExtensionContext, Theme } from "openzen";
 import { Type } from "typebox";
 
 interface Todo {

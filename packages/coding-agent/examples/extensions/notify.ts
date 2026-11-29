@@ -8,7 +8,7 @@
  * - Windows toast: Windows Terminal (WSL)
  */
 
-import type { ExtensionAPI } from "sidera";
+import type { ExtensionAPI } from "openzen";
 
 function windowsToastScript(title: string, body: string): string {
 	const type = "Windows.UI.Notifications";

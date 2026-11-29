@@ -1,5 +1,5 @@
 {
-	"name": "@siderahq/pi-mcp",
+	"name": "@openzenhq/pi-mcp",
 	"version": "0.0.1",
 	"private": true,
 	"description": "Standalone Model Context Protocol client for pi and other applications",

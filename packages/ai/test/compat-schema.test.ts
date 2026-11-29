@@ -1,4 +1,4 @@
-import type { Static } from "@siderahq/pi-schema";
+import type { Static } from "@openzenhq/pi-schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
 	AnthropicMessagesCompatSchema,

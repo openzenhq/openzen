@@ -1,4 +1,4 @@
-import type { Schema } from "@siderahq/pi-schema";
+import type { Schema } from "@openzenhq/pi-schema";
 
 /**
  * Creates a string enum schema compatible with Google's API and other providers
@@ -9,7 +9,7 @@ import type { Schema } from "@siderahq/pi-schema";
  *   description: "The operation to perform"
  * });
  *
- * type Operation = Static<typeof OperationSchema>; // "add" | "subtract" | "multiply" | "divide" (Static from @siderahq/pi-schema)
+ * type Operation = Static<typeof OperationSchema>; // "add" | "subtract" | "multiply" | "divide" (Static from @openzenhq/pi-schema)
  */
 export function StringEnum<T extends readonly string[]>(
 	values: T,

@@ -1,4 +1,4 @@
-import { SseDecoder } from "@siderahq/pi-ai/utils/sse";
+import { SseDecoder } from "@openzenhq/pi-ai/utils/sse";
 
 export type LlamaModelStatus = "unloaded" | "loading" | "loaded" | "downloading" | "sleeping";
 

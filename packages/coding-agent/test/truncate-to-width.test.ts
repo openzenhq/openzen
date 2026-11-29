@@ -1,4 +1,4 @@
-import { truncateToWidth, visibleWidth } from "@siderahq/pi-tui";
+import { truncateToWidth, visibleWidth } from "@openzenhq/pi-tui";
 import { describe, expect, it } from "vitest";
 
 /**

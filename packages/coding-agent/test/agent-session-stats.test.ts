@@ -1,11 +1,11 @@
-import { Agent } from "@siderahq/pi-agent-core";
+import { Agent } from "@openzenhq/pi-agent-core";
 import {
 	type AssistantMessage,
 	getModel,
 	streamSimple,
 	type ToolResultMessage,
 	type Usage,
-} from "@siderahq/pi-ai/compat";
+} from "@openzenhq/pi-ai/compat";
 import { describe, expect, it } from "vitest";
 import { AgentSession } from "../src/core/agent-session.ts";
 import { AuthStorage } from "../src/core/auth-storage.ts";

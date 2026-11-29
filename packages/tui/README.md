@@ -872,7 +872,7 @@ class MyComponent implements Component {
 }
 ```
 
-### ANSI Code Considerations
+### ANSI Code Conopenzentions
 
 Both `visibleWidth()` and `truncateToWidth()` correctly handle ANSI escape codes:
 

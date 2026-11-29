@@ -1,4 +1,4 @@
-import type { Usage } from "@siderahq/pi-ai";
+import type { Usage } from "@openzenhq/pi-ai";
 import type { AgentSessionEvent } from "../core/agent-session.ts";
 
 type WithoutPartial<T> = T extends { partial: unknown } ? Omit<T, "partial"> : T;

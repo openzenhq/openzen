@@ -11,10 +11,10 @@ const outputDir = join(codingAgentDir, "install-lock");
 const rootLockfilePath = join(repoRoot, "package-lock.json");
 const outputPackageJsonPath = join(outputDir, "package.json");
 const outputLockfilePath = join(outputDir, "package-lock.json");
-const internalPackagePrefix = "@siderahq/pi-";
-// The CLI is the package this lock exists for. It may sit outside the prefix, for example `sidera`.
+const internalPackagePrefix = "@openzenhq/pi-";
+// The CLI is the package this lock exists for. It may sit outside the prefix, for example `openzen`.
 const internalPackageNames = new Set([readJson(join(codingAgentDir, "package.json")).name]);
-const installPackageName = "sidera-install";
+const installPackageName = "openzen-install";
 // Dependencies that may run install scripts, by `name@version` with the reason. Anything else with a
 // lifecycle script fails validation until reviewed and listed here.
 const allowedInstallScriptPackages = new Map();
@@ -248,7 +248,7 @@ function createInstallerPackageJson(codingAgentPackage) {
 		name: installPackageName,
 		version: codingAgentPackage.version,
 		private: true,
-		description: "Lockfile root used by the Sidera installer and updater.",
+		description: "Lockfile root used by the OpenZen installer and updater.",
 		dependencies: {
 			[codingAgentPackage.name]: codingAgentPackage.version,
 		},

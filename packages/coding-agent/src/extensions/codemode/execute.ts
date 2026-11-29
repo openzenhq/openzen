@@ -3,7 +3,7 @@
  * execute.lazy.ts so the sandbox runtime only loads when a script runs.
  */
 
-import type { AgentTool, AgentToolCallOutcome, AgentToolResult } from "@siderahq/pi-agent-core";
+import type { AgentTool, AgentToolCallOutcome, AgentToolResult } from "@openzenhq/pi-agent-core";
 import type {
 	AnyModel,
 	ClassifierContext,
@@ -14,7 +14,7 @@ import type {
 	ModelTypeMap,
 	TextContent,
 	Usage,
-} from "@siderahq/pi-ai";
+} from "@openzenhq/pi-ai";
 import {
 	type CodemodeOutputItem,
 	type CodemodeResult,
@@ -24,7 +24,7 @@ import {
 	parseCodemodeSource,
 	renderToolSample,
 	toCodemodeIdentifier,
-} from "@siderahq/pi-codemode";
+} from "@openzenhq/pi-codemode";
 import { getCodemodeWorkerSpecifier, getQuickJSWasmPath } from "../../config.ts";
 import type { ExtensionToolContext, ToolNamespace } from "../../core/extensions/types.ts";
 import type { SessionEntry } from "../../core/session-manager.ts";

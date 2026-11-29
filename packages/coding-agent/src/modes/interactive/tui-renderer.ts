@@ -1,5 +1,5 @@
-import type { Terminal, WheelScrollLines } from "@siderahq/pi-tui";
-import { ProcessTerminal, type TUI, TuiAltScreen, TuiMainScreen } from "@siderahq/pi-tui";
+import type { Terminal, WheelScrollLines } from "@openzenhq/pi-tui";
+import { ProcessTerminal, type TUI, TuiAltScreen, TuiMainScreen } from "@openzenhq/pi-tui";
 import { copyToClipboard } from "../../utils/clipboard.ts";
 import { openBrowser } from "../../utils/open-browser.ts";
 import { keyDisplayText } from "./components/keybinding-hints.ts";

@@ -12,10 +12,10 @@
  * The generated prompt appears as a draft in the editor for review/editing.
  */
 
-import type { AgentMessage } from "@siderahq/pi-agent-core";
-import { type Message, uuidv7 } from "@siderahq/pi-ai";
-import type { ExtensionAPI, SessionEntry } from "sidera";
-import { BorderedLoader, convertToLlm, serializeConversation } from "sidera";
+import type { AgentMessage } from "@openzenhq/pi-agent-core";
+import { type Message, uuidv7 } from "@openzenhq/pi-ai";
+import type { ExtensionAPI, SessionEntry } from "openzen";
+import { BorderedLoader, convertToLlm, serializeConversation } from "openzen";
 
 const SYSTEM_PROMPT = `You are a context transfer assistant. Given a conversation history and the user's goal for a new thread, generate a focused prompt that:
 

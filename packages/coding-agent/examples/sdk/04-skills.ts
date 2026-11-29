@@ -12,7 +12,7 @@ import {
 	getAgentDir,
 	SessionManager,
 	type Skill,
-} from "sidera";
+} from "openzen";
 
 // Or define custom skills inline
 const customSkill: Skill = {

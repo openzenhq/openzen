@@ -1,4 +1,4 @@
-import { type AssistantMessage, fauxAssistantMessage } from "@siderahq/pi-ai";
+import { type AssistantMessage, fauxAssistantMessage } from "@openzenhq/pi-ai";
 import { describe, expect, test, vi } from "vitest";
 import { APP_NAME } from "../src/config.ts";
 import { formatCrashExtensionHint, InteractiveMode } from "../src/modes/interactive/interactive-mode.ts";

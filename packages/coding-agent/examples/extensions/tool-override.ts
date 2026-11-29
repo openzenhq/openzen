@@ -20,11 +20,11 @@
  *   pi -e ./tool-override.ts
  */
 
-import type { TextContent } from "@siderahq/pi-ai";
+import type { TextContent } from "@openzenhq/pi-ai";
 import { constants, readFileSync } from "fs";
 import { access, appendFile, readFile } from "fs/promises";
+import { type ExtensionAPI, getAgentDir, withFileMutationQueue } from "openzen";
 import { join, resolve } from "path";
-import { type ExtensionAPI, getAgentDir, withFileMutationQueue } from "sidera";
 import { Type } from "typebox";
 
 const LOG_FILE = join(getAgentDir(), "read-access.log");

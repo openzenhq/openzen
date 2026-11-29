@@ -1,6 +1,6 @@
-import type { AgentMessage } from "@siderahq/pi-agent-core";
-import type { AssistantMessage, Usage } from "@siderahq/pi-ai/compat";
-import { getModel } from "@siderahq/pi-ai/compat";
+import type { AgentMessage } from "@openzenhq/pi-agent-core";
+import type { AssistantMessage, Usage } from "@openzenhq/pi-ai/compat";
+import { getModel } from "@openzenhq/pi-ai/compat";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { beforeEach, describe, expect, it } from "vitest";

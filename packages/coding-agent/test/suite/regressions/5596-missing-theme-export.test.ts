@@ -1,8 +1,8 @@
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Agent } from "@siderahq/pi-agent-core";
-import { fauxAssistantMessage, registerFauxProvider, streamSimple } from "@siderahq/pi-ai/compat";
+import { Agent } from "@openzenhq/pi-agent-core";
+import { fauxAssistantMessage, registerFauxProvider, streamSimple } from "@openzenhq/pi-ai/compat";
 import { afterEach, describe, expect, it } from "vitest";
 import { AgentSession } from "../../../src/core/agent-session.ts";
 import { AuthStorage } from "../../../src/core/auth-storage.ts";

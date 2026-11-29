@@ -1,5 +1,5 @@
 {
-	"name": "@siderahq/pi-ai",
+	"name": "@openzenhq/pi-ai",
 	"version": "0.0.1",
 	"private": true,
 	"description": "Unified LLM API with automatic model discovery and provider configuration",
@@ -83,8 +83,8 @@
 		"@anthropic-ai/sdk": "0.129.0",
 		"@aws-sdk/client-bedrock-runtime": "3.1127.0",
 		"@aws-sdk/credential-provider-node": "3.972.82",
-		"@siderahq/pi-schema": "0.0.1",
-		"@siderahq/pi-telemetry": "0.0.1",
+		"@openzenhq/pi-schema": "0.0.1",
+		"@openzenhq/pi-telemetry": "0.0.1",
 		"@google/genai": "3.6.1",
 		"@smithy/node-http-handler": "4.12.1",
 		"http-proxy-agent": "9.1.0",

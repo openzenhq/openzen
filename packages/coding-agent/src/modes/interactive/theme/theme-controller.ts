@@ -1,4 +1,4 @@
-import type { RgbColor, TerminalColors, TUI } from "@siderahq/pi-tui";
+import type { RgbColor, TerminalColors, TUI } from "@openzenhq/pi-tui";
 import type { SettingsManager } from "../../../core/settings-manager.ts";
 import {
 	getTerminalTheme,

@@ -40,10 +40,10 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Api, Model } from "@siderahq/pi-ai";
-import { Container, Key, type SelectItem, SelectList, Text } from "@siderahq/pi-tui";
-import type { ExtensionAPI, ExtensionContext } from "sidera";
-import { CONFIG_DIR_NAME, DynamicBorder, getAgentDir } from "sidera";
+import type { Api, Model } from "@openzenhq/pi-ai";
+import { Container, Key, type SelectItem, SelectList, Text } from "@openzenhq/pi-tui";
+import type { ExtensionAPI, ExtensionContext } from "openzen";
+import { CONFIG_DIR_NAME, DynamicBorder, getAgentDir } from "openzen";
 
 // Preset configuration
 interface Preset {

@@ -3,8 +3,8 @@
  * Uses Kitty keyboard protocol for smooth movement (press/release detection)
  */
 
-import { isKeyRelease, Key, matchesKey, visibleWidth } from "@siderahq/pi-tui";
-import type { ExtensionAPI } from "sidera";
+import { isKeyRelease, Key, matchesKey, visibleWidth } from "@openzenhq/pi-tui";
+import type { ExtensionAPI } from "openzen";
 
 const GAME_WIDTH = 60;
 const GAME_HEIGHT = 24;
