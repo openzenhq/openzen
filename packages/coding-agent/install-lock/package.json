@@ -1,0 +1,15 @@
+{
+	"name": "sidera-install",
+	"version": "0.0.1",
+	"private": true,
+	"description": "Lockfile root used by the Sidera installer and updater.",
+	"dependencies": {
+		"sidera": "0.0.1"
+	},
+	"overrides": {
+		"protobufjs": "7.6.6"
+	},
+	"engines": {
+		"node": ">=22.19.0"
+	}
+}

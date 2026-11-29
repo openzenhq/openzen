@@ -1,0 +1,101 @@
+// Type-checks the example extensions against the modules extensions see at run time (core/extensions/virtual-modules.ts):
+// "@siderahq/pi-ai" is the extension view, which adds TypeBox's Type, Static and TSchema to the compat entry (the
+// view imports "@siderahq/pi-ai/compat", so that path stays the package's own).
+// The other paths repeat the root tsconfig.json; keep them in sync.
+// Also the test that imports the subagent example: it type-checks only against the extension view.
+{
+	"extends": "../../../tsconfig.json",
+	"compilerOptions": {
+		"paths": {
+			"@siderahq/pi-telemetry": [
+				"../../../packages/telemetry/src/index.ts"
+			],
+			"@siderahq/pi-telemetry/testing": [
+				"../../../packages/telemetry/src/testing/index.ts"
+			],
+			"@siderahq/pi-telemetry/render": [
+				"../../../packages/telemetry/src/render.ts"
+			],
+			"@siderahq/pi-codemode": [
+				"../../../packages/codemode/src/index.ts"
+			],
+			"@siderahq/pi-codemode/cloudflare": [
+				"../../../packages/codemode/src/cloudflare.ts"
+			],
+			"@siderahq/pi-codemode/declarations": [
+				"../../../packages/codemode/src/declarations.ts"
+			],
+			"@siderahq/pi-codemode/portable": [
+				"../../../packages/codemode/src/portable.ts"
+			],
+			"@siderahq/pi-codemode/source": [
+				"../../../packages/codemode/src/source.ts"
+			],
+			"@siderahq/pi-codemode/worker": [
+				"../../../packages/codemode/src/runtime/worker.ts"
+			],
+			"@siderahq/pi-schema": [
+				"../../../packages/schema/src/index.ts"
+			],
+			"@siderahq/pi-schema/formats": [
+				"../../../packages/schema/src/formats/index.ts"
+			],
+			"@siderahq/pi-mcp": [
+				"../../../packages/mcp/src/index.ts"
+			],
+			"@siderahq/pi-mcp/oauth": [
+				"../../../packages/mcp/src/oauth/index.ts"
+			],
+			"@siderahq/pi-mcp/testing": [
+				"../../../packages/mcp/src/testing/index.ts"
+			],
+			"@siderahq/pi-ai": [
+				"../../../packages/coding-agent/src/core/extensions/pi-ai-extension-view.ts"
+			],
+			"@siderahq/pi-ai/oauth": [
+				"../../../packages/ai/src/oauth.ts"
+			],
+			"@siderahq/pi-ai/*": [
+				"../../../packages/ai/src/*.ts",
+				"../../../packages/ai/src/providers/*.ts"
+			],
+			"@siderahq/pi-ai/dist/*": [
+				"../../../packages/ai/src/*"
+			],
+			"@siderahq/pi-agent-core": [
+				"../../../packages/agent/src/index.ts"
+			],
+			"sidera": [
+				"../../../packages/coding-agent/src/index.ts"
+			],
+			"sidera/hooks": [
+				"../../../packages/coding-agent/src/core/hooks/index.ts"
+			],
+			"sidera/*": [
+				"../../../packages/coding-agent/src/*"
+			],
+			"typebox": [
+				"../../../node_modules/typebox"
+			],
+			"@siderahq/pi-tui": [
+				"../../../packages/tui/src/index.ts"
+			],
+			"@siderahq/pi-tui/*": [
+				"../../../packages/tui/src/*"
+			],
+			"@mariozechner/pi-ai": [
+				"../../../packages/coding-agent/src/core/extensions/pi-ai-extension-view.ts"
+			]
+		}
+	},
+	"include": [
+		"./extensions/**/*",
+		"../../*/src/**/*.d.ts",
+		"../test/suite/regressions/8261-subagent-project-trust.test.ts",
+		"../test/subagent-extension.test.ts"
+	],
+	"exclude": [
+		"**/node_modules/**",
+		"./extensions/gondolin/**"
+	]
+}
