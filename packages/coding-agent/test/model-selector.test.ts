@@ -139,27 +139,34 @@ describe("model selector", () => {
 		selector.dispose();
 	});
 
-	it("uses the configured save binding", async () => {
-		setKeybindings(new KeybindingsManager({ "app.models.save": "ctrl+r" }));
+	it("sets the default on Enter and keeps the temporary binding session-only", async () => {
+		setKeybindings(new KeybindingsManager({ "app.models.temporary": "ctrl+r" }));
 		harness = await createHarness();
 		const currentModel = harness.getModel()!;
-		const saveDefault = vi.fn();
+		const setAsDefault = vi.fn();
+		const setTemporary = vi.fn();
 		const selector = new ModelSelectorComponent(
 			createFakeTui(),
 			currentModel,
 			harness.session.modelRuntime,
 			[],
-			() => {},
+			setAsDefault,
 			() => {},
 			undefined,
-			saveDefault,
+			setTemporary,
 		);
 
-		expect(stripAnsi(selector.render(120).join("\n"))).toContain("Ctrl+R to set as default");
-		selector.handleInput("\x13");
-		expect(saveDefault).not.toHaveBeenCalled();
-		selector.handleInput("\x12");
-		expect(saveDefault).toHaveBeenCalledWith(currentModel);
+		const rendered = stripAnsi(selector.render(120).join("\n"));
+		expect(rendered).toContain("Enter to set as default");
+		expect(rendered).toContain("Ctrl+R for this session only");
+		selector.handleInput("\x13"); // Ctrl+S, the default temporary binding
+		expect(setTemporary).not.toHaveBeenCalled();
+		expect(setAsDefault).not.toHaveBeenCalled();
+		selector.handleInput("\x12"); // Ctrl+R, the configured temporary binding
+		expect(setTemporary).toHaveBeenCalledWith(currentModel);
+		expect(setAsDefault).not.toHaveBeenCalled();
+		selector.handleInput("\r"); // Enter
+		expect(setAsDefault).toHaveBeenCalledWith(currentModel);
 	});
 
 	it("lists every catalog that failed to refresh", async () => {

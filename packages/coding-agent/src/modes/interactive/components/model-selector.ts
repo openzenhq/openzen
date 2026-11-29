@@ -62,7 +62,7 @@ export class ModelSelectorComponent extends Container implements Focusable {
 	private currentModel?: Model<any>;
 	private modelRuntime: ModelRuntime;
 	private onSelectCallback: (model: Model<any>) => void;
-	private onSelectAsDefaultCallback?: (model: Model<any>) => void;
+	private onSelectTemporaryCallback?: (model: Model<any>) => void;
 	private onCancelCallback: () => void;
 	private errorMessage?: string;
 	private refreshStatusMessage = "Refreshing model catalogs…";
@@ -85,7 +85,7 @@ export class ModelSelectorComponent extends Container implements Focusable {
 		onSelect: (model: Model<any>) => void,
 		onCancel: () => void,
 		initialSearchInput?: string,
-		onSelectAsDefault?: (model: Model<any>) => void,
+		onSelectTemporary?: (model: Model<any>) => void,
 		defaultModel?: DefaultModelReference,
 	) {
 		super();
@@ -97,7 +97,7 @@ export class ModelSelectorComponent extends Container implements Focusable {
 		this.defaultModel = defaultModel;
 		this.scope = scopedModels.length > 0 ? "scoped" : "all";
 		this.onSelectCallback = onSelect;
-		this.onSelectAsDefaultCallback = onSelectAsDefault;
+		this.onSelectTemporaryCallback = onSelectTemporary;
 		this.onCancelCallback = onCancel;
 
 		// Add top border
@@ -138,12 +138,12 @@ export class ModelSelectorComponent extends Container implements Focusable {
 		this.addChild(new Spacer(1));
 
 		// Hint
-		if (this.onSelectAsDefaultCallback) {
+		if (this.onSelectTemporaryCallback) {
 			this.addChild(
 				new Text(
 					theme.fg(
 						"dim",
-						`  ${keyDisplayText("tui.select.confirm")} to select · ${keyDisplayText("app.models.save")} to set as default · ${keyDisplayText("tui.select.cancel")} to cancel`,
+						`  ${keyDisplayText("tui.select.confirm")} to set as default · ${keyDisplayText("app.models.temporary")} for this session only · ${keyDisplayText("tui.select.cancel")} to cancel`,
 					),
 					0,
 					0,
@@ -413,12 +413,12 @@ export class ModelSelectorComponent extends Container implements Focusable {
 			this.dispose();
 			this.onCancelCallback();
 		}
-		// Select and save as default
-		else if (kb.matches(keyData, "app.models.save") && this.onSelectAsDefaultCallback) {
+		// Select for the current session only
+		else if (kb.matches(keyData, "app.models.temporary") && this.onSelectTemporaryCallback) {
 			const selectedModel = this.filteredModels[this.selectedIndex];
 			if (selectedModel) {
 				this.dispose();
-				this.onSelectAsDefaultCallback(selectedModel.model);
+				this.onSelectTemporaryCallback(selectedModel.model);
 			}
 		}
 		// Pass everything else to search input. Cursor keys leave the query as it is and must not move the selection.

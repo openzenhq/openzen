@@ -40,7 +40,7 @@ export class ThinkingSelectorComponent extends Container implements Focusable {
 	private allItems: SelectItem[];
 	private onSelect: (level: ThinkingLevel) => void;
 	private onCancel: () => void;
-	private onSelectAsDefault?: (level: ThinkingLevel) => void;
+	private onSelectTemporary?: (level: ThinkingLevel) => void;
 	private _focused = false;
 
 	get focused(): boolean {
@@ -57,13 +57,13 @@ export class ThinkingSelectorComponent extends Container implements Focusable {
 		availableLevels: ThinkingLevel[],
 		onSelect: (level: ThinkingLevel) => void,
 		onCancel: () => void,
-		onSelectAsDefault?: (level: ThinkingLevel) => void,
+		onSelectTemporary?: (level: ThinkingLevel) => void,
 		defaultThinkingLevel?: ThinkingLevel,
 	) {
 		super();
 		this.onSelect = onSelect;
 		this.onCancel = onCancel;
-		this.onSelectAsDefault = onSelectAsDefault;
+		this.onSelectTemporary = onSelectTemporary;
 
 		this.allItems = availableLevels.map((level) => ({
 			value: level,
@@ -94,7 +94,7 @@ export class ThinkingSelectorComponent extends Container implements Focusable {
 			new Text(
 				theme.fg(
 					"dim",
-					`  ${keyDisplayText("tui.select.confirm")} to select · ${keyDisplayText("app.thinking.save")} to set as default · ${keyDisplayText("tui.select.cancel")} to cancel`,
+					`  ${keyDisplayText("tui.select.confirm")} to set as default · ${keyDisplayText("app.thinking.temporary")} for this session only · ${keyDisplayText("tui.select.cancel")} to cancel`,
 				),
 				0,
 				0,
@@ -128,9 +128,9 @@ export class ThinkingSelectorComponent extends Container implements Focusable {
 
 	handleInput(keyData: string): void {
 		const kb = getKeybindings();
-		if (kb.matches(keyData, "app.thinking.save") && this.onSelectAsDefault) {
+		if (kb.matches(keyData, "app.thinking.temporary") && this.onSelectTemporary) {
 			const item = this.selectList.getSelectedItem();
-			if (item) this.onSelectAsDefault(item.value as ThinkingLevel);
+			if (item) this.onSelectTemporary(item.value as ThinkingLevel);
 			return;
 		}
 

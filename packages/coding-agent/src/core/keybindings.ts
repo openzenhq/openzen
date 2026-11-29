@@ -35,9 +35,9 @@ const APP_KEYBINDINGS = {
 		defaultKeys: "shift+tab",
 		description: "Cycle thinking level",
 	},
-	"app.thinking.save": {
+	"app.thinking.temporary": {
 		defaultKeys: "ctrl+s",
-		description: "Save thinking level",
+		description: "Select thinking level for this session only",
 	},
 	"app.model.cycleForward": {
 		defaultKeys: "ctrl+p",
@@ -119,7 +119,11 @@ const APP_KEYBINDINGS = {
 	},
 	"app.models.save": {
 		defaultKeys: "ctrl+s",
-		description: "Save model selection",
+		description: "Save the scoped model configuration to settings",
+	},
+	"app.models.temporary": {
+		defaultKeys: "ctrl+s",
+		description: "Select model for this session only",
 	},
 	"app.models.enableAll": {
 		defaultKeys: "ctrl+a",
@@ -259,6 +263,7 @@ const KEYBINDING_NAME_MIGRATIONS = {
 	renameSession: "app.session.rename",
 	deleteSession: "app.session.delete",
 	deleteSessionNoninvasive: "app.session.deleteNoninvasive",
+	"app.thinking.save": "app.thinking.temporary",
 } as const satisfies Record<string, Keybinding>;
 
 function isLegacyKeybindingName(key: string): key is keyof typeof KEYBINDING_NAME_MIGRATIONS {

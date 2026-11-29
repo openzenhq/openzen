@@ -5,6 +5,12 @@ the base commit and how upstream changes are taken.
 
 ## [Unreleased]
 
+### Changed
+
+- `/model` and `/thinking` selections persist by default: Enter (and `/model <model>`, `/thinking <level>`) saves the
+  model or thinking level as the default for new sessions, while `Ctrl+S` selects for the current session only.
+  The old `app.thinking.save` keybinding id is migrated to `app.thinking.temporary`.
+
 ## [0.0.1] - 2026-11-29
 
 ### Added

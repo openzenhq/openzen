@@ -35,21 +35,28 @@ describe("thinking selector", () => {
 		expect(getLevelRow("high")?.startsWith("→   high")).toBe(true);
 	});
 
-	it("uses the configured save binding", () => {
-		setKeybindings(new KeybindingsManager({ "app.thinking.save": "ctrl+r" }));
-		const saveDefault = vi.fn();
+	it("sets the default on Enter and keeps the temporary binding session-only", () => {
+		setKeybindings(new KeybindingsManager({ "app.thinking.temporary": "ctrl+r" }));
+		const setAsDefault = vi.fn();
+		const setTemporary = vi.fn();
 		const selector = new ThinkingSelectorComponent(
 			"medium",
 			["medium", "high"],
+			setAsDefault,
 			() => {},
-			() => {},
-			saveDefault,
+			setTemporary,
 		);
 
-		expect(stripAnsi(selector.render(80).join("\n"))).toContain("Ctrl+R to set as default");
-		selector.handleInput("\x13");
-		expect(saveDefault).not.toHaveBeenCalled();
-		selector.handleInput("\x12");
-		expect(saveDefault).toHaveBeenCalledWith("medium");
+		const rendered = stripAnsi(selector.render(80).join("\n"));
+		expect(rendered).toContain("Enter to set as default");
+		expect(rendered).toContain("Ctrl+R for this session only");
+		selector.handleInput("\x13"); // Ctrl+S, the default temporary binding
+		expect(setTemporary).not.toHaveBeenCalled();
+		expect(setAsDefault).not.toHaveBeenCalled();
+		selector.handleInput("\x12"); // Ctrl+R, the configured temporary binding
+		expect(setTemporary).toHaveBeenCalledWith("medium");
+		expect(setAsDefault).not.toHaveBeenCalled();
+		selector.handleInput("\r"); // Enter
+		expect(setAsDefault).toHaveBeenCalledWith("medium");
 	});
 });
