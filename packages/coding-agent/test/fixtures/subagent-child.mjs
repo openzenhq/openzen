@@ -67,9 +67,11 @@ if (task.startsWith("record-argv:")) {
 } else if (task.startsWith("large")) {
 	emitMessage(assistant(`${"x".repeat(60 * 1024)}\n${"line\n".repeat(2100)}`));
 } else if (task.startsWith("ignore-sigterm:")) {
-	fs.writeFileSync(task.slice("ignore-sigterm:".length), String(process.pid));
 	process.on("SIGTERM", () => {});
+	// Emit before writing the pid file: the pid file is the test's readiness signal, and the parent
+	// SIGKILLs this process right after it appears, so a message written later would be lost.
 	emitMessage(assistant("partial", { stopReason: "toolUse" }));
+	fs.writeFileSync(task.slice("ignore-sigterm:".length), String(process.pid));
 	setInterval(() => {}, 1000);
 } else if (task.startsWith("hold:")) {
 	fs.appendFileSync(task.slice("hold:".length), `${process.pid}\n`);
