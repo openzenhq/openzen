@@ -613,7 +613,7 @@ export const VERSION: string = pkg.version || "0.0.0";
  */
 export const SITE_URL = "https://sidera.dev";
 
-// e.g., PI_CODING_AGENT_DIR or TAU_CODING_AGENT_DIR
+// e.g., SIDERA_CODING_AGENT_DIR or TAU_CODING_AGENT_DIR
 export const ENV_AGENT_DIR = `${APP_NAME.toUpperCase()}_CODING_AGENT_DIR`;
 export const ENV_SESSION_DIR = `${APP_NAME.toUpperCase()}_CODING_AGENT_SESSION_DIR`;
 
@@ -632,13 +632,13 @@ export function getShareViewerUrl(gistId: string): string {
 // =============================================================================
 // User Config Paths (~/.sidera/agent/*)
 // Read these when needed, never into a module-level constant. main() applies --agent-dir by setting
-// PI_CODING_AGENT_DIR after every module has loaded, so a value cached at load silently keeps ~/.sidera/agent with the
+// SIDERA_CODING_AGENT_DIR after every module has loaded, so a value cached at load silently keeps ~/.sidera/agent with the
 // flag, and pi mixes two profiles (for example credentials from the wrong auth.json). With the variable set before
 // pi starts it works, so tests that only set the variable do not catch it.
 // =============================================================================
 
 /**
- * Get the agent config directory (e.g., ~/.sidera/agent/). `--agent-dir` sets PI_CODING_AGENT_DIR at startup, so this
+ * Get the agent config directory (e.g., ~/.sidera/agent/). `--agent-dir` sets SIDERA_CODING_AGENT_DIR at startup, so this
  * reads both. Do not cache the result at module load (see above).
  */
 export function getAgentDir(): string {
@@ -649,7 +649,7 @@ export function getAgentDir(): string {
 	return getHomeAgentDir();
 }
 
-/** True unless `--agent-dir` or PI_CODING_AGENT_DIR moved the agent config directory away from ~/.sidera/agent/ */
+/** True unless `--agent-dir` or SIDERA_CODING_AGENT_DIR moved the agent config directory away from ~/.sidera/agent/ */
 export function usesDefaultAgentDir(): boolean {
 	return pathsEqual(getAgentDir(), getHomeAgentDir());
 }
