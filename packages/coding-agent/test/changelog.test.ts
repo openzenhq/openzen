@@ -56,7 +56,8 @@ describe("getNewEntries", () => {
 		{ major: 0, minor: 1, patch: 5, content: "0.1.5" },
 		{ major: 0, minor: 1, patch: 4, content: "0.1.4" },
 	];
-	const newContent = (lastVersion: string) => getNewEntries(entries, lastVersion)?.map((e) => e.content);
+	const newContent = (lastVersion: string, currentVersion = "0.1.5") =>
+		getNewEntries(entries, lastVersion, currentVersion)?.map((e) => e.content);
 
 	// #11703
 	test("ignores prerelease and build suffixes of the last seen version", () => {
@@ -68,7 +69,14 @@ describe("getNewEntries", () => {
 	test("compares release versions numerically", () => {
 		expect(newContent("0.1.5")).toEqual([]);
 		expect(newContent("0.1.3")).toEqual(["0.1.5", "0.1.4"]);
-		expect(getNewEntries([{ major: 0, minor: 10, patch: 0, content: "0.10.0" }], "0.9.0")?.length).toBe(1);
+		expect(getNewEntries([{ major: 0, minor: 10, patch: 0, content: "0.10.0" }], "0.9.0", "0.10.0")?.length).toBe(1);
+	});
+
+	// A fork whose version starts below the inherited changelog must not print the whole history on every launch.
+	test("excludes entries newer than the running version", () => {
+		expect(newContent("0.0.1", "0.0.1")).toEqual([]);
+		expect(newContent("0.0.1", "0.1.4")).toEqual(["0.1.4"]);
+		expect(newContent("0.6.0", "0.0.1")).toEqual([]);
 	});
 
 	test("returns undefined for a last seen version without major.minor.patch", () => {

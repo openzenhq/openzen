@@ -1464,7 +1464,7 @@ export class InteractiveMode {
 			return undefined;
 		}
 
-		const newEntries = getNewEntries(entries, lastVersion);
+		const newEntries = getNewEntries(entries, lastVersion, VERSION);
 		if (!newEntries) {
 			// Unreadable saved version: show nothing and record the current one so later updates compare again
 			this.settingsManager.setLastChangelogVersion(VERSION);
@@ -1509,7 +1509,7 @@ export class InteractiveMode {
 				continue;
 			}
 
-			const newEntries = getNewEntries(parseChangelog(sourceInfo.changelogPath), lastVersion);
+			const newEntries = getNewEntries(parseChangelog(sourceInfo.changelogPath), lastVersion, pkg.version);
 			if (!newEntries) {
 				// Unreadable saved version: show nothing and record the current one so later updates compare again
 				this.settingsManager.setExtensionChangelogVersion(key, pkg.version);

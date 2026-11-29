@@ -177,25 +177,35 @@ export function compareVersions(v1: ChangelogEntry, v2: ChangelogEntry): number 
 	return v1.patch - v2.patch;
 }
 
-/**
- * Get entries newer than lastVersion, or undefined when lastVersion has no major.minor.patch to compare against
- */
-export function getNewEntries(entries: ChangelogEntry[], lastVersion: string): ChangelogEntry[] | undefined {
+function parseVersion(version: string): ChangelogEntry | undefined {
 	// Read only the leading major.minor.patch, like the changelog headings, so a prerelease such as
 	// 0.1.5-20261020.7 counts as 0.1.5 and its notes are not shown again on every launch (#11703).
 	// Alternatives considered: plain string comparison orders 0.10.0 before 0.9.0; numeric localeCompare
 	// works by accident and is locale-dependent; strict semver orders 0.1.5-x before 0.1.5, which repeats
 	// the [0.1.5] notes forever.
-	const parts = lastVersion.trim().match(/^v?(\d+)\.(\d+)\.(\d+)/);
+	const parts = version.trim().match(/^v?(\d+)\.(\d+)\.(\d+)/);
 	if (!parts) return undefined;
-	const last: ChangelogEntry = {
-		major: Number(parts[1]),
-		minor: Number(parts[2]),
-		patch: Number(parts[3]),
-		content: "",
-	};
+	return { major: Number(parts[1]), minor: Number(parts[2]), patch: Number(parts[3]), content: "" };
+}
 
-	return entries.filter((entry) => compareVersions(entry, last) > 0);
+/**
+ * Get entries newer than lastVersion and no newer than currentVersion, or undefined when either version has no
+ * major.minor.patch to compare against.
+ *
+ * The upper bound matters for a fork whose version starts below the changelog's history: every inherited release
+ * would otherwise count as new and the whole changelog would print on every launch.
+ */
+export function getNewEntries(
+	entries: ChangelogEntry[],
+	lastVersion: string,
+	currentVersion: string,
+): ChangelogEntry[] | undefined {
+	const last = parseVersion(lastVersion);
+	if (!last) return undefined;
+	const current = parseVersion(currentVersion);
+	if (!current) return undefined;
+
+	return entries.filter((entry) => compareVersions(entry, last) > 0 && compareVersions(entry, current) <= 0);
 }
 
 // Re-export getChangelogPath from paths.ts for convenience
