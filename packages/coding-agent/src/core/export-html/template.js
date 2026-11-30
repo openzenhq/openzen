@@ -388,19 +388,21 @@
       const hasSystemEntries = entries.some(entry => entry.type === 'message' && entry.message.role === 'system');
 
       /**
-       * Parse a skill block from message text.
-       * Returns null if the text doesn't contain a skill block.
-       * Matches the format: <skill name="..." location="...">\n...\n</skill>\n\nuser message
+       * Parse every consecutive skill block at the start of a user message.
+       * Matches <skill name="..." location="...">\n...\n</skill> repeated, then the user's request.
        */
-      function parseSkillBlock(text) {
-        const match = text.match(/^<skill name="([^"]+)" location="([^"]+)">\n([\s\S]*?)\n<\/skill>(?:\n\n([\s\S]+))?$/);
-        if (!match) return null;
-        return {
-          name: match[1],
-          location: match[2],
-          content: match[3],
-          userMessage: match[4]?.trim() || undefined,
-        };
+      function parseSkillBlocks(text) {
+        const blocks = [];
+        let remaining = text;
+        const header = /^<skill name="([^"]+)" location="([^"]+)">\n([\s\S]*?)\n<\/skill>\n*/;
+        while (remaining.startsWith('<skill name="')) {
+          const match = header.exec(remaining);
+          if (!match) break;
+          blocks.push({ name: match[1], location: match[2], content: match[3] });
+          remaining = remaining.slice(match[0].length);
+        }
+        const userMessage = remaining.trim();
+        return { blocks: blocks, userMessage: userMessage || undefined };
       }
 
       function getSearchableText(entry, label) {
@@ -721,11 +723,12 @@
             const msg = entry.message;
             if (msg.role === 'user') {
               const rawContent = extractContent(msg.content);
-              const skillBlock = parseSkillBlock(rawContent);
-              if (skillBlock) {
-                let treeHtml = labelHtml + `<span class="tree-role-skill">skill:</span> ${escapeHtml(skillBlock.name)}`;
-                if (skillBlock.userMessage) {
-                  treeHtml += ` · <span class="tree-role-user">user:</span> ${escapeHtml(truncate(normalize(skillBlock.userMessage)))}`;
+              const skillMessage = parseSkillBlocks(rawContent);
+              if (skillMessage.blocks.length > 0) {
+                const names = skillMessage.blocks.map(block => block.name).join(', ');
+                let treeHtml = labelHtml + `<span class="tree-role-skill">skill:</span> ${escapeHtml(names)}`;
+                if (skillMessage.userMessage) {
+                  treeHtml += ` · <span class="tree-role-user">user:</span> ${escapeHtml(truncate(normalize(skillMessage.userMessage)))}`;
                 }
                 return treeHtml;
               }
@@ -1298,20 +1301,23 @@
             const content = msg.content;
             const text = typeof content === 'string' ? content :
               content.filter(c => c.type === 'text').map(c => c.text).join('\n');
-            const skillBlock = parseSkillBlock(text);
+            const skillMessage = parseSkillBlocks(text);
 
-            if (skillBlock) {
+            if (skillMessage.blocks.length > 0) {
               // Collect images from content array
               const images = Array.isArray(content) ? content.filter(c => c.type === 'image') : [];
-              const hasUserContent = skillBlock.userMessage || images.length > 0;
+              const hasUserContent = skillMessage.userMessage || images.length > 0;
+              const names = skillMessage.blocks.map(block => block.name).join(', ');
               let html = `<div class="skill-user-entry" id="${entryDomId}">${copyBtnHtml}${tsHtml}`;
 
               // Skill invocation (collapsed by default, click to expand)
               html += `<div class="skill-invocation" onclick="if(window.getSelection().toString())return;this.classList.toggle('expanded')">
-                <div class="skill-invocation-label">[skill] ${escapeHtml(skillBlock.name)}</div>
-                <div class="skill-invocation-collapsed">${escapeHtml(skillBlock.name)} (click to expand)</div>
-                <div class="skill-invocation-content markdown-content">${safeMarkedParse(skillBlock.content)}</div>
-              </div>`;
+                <div class="skill-invocation-label">[skill] ${escapeHtml(names)}</div>
+                <div class="skill-invocation-collapsed">${escapeHtml(names)} (click to expand)</div>`;
+              for (const skillBlock of skillMessage.blocks) {
+                html += `<div class="skill-invocation-content markdown-content"><h4>${escapeHtml(skillBlock.name)}</h4>${safeMarkedParse(skillBlock.content)}</div>`;
+              }
+              html += '</div>';
 
               // User message (separate block if present)
               if (hasUserContent) {
@@ -1323,8 +1329,8 @@
                   }
                   html += '</div>';
                 }
-                if (skillBlock.userMessage) {
-                  html += `<div class="markdown-content">${safeMarkedParse(skillBlock.userMessage)}</div>`;
+                if (skillMessage.userMessage) {
+                  html += `<div class="markdown-content">${safeMarkedParse(skillMessage.userMessage)}</div>`;
                 }
                 html += '</div>';
               }
