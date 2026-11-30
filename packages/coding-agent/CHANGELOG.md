@@ -18,8 +18,8 @@ the base commit and how upstream changes are taken.
   The old `app.thinking.save` keybinding id is migrated to `app.thinking.temporary`.
 - Skill commands no longer appear in the `/` autocomplete by default. Set `enableSkillCommands` to `true` to restore
   the flat list; the `/skills` picker and manually entered `/skill:<name>` commands work regardless.
-- A skill invocation now renders as the first line of the prompt block (`[skill] name`) instead of a separate message
-  with its own background and a blank line before the text.
+- A skill invocation renders as a header line inside the prompt block instead of a separate message with its own
+  background. Several skills share one header line (`[skill] a, b`) and expand to each body in order.
 
 ## [0.0.1] - 2026-11-29
 
