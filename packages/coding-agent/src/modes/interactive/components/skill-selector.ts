@@ -181,10 +181,13 @@ class SkillBody implements Component {
 	}
 
 	private renderEmptyState(width: number): string[] {
+		// Guidance paths use forward slashes, like the preview, rather than mixing separators.
+		const projectPath = `${this.options.cwd}/${CONFIG_DIR_NAME}/skills/<name>/SKILL.md`.replaceAll("\\", "/");
+		const userPath = `${this.options.agentDir}/skills/<name>/SKILL.md`.replaceAll("\\", "/");
 		const lines = [
 			theme.fg("text", "No skills found."),
-			theme.fg("dim", `Project: ${this.options.cwd}/${CONFIG_DIR_NAME}/skills/<name>/SKILL.md`),
-			theme.fg("dim", `User:    ${this.options.agentDir}/skills/<name>/SKILL.md`),
+			theme.fg("dim", `Project: ${projectPath}`),
+			theme.fg("dim", `User:    ${userPath}`),
 			theme.fg("muted", "Add one, then run /reload."),
 		];
 		return lines.map((line) => truncateToWidth(line, width, "…", true));
@@ -450,12 +453,16 @@ export class SkillSelectorComponent implements Component, Focusable {
 	}
 
 	private footerLine(width: number): string {
-		const parts = [
-			`${keyDisplayText("tui.select.up")}/${keyDisplayText("tui.select.down")} move`,
-			`${keyDisplayText("app.skills.toggle")} select`,
-			`${keyDisplayText("tui.select.confirm")} insert`,
-			`${keyDisplayText("tui.select.cancel")} close`,
-		];
+		const hasSelectableRow = this.rows.some((row) => row.kind === "item");
+		const parts = hasSelectableRow
+			? [
+					`${keyDisplayText("tui.select.up")}/${keyDisplayText("tui.select.down")} move`,
+					`${keyDisplayText("app.skills.toggle")} select`,
+					`${keyDisplayText("tui.select.confirm")} insert`,
+					`${keyDisplayText("tui.select.cancel")} close`,
+				]
+			: // Nothing to move to, check, or insert: only closing applies.
+				[`${keyDisplayText("tui.select.cancel")} close`];
 		const warningCount = this.options.diagnostics?.length ?? 0;
 		if (warningCount > 0) {
 			parts.push(theme.fg("warning", `${warningCount} skill warning${warningCount === 1 ? "" : "s"}`));

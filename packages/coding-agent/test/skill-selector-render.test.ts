@@ -136,4 +136,13 @@ describe("renderSkillPreview", () => {
 		const text = stripAnsi(renderSkillPreview(item, 34, "enter run").join("\n"));
 		expect(text).toContain("frontend-design/SKILL.md");
 	});
+
+	it("adds one ellipsis, not two, when the description is cut", () => {
+		// One unbreakable run: the wrapped line itself has to be clipped, which is where the
+		// extra ellipsis used to be appended on top of the truncation marker.
+		const long = { ...item, skill: { ...item.skill, description: "x".repeat(200) } };
+		const text = stripAnsi(renderSkillPreview(long, 34, "enter insert").join("\n"));
+		expect(text).toContain("…");
+		expect(text).not.toContain("……");
+	});
 });

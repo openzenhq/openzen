@@ -327,6 +327,21 @@ describe("SkillSelectorComponent empty states", () => {
 		expect(text).toContain("/reload");
 	});
 
+	it("offers only the close hint when there is nothing to select", () => {
+		const text = stripAnsi(makeSelector([]).render(120).join("\n"));
+		expect(text).toContain("close");
+		expect(text).not.toContain("Tab select");
+		expect(text).not.toContain("Enter insert");
+	});
+
+	it("uses forward slashes in the guidance paths on Windows-style cwd", () => {
+		const selector = makeSelector([], { cwd: "C:\\work", agentDir: "C:\\Users\\me\\.openzen\\agent" });
+		const text = stripAnsi(selector.render(120).join("\n"));
+		expect(text).toContain("C:/work/");
+		expect(text).not.toContain("C:\\work/");
+		expect(text).toContain("C:/Users/me/.openzen/agent/skills");
+	});
+
 	it("shows a warning count when diagnostics exist", () => {
 		const selector = makeSelector([makeSkill("alpha")], {
 			diagnostics: [{ type: "collision", message: "duplicate", path: "/x/SKILL.md" }],
