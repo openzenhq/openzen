@@ -90,6 +90,7 @@ class SkillBody implements Component {
 		query: "",
 	};
 	private visibleStart = 0;
+	private visibleRowCount = 0;
 	private readonly options: SkillBodyOptions;
 
 	constructor(options: SkillBodyOptions) {
@@ -103,6 +104,11 @@ class SkillBody implements Component {
 	/** First rendered row of the last frame, used to map mouse rows back to rows. */
 	getVisibleStart(): number {
 		return this.visibleStart;
+	}
+
+	/** Rows rendered in the last frame; a click below this one is on the scroll counter, not on a row. */
+	getVisibleRowCount(): number {
+		return this.visibleRowCount;
 	}
 
 	invalidate(): void {
@@ -142,6 +148,7 @@ class SkillBody implements Component {
 		);
 		const end = Math.min(start + MAX_VISIBLE_ROWS, rows.length);
 		this.visibleStart = start;
+		this.visibleRowCount = end - start;
 
 		const lines: string[] = [];
 		for (let index = start; index < end; index++) {
@@ -308,8 +315,13 @@ export class SkillSelectorComponent implements Component, Focusable {
 			return { handled: true };
 		}
 		if (event.button !== "left" || (event.type !== "press" && event.type !== "click")) return undefined;
+		// Clicks on the preview column belong to the preview, not to the list rows beside it.
+		const previewWidth = previewWidthFor(event.width);
+		const leftWidth = previewWidth > 0 ? event.width - previewWidth - 2 : event.width;
+		if (event.x >= leftWidth) return undefined;
 		const bodyRow = event.y - BODY_TOP_ROW;
-		if (bodyRow < 0) return undefined;
+		// Rows after the window are the scroll counter line, which is not a selectable row.
+		if (bodyRow < 0 || bodyRow >= this.body.getVisibleRowCount()) return undefined;
 		const rowIndex = this.body.getVisibleStart() + bodyRow;
 		const row = this.rows[rowIndex];
 		if (!row || row.kind !== "item") return undefined;

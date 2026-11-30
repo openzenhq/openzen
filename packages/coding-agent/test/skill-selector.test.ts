@@ -243,8 +243,50 @@ describe("SkillSelectorComponent interaction", () => {
 		expect(selector.getHighlightedSkill()?.name).toBe("beta");
 	});
 
+	it("ignores clicks on the preview column", () => {
+		const selector = makeSelector([makeSkill("alpha"), makeSkill("beta")]);
+		selector.render(120);
+		selector.handleMouse({
+			type: "click",
+			button: "left",
+			x: 100,
+			y: 8,
+			screenX: 100,
+			screenY: 8,
+			width: 120,
+			height: 20,
+			shift: false,
+			alt: false,
+			ctrl: false,
+		});
+		expect(selector.getCheckedSkillNames()).toEqual([]);
+	});
+
+	it("ignores clicks on the scroll counter line", () => {
+		const skills = Array.from({ length: 30 }, (_, i) => makeSkill(`s${String(i).padStart(2, "0")}`));
+		const selector = makeSelector(skills);
+		selector.render(80);
+		// The counter line sits directly below the 12-row window.
+		selector.handleMouse({
+			type: "click",
+			button: "left",
+			x: 1,
+			y: 6 + 12,
+			screenX: 1,
+			screenY: 18,
+			width: 80,
+			height: 24,
+			shift: false,
+			alt: false,
+			ctrl: false,
+		});
+		expect(selector.getCheckedSkillNames()).toEqual([]);
+	});
+
 	it("checks a skill on left click", () => {
 		const selector = makeSelector([makeSkill("alpha"), makeSkill("beta")]);
+		// Mouse rows are resolved against the last rendered frame, as in the running TUI.
+		selector.render(80);
 		selector.handleMouse({
 			type: "click",
 			button: "left",
