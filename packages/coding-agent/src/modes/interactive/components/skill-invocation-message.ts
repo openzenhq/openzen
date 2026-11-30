@@ -1,4 +1,4 @@
-import { Box, Container, Markdown, type MarkdownTheme, MouseRegion, Text } from "@openzenhq/pi-tui";
+import { Box, Container, Markdown, type MarkdownTheme, MouseRegion, Spacer, Text } from "@openzenhq/pi-tui";
 import type { ParsedSkillBlock } from "../../../core/agent-session.ts";
 import type { MarkdownTransformer } from "../../../core/extensions/types.ts";
 import { getMarkdownTheme, theme } from "../theme/theme.ts";
@@ -6,20 +6,21 @@ import { keyText } from "./keybinding-hints.ts";
 import { createMarkdownTransform } from "./markdown-transform.ts";
 
 /**
- * Component that renders the skill block of a user message.
+ * Component that renders the skill blocks of a user message.
  * It shares the user message background and has no vertical padding, so it reads as the first
- * line of the prompt instead of a separate message.
+ * line of the prompt instead of a separate message. Several skills collapse into one line and
+ * expand to their bodies in order.
  */
 export class SkillInvocationMessageComponent extends Box {
 	private expanded = false;
-	private skillBlock: ParsedSkillBlock;
+	private readonly skillBlocks: readonly ParsedSkillBlock[];
 	private markdownTheme: MarkdownTheme;
 	private markdownTransformers: readonly MarkdownTransformer[];
 	private messageId?: string;
 	private timestamp?: string;
 
 	constructor(
-		skillBlock: ParsedSkillBlock,
+		skillBlocks: readonly ParsedSkillBlock[],
 		markdownTheme: MarkdownTheme = getMarkdownTheme(),
 		outputPad = 1,
 		markdownTransformers: readonly MarkdownTransformer[] = [],
@@ -27,7 +28,7 @@ export class SkillInvocationMessageComponent extends Box {
 		timestamp?: string,
 	) {
 		super(outputPad, 0, (t) => theme.bg("userMessageBg", t));
-		this.skillBlock = skillBlock;
+		this.skillBlocks = skillBlocks;
 		this.markdownTheme = markdownTheme;
 		this.markdownTransformers = markdownTransformers;
 		this.messageId = messageId;
@@ -52,37 +53,44 @@ export class SkillInvocationMessageComponent extends Box {
 	private updateDisplay(): void {
 		this.clear();
 		const content = new Container();
+		const label = theme.fg("customMessageLabel", `\x1b[1m[skill]\x1b[22m`);
 
 		if (this.expanded) {
-			// Expanded: label + skill name header + full content
-			const label = theme.fg("customMessageLabel", `\x1b[1m[skill]\x1b[22m`);
 			content.addChild(new Text(label, 0, 0));
-			const header = `**${this.skillBlock.name}**\n\n`;
-			const transform = createMarkdownTransform(
-				"custom",
-				() => false,
-				this.markdownTransformers,
-				this.messageId,
-				this.timestamp,
-			);
+			for (const [index, skillBlock] of this.skillBlocks.entries()) {
+				if (index > 0) content.addChild(new Spacer(1));
+				content.addChild(
+					new Markdown(
+						skillBlock.content,
+						0,
+						0,
+						this.markdownTheme,
+						{ color: (text: string) => theme.fg("customMessageText", text) },
+						// Transformers see only the skill content, not the generated header.
+						{
+							transform: (markdown, width) =>
+								`**${skillBlock.name}**\n\n` +
+								createMarkdownTransform(
+									"custom",
+									() => false,
+									this.markdownTransformers,
+									this.messageId,
+									this.timestamp,
+								)(markdown, width),
+						},
+					),
+				);
+			}
+		} else {
+			// Collapsed: one line listing every skill, plus the expand hint.
+			const names = this.skillBlocks.map((skillBlock) => skillBlock.name).join(", ");
 			content.addChild(
-				new Markdown(
-					this.skillBlock.content,
+				new Text(
+					`${label} ${theme.fg("customMessageText", names)}${theme.fg("dim", ` (${keyText("app.tools.expand")} to expand)`)}`,
 					0,
 					0,
-					this.markdownTheme,
-					{ color: (text: string) => theme.fg("customMessageText", text) },
-					// Transformers see only the skill content, not Pi's header.
-					{ transform: (markdown, width) => header + transform(markdown, width) },
 				),
 			);
-		} else {
-			// Collapsed: single line - [skill] name (hint to expand)
-			const line =
-				theme.fg("customMessageLabel", `\x1b[1m[skill]\x1b[22m `) +
-				theme.fg("customMessageText", this.skillBlock.name) +
-				theme.fg("dim", ` (${keyText("app.tools.expand")} to expand)`);
-			content.addChild(new Text(line, 0, 0));
 		}
 
 		this.addChild(
