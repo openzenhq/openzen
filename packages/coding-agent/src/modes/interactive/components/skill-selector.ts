@@ -398,7 +398,7 @@ export class SkillSelectorComponent implements Component, Focusable {
 		return -1;
 	}
 
-	/** Check or uncheck the highlighted skill, then move the cursor to the next one for quick multi-select. */
+	/** Check or uncheck the highlighted skill, then advance for quick multi-select. */
 	private toggleHighlighted(): void {
 		if (this.closed) return;
 		const skill = this.getHighlightedSkill();
@@ -407,12 +407,13 @@ export class SkillSelectorComponent implements Component, Focusable {
 			this.checkedNames.delete(skill.name);
 		} else {
 			this.checkedNames.add(skill.name);
-			for (let step = 1; step < this.rows.length; step++) {
-				const next = this.rows[this.highlightedRowIndex + step];
-				if (next?.kind === "item") {
-					this.highlightedRowIndex += step;
-					break;
-				}
+		}
+		// Checking and unchecking both move on, so a run of Tabs walks the list either way.
+		for (let step = 1; step < this.rows.length; step++) {
+			const next = this.rows[this.highlightedRowIndex + step];
+			if (next?.kind === "item") {
+				this.highlightedRowIndex += step;
+				break;
 			}
 		}
 		this.syncBody();

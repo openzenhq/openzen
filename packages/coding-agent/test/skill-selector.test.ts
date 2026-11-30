@@ -193,6 +193,8 @@ describe("SkillSelectorComponent interaction", () => {
 		selector.handleInput("\x1b[A"); // back to alpha
 		selector.handleInput("\t"); // uncheck alpha
 		expect(selector.getCheckedSkillNames()).toEqual([]);
+		// Checking and unchecking both advance, as docs/skills.md describes.
+		expect(selector.getHighlightedSkill()?.name).toBe("beta");
 	});
 
 	it("keeps checks across query changes", () => {
