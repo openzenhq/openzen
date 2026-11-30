@@ -96,7 +96,9 @@ export function renderSkillPreview(
 	const visible = wrapped.slice(0, descriptionBudget);
 	if (wrapped.length > descriptionBudget && visible.length > 0) {
 		const lastIndex = visible.length - 1;
-		visible[lastIndex] = `${truncateToWidth(visible[lastIndex] ?? "", Math.max(1, contentWidth - 1), "…")}…`;
+		// Reserve the last column for a single truncation marker; truncating with an ellipsis and
+		// appending another one produced "……" when the line itself had to be clipped.
+		visible[lastIndex] = `${truncateToWidth(visible[lastIndex] ?? "", Math.max(1, contentWidth - 1), "")}…`;
 	}
 
 	return [
