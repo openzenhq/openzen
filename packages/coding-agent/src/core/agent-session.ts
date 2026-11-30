@@ -185,19 +185,47 @@ export interface ParsedSkillBlock {
 	userMessage: string | undefined;
 }
 
+/** One or more skill blocks that opened a user message, plus the user's own request. */
+export interface ParsedSkillMessage {
+	blocks: ParsedSkillBlock[];
+	userMessage?: string;
+}
+
+const SKILL_BLOCK_HEADER = /^<skill name="([^"]+)" location="([^"]+)">\n([\s\S]*?)\n<\/skill>\n*/;
+
 /**
- * Parse a skill block from message text.
+ * Parse every consecutive skill block at the start of a user message, in order.
+ * `/skill:a /skill:b do it` expands to two blocks followed by the user's request, so the
+ * display layers need all of them; parsing only the first leaves the second block's XML
+ * visible as if it were the user's text.
+ */
+export function parseSkillBlocks(text: string): ParsedSkillMessage {
+	const blocks: ParsedSkillBlock[] = [];
+	let remaining = text;
+	while (remaining.startsWith('<skill name="')) {
+		const match = SKILL_BLOCK_HEADER.exec(remaining);
+		if (!match) break;
+		blocks.push({
+			name: match[1] ?? "",
+			location: match[2] ?? "",
+			content: match[3] ?? "",
+			userMessage: undefined,
+		});
+		remaining = remaining.slice(match[0].length);
+	}
+	const userMessage = remaining.trim();
+	return { blocks, ...(userMessage === "" ? {} : { userMessage }) };
+}
+
+/**
+ * Parse a single skill block from message text.
  * Returns null if the text doesn't contain a skill block.
  */
 export function parseSkillBlock(text: string): ParsedSkillBlock | null {
-	const match = text.match(/^<skill name="([^"]+)" location="([^"]+)">\n([\s\S]*?)\n<\/skill>(?:\n\n([\s\S]+))?$/);
-	if (!match) return null;
-	return {
-		name: match[1],
-		location: match[2],
-		content: match[3],
-		userMessage: match[4]?.trim() || undefined,
-	};
+	const { blocks, userMessage } = parseSkillBlocks(text);
+	const [first] = blocks;
+	if (!first) return null;
+	return { ...first, userMessage };
 }
 
 /** Tool execution events of calls a tool made through `ctx.executeTool()` carry `parentToolCallId`. */
