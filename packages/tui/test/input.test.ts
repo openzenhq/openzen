@@ -100,6 +100,28 @@ describe("Input component", () => {
 		});
 	});
 
+	describe("cursor placement", () => {
+		it("inserts at the position given by setCursor", () => {
+			const input = new Input();
+			input.setValue("rev");
+			input.setCursor(3);
+			input.handleInput("i");
+			assert.strictEqual(input.getValue(), "revi");
+		});
+
+		it("clamps setCursor to the value bounds", () => {
+			const input = new Input();
+			input.setValue("abc");
+			input.setCursor(99);
+			input.handleInput("!");
+			assert.strictEqual(input.getValue(), "abc!");
+
+			input.setCursor(-5);
+			input.handleInput("?");
+			assert.strictEqual(input.getValue(), "?abc!");
+		});
+	});
+
 	describe("Kill ring", () => {
 		it("Ctrl+W saves deleted text to kill ring and Ctrl+Y yanks it", () => {
 			const input = new Input();

@@ -320,7 +320,12 @@ export class SkillSelectorComponent implements Component, Focusable {
 
 	private setQuery(query: string): void {
 		this.query = query;
-		if (this.searchInput.getValue() !== query) this.searchInput.setValue(query);
+		if (this.searchInput.getValue() !== query) {
+			this.searchInput.setValue(query);
+			// Prefilled queries must not put the caret before the text: typing after
+			// `/skills rev` should extend the query, not prepend to it.
+			this.searchInput.setCursor(query.length);
+		}
 		this.refresh();
 	}
 
