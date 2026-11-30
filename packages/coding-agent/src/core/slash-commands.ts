@@ -52,3 +52,46 @@ export function parseSkillsCommand(text: string): { query?: string } | undefined
 	const query = match[1]?.trim() ?? "";
 	return query === "" ? {} : { query };
 }
+
+const SKILL_COMMAND_PREFIX = "/skill:";
+const SKILL_NAME_PATTERN = /^[a-z0-9-]+$/;
+
+/** Leading `/skill:<name>` commands in an editor value, plus the user's own request. */
+export interface LeadingSkillCommands {
+	names: string[];
+	rest: string;
+}
+
+/**
+ * Split the leading `/skill:<name>` commands off an editor value.
+ * Only valid skill names are consumed; anything else stays in `rest` unchanged.
+ */
+export function splitLeadingSkillCommands(text: string): LeadingSkillCommands {
+	const names: string[] = [];
+	let remaining = text.trimStart();
+	while (remaining.startsWith(SKILL_COMMAND_PREFIX)) {
+		const tokenEnd = remaining.search(/\s/);
+		const name = remaining.slice(SKILL_COMMAND_PREFIX.length, tokenEnd === -1 ? undefined : tokenEnd);
+		if (!SKILL_NAME_PATTERN.test(name)) break;
+		names.push(name);
+		remaining = tokenEnd === -1 ? "" : remaining.slice(tokenEnd).trimStart();
+	}
+	return { names, rest: remaining };
+}
+
+/**
+ * Rebuild an editor value from selected skills, the commands that were already there, and the
+ * user's request. Unknown leading commands are preserved; known commands that are no longer
+ * selected are dropped.
+ */
+export function buildSkillCommandText(
+	selectedNames: readonly string[],
+	existing: LeadingSkillCommands,
+	knownNames: ReadonlySet<string>,
+): string {
+	const unknownNames = existing.names.filter((name) => !knownNames.has(name));
+	const names = [...new Set([...selectedNames, ...unknownNames])];
+	const commands = names.map((name) => `${SKILL_COMMAND_PREFIX}${name}`).join(" ");
+	if (commands === "") return existing.rest;
+	return existing.rest === "" ? `${commands} ` : `${commands} ${existing.rest}`;
+}

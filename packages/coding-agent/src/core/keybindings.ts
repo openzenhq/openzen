@@ -48,6 +48,10 @@ const APP_KEYBINDINGS = {
 		description: "Cycle to previous model",
 	},
 	"app.model.select": { defaultKeys: "ctrl+l", description: "Open model selector" },
+	"app.skills.open": {
+		defaultKeys: "alt+s",
+		description: "Open the skills picker and keep existing skill commands checked",
+	},
 	"app.skills.toggle": {
 		defaultKeys: "tab",
 		description: "Select or deselect the highlighted skill in the skill picker",

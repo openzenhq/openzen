@@ -56,6 +56,8 @@ Set `disable-model-invocation: true` in frontmatter when a skill should be avail
 
 `/skills` opens a picker listing the skills loaded in the session, grouped by where they come from: `Project`, `User`, and `Temporary`. `/skills <query>` opens it with a search already applied.
 
+Open the picker at any time with `Alt+S` (the `app.skills.open` keybinding). If the editor already starts with `/skill:<name>` commands, those skills are checked when the picker opens. Inserting merges the selection with the rest of the prompt, so you can add or remove skills without retyping your request.
+
 | Input | Action |
 |---|---|
 | Type | Filter by skill name and description across all groups |

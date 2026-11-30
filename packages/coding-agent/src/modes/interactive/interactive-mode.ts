@@ -123,7 +123,12 @@ import {
 	type UsageEntry,
 } from "../../core/session-manager.ts";
 import type { FullscreenExitOutput, TuiMode } from "../../core/settings-manager.ts";
-import { BUILTIN_SLASH_COMMANDS, parseSkillsCommand } from "../../core/slash-commands.ts";
+import {
+	BUILTIN_SLASH_COMMANDS,
+	buildSkillCommandText,
+	parseSkillsCommand,
+	splitLeadingSkillCommands,
+} from "../../core/slash-commands.ts";
 import { getSourcePackageKey, type SourceInfo } from "../../core/source-info.ts";
 import { withBuiltInRenderers } from "../../core/tools/renderers/index.ts";
 import type { TruncationResult } from "../../core/tools/truncate.ts";
@@ -3306,6 +3311,7 @@ export class InteractiveMode {
 		// Global debug handler on TUI (works regardless of focus)
 		this.ui.onDebug = () => this.handleDebugCommand();
 		this.defaultEditor.onAction("app.model.select", () => this.showModelSelector());
+		this.defaultEditor.onAction("app.skills.open", () => this.openSkillsPicker());
 		this.defaultEditor.onAction("app.tools.expand", () => this.toggleToolOutputExpansion());
 		this.defaultEditor.onAction("app.thinking.toggle", () => this.toggleThinkingBlockVisibility());
 		this.defaultEditor.onAction("app.editor.external", () => void this.handleOpenExternalEditor());
@@ -5174,9 +5180,16 @@ export class InteractiveMode {
 		this.ui.requestRender();
 	}
 
-	private showSkillsSelector(initialQuery?: string): void {
+	private openSkillsPicker(): void {
+		const text = this.editor.getExpandedText?.() ?? this.editor.getText();
+		this.showSkillsSelector(undefined, text);
+	}
+
+	private showSkillsSelector(initialQuery?: string, existingText?: string): void {
 		this.showSelector((done) => {
 			const { skills, diagnostics } = this.session.resourceLoader.getSkills();
+			const knownNames = new Set(skills.map((skill) => skill.name));
+			const existing = splitLeadingSkillCommands(existingText ?? "");
 			const finish = (action: () => void) => {
 				done();
 				action();
@@ -5190,9 +5203,10 @@ export class InteractiveMode {
 				agentDir: getAgentDir(),
 				tui: this.ui,
 				initialQuery,
+				initialChecked: existing.names.filter((name) => knownNames.has(name)),
 				onInsert: (skillNames) =>
 					finish(() => {
-						this.editor.setText(`${skillNames.map((name) => `/skill:${name}`).join(" ")} `);
+						this.editor.setText(buildSkillCommandText(skillNames, existing, knownNames));
 					}),
 				onCancel: () => finish(() => {}),
 			});

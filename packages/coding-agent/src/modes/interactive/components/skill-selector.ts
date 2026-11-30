@@ -40,6 +40,8 @@ export interface SkillSelectorOptions {
 	agentDir: string;
 	tui: TUI;
 	initialQuery?: string;
+	/** Skill names already present in the editor; shown checked when the picker opens. */
+	initialChecked?: readonly string[];
 	/** Called with the chosen skill names, in list order. The caller fills the editor; nothing is sent. */
 	onInsert: (skillNames: readonly string[]) => void;
 	onCancel: () => void;
@@ -226,6 +228,10 @@ export class SkillSelectorComponent implements Component, Focusable {
 		this.options = options;
 		this.tui = options.tui;
 		this.items = buildSkillItems(options.skills, { cwd: options.cwd, home: options.home });
+		const availableNames = new Set(this.items.map((item) => item.skill.name));
+		for (const name of options.initialChecked ?? []) {
+			if (availableNames.has(name)) this.checkedNames.add(name);
+		}
 		this.body = new SkillBody({
 			previewHint: `${keyText("app.skills.toggle")} select · ${keyText("tui.select.confirm")} insert`,
 			cwd: options.cwd,

@@ -231,6 +231,10 @@
       "$ref": "#/$defs/KeybindingValue",
       "description": "Open model selector"
     },
+    "app.skills.open": {
+      "$ref": "#/$defs/KeybindingValue",
+      "description": "Open the skills picker and keep existing skill commands checked"
+    },
     "app.skills.toggle": {
       "$ref": "#/$defs/KeybindingValue",
       "description": "Select or deselect the highlighted skill in the skill picker"

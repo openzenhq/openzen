@@ -5,11 +5,18 @@ the base commit and how upstream changes are taken.
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- `SkillInvocationMessageComponent` now accepts an array of parsed skill blocks instead of one block, so a message
+  with several `/skill:` commands renders all of them. Pass `[block]` for the old single-block shape.
+
 ### Added
 
 - `/skills` opens a grouped, searchable skill picker with a preview pane; `/skills <query>` pre-filters it. `Tab`
   checks several skills and `Enter` inserts them into the editor as `/skill:<name> ` commands without sending, and
   consecutive skill commands in one message are expanded in order.
+- `Alt+S` (`app.skills.open`) opens the skills picker from the editor. Existing leading `/skill:` commands are
+  pre-checked, and inserting merges the selection with the rest of the prompt instead of replacing it.
 
 ### Changed
 

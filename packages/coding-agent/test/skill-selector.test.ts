@@ -121,6 +121,14 @@ describe("SkillSelectorComponent responsive layout", () => {
 });
 
 describe("SkillSelectorComponent interaction", () => {
+	it("starts with the skills already present in the editor checked", () => {
+		const selector = makeSelector([makeSkill("alpha"), makeSkill("beta")], {
+			initialChecked: ["beta", "missing"],
+		});
+		expect(selector.getCheckedSkillNames()).toEqual(["beta"]);
+		expect(stripAnsi(selector.render(120).join("\n"))).toContain("1 checked");
+	});
+
 	it("counts filtered rows in the scroll hint while searching", () => {
 		const skills = [
 			...Array.from({ length: 20 }, (_, i) => makeSkill(`a${String(i).padStart(2, "0")}`)),

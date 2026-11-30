@@ -1,8 +1,26 @@
 import { readFileSync } from "fs";
 import { describe, expect, it } from "vitest";
 
+function parserFromTemplate(templateJs: string) {
+	const match = templateJs.match(/function parseSkillBlocks\(text\) \{[\s\S]*?\n {6}\}/);
+	if (!match) throw new Error("parseSkillBlocks not found in the export template");
+	return new Function(`${match[0]}; return parseSkillBlocks;`)() as (text: string) => {
+		blocks: Array<{ name: string; location: string; content: string }>;
+		userMessage?: string;
+	};
+}
+
 describe("export HTML skill block rendering", () => {
 	const templateJs = readFileSync(new URL("../src/core/export-html/template.js", import.meta.url), "utf-8");
+
+	it("executes the template parser for two blocks and a request", () => {
+		const parse = parserFromTemplate(templateJs);
+		const first = '<skill name="first" location="/a/SKILL.md">\nFirst body.\n</skill>';
+		const second = '<skill name="second" location="/b/SKILL.md">\nSecond body.\n</skill>';
+		const result = parse(`${first}\n\n${second}\n\ndo both`);
+		expect(result.blocks.map((block) => block.name)).toEqual(["first", "second"]);
+		expect(result.userMessage).toBe("do both");
+	});
 
 	it("parses every consecutive skill block", () => {
 		// Skill commands store a structural wrapper in the raw user message:
