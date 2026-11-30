@@ -2353,7 +2353,8 @@ export class AgentSession {
 			const skill = availableSkills.find((candidate) => candidate.name === skillName);
 			if (!skill) break;
 			const block = this._renderSkillBlock(skill);
-			if (block === undefined) return text;
+			// Keep the blocks already expanded; the unreadable command stays in the remaining text.
+			if (block === undefined) break;
 			blocks.push(block);
 			remaining = tokenEnd === -1 ? "" : remaining.slice(tokenEnd).trimStart();
 		}
