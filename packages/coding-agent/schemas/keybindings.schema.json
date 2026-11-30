@@ -215,9 +215,9 @@
       "$ref": "#/$defs/KeybindingValue",
       "description": "Cycle thinking level"
     },
-    "app.thinking.save": {
+    "app.thinking.temporary": {
       "$ref": "#/$defs/KeybindingValue",
-      "description": "Save thinking level"
+      "description": "Select thinking level for this session only"
     },
     "app.model.cycleForward": {
       "$ref": "#/$defs/KeybindingValue",
@@ -317,7 +317,11 @@
     },
     "app.models.save": {
       "$ref": "#/$defs/KeybindingValue",
-      "description": "Save model selection"
+      "description": "Save the scoped model configuration to settings"
+    },
+    "app.models.temporary": {
+      "$ref": "#/$defs/KeybindingValue",
+      "description": "Select model for this session only"
     },
     "app.models.enableAll": {
       "$ref": "#/$defs/KeybindingValue",
