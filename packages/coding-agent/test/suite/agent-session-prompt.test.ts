@@ -250,13 +250,13 @@ describe("AgentSession prompt characterization", () => {
 		expect(expandedPrompt).toContain("explain this");
 	});
 
-	function skillResourceLoader(...skills: Array<{ name: string; body: string }>) {
+	function skillResourceLoader(...skills: Array<{ name: string; body: string; missing?: boolean }>) {
 		const dir = join(tmpdir(), `pi-skills-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 		mkdirSync(dir, { recursive: true });
 		tempDirs.push(dir);
-		const loaded = skills.map(({ name, body }) => {
+		const loaded = skills.map(({ name, body, missing }) => {
 			const filePath = join(dir, `${name}.md`);
-			writeFileSync(filePath, body);
+			if (!missing) writeFileSync(filePath, body);
 			return {
 				name,
 				description: `${name} skill`,
@@ -313,6 +313,18 @@ describe("AgentSession prompt characterization", () => {
 
 		expect(expandedPrompt).toContain("First body.");
 		expect(expandedPrompt).toContain("/skill:missing do it");
+	});
+
+	it("keeps the blocks it already expanded when a later skill file cannot be read", async () => {
+		const resourceLoader = skillResourceLoader(
+			{ name: "first", body: "# First\n\nFirst body." },
+			{ name: "broken", body: "", missing: true },
+		);
+
+		const expandedPrompt = await capturePrompt(resourceLoader, "/skill:first /skill:broken do it");
+
+		expect(expandedPrompt).toContain("First body.");
+		expect(expandedPrompt).toContain("/skill:broken");
 	});
 
 	it("expands prompt templates before sending the prompt", async () => {
