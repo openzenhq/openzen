@@ -70,7 +70,7 @@ Inserting only fills the editor: one `/skill:<name>` command per checked skill, 
 /skill:code-review /skill:pdf-tools review this diff, then export the report
 ```
 
-Consecutive skill commands in one message are expanded in order, and the text after them becomes your request. Wide terminals show a detail pane with the skill's path, estimated size, and full description. Skills with `disable-model-invocation: true` are marked `manual` and remain selectable.
+Consecutive skill commands in one message are expanded in order, and the text after them becomes your request. Wide terminals show a detail pane with the skill's path, estimated size, and a description preview. Skills with `disable-model-invocation: true` are marked `manual` and remain selectable.
 
 Skill commands are not listed in the `/` autocomplete by default. Set `enableSkillCommands` to `true` to restore that list; it does not affect the picker.
 
