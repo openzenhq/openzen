@@ -158,12 +158,13 @@ On native Windows, `app.suspend` has no default because Windows terminals do not
 | `app.thinking.temporary` | `ctrl+s` | Select the thinking level for this session only |
 | `app.thinking.toggle` | `ctrl+t` | Collapse or expand thinking blocks |
 
-### Skills Picker
+### Skills
 
-Used inside the `/skills` picker.
+`app.skills.open` works in the editor; `app.skills.toggle` works inside the `/skills` picker.
 
 | Keybinding id | Default | Description |
 |--------|---------|-------------|
+| `app.skills.open` | `alt+s` | Open the skills picker from the editor; existing `/skill:` commands stay checked |
 | `app.skills.toggle` | `tab` | Check or uncheck the skill under the cursor, then move the cursor to the next one |
 
 ### Display and Message Queue
