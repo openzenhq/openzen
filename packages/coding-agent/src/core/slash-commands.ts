@@ -46,7 +46,9 @@ export const BUILTIN_SLASH_COMMANDS: ReadonlyArray<BuiltinSlashCommand> = [
 
 /** Parses `/skills [query]`. Returns undefined for any other command. */
 export function parseSkillsCommand(text: string): { query?: string } | undefined {
-	if (text !== "/skills" && !text.startsWith("/skills ")) return undefined;
-	const query = text.slice("/skills".length).trim();
+	// Any whitespace separates the query, so a tab or newline after the command still works.
+	const match = /^\/skills(?:\s+([\s\S]*))?$/.exec(text);
+	if (!match) return undefined;
+	const query = match[1]?.trim() ?? "";
 	return query === "" ? {} : { query };
 }
