@@ -74,6 +74,10 @@ function countItemsThrough(rows: readonly SkillRow[], lastRowIndex: number): num
 	return count;
 }
 
+function countItems(rows: readonly SkillRow[]): number {
+	return countItemsThrough(rows, rows.length - 1);
+}
+
 /** Preview column width for a terminal width, or 0 when the terminal is too narrow for two columns. */
 function previewWidthFor(width: number): number {
 	if (width < PREVIEW_MIN_WIDTH) return 0;
@@ -169,8 +173,9 @@ class SkillBody implements Component {
 			}
 		}
 		if (start > 0 || end < rows.length) {
+			// Both numbers describe the current filtered list, matching the title counter.
 			const position = countItemsThrough(rows, highlightedRowIndex);
-			lines.push(truncateToWidth(theme.fg("muted", `  (${position}/${this.state.items.length})`), width, "…", true));
+			lines.push(truncateToWidth(theme.fg("muted", `  (${position}/${countItems(rows)})`), width, "…", true));
 		}
 		return lines;
 	}
