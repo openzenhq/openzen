@@ -68,6 +68,11 @@ export class Input implements Component, Focusable {
 		this.cursor = Math.min(this.cursor, value.length);
 	}
 
+	/** Move the caret to an absolute position, clamped to the current value. */
+	setCursor(position: number): void {
+		this.cursor = Math.max(0, Math.min(position, this.value.length));
+	}
+
 	handleInput(data: string): void {
 		// Handle bracketed paste mode
 		// Start of paste: \x1b[200~

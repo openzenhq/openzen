@@ -121,6 +121,12 @@ describe("SkillSelectorComponent responsive layout", () => {
 });
 
 describe("SkillSelectorComponent interaction", () => {
+	it("keeps typing at the end of a prefilled search", () => {
+		const selector = makeSelector([makeSkill("review")], { initialQuery: "rev" });
+		selector.handleInput("i");
+		expect(selector.getSearchInput().getValue()).toBe("revi");
+	});
+
 	it("filters as the user types and updates the count", () => {
 		const selector = makeSelector([makeSkill("alpha"), makeSkill("beta"), makeSkill("gamma", "user")]);
 		for (const char of "gam") selector.handleInput(char);
