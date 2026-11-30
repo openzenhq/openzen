@@ -385,8 +385,8 @@
     },
     "enableSkillCommands": {
       "type": "boolean",
-      "description": "Register skills as /skill:name commands.",
-      "default": true
+      "description": "List skills as /skill:name entries in the slash-command autocomplete. The /skills picker and manually entered /skill:name commands work regardless.",
+      "default": false
     },
     "terminal": {
       "type": "object",

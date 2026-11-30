@@ -160,7 +160,7 @@ Resource paths in user settings resolve from the agent directory. Paths in proje
 | `skills` | `string[]` | `[]` | Skill files or directories. |
 | `prompts` | `string[]` | `[]` | Prompt-template files or directories. |
 | `themes` | `string[]` | `[]` | Theme files or directories. |
-| `enableSkillCommands` | boolean | `true` | Register skills as `/skill:name` commands. |
+| `enableSkillCommands` | boolean | `false` | List skills as `/skill:name` entries in the slash-command autocomplete. The `/skills` picker and manually entered `/skill:name` commands work regardless. |
 
 Resource arrays support glob exclusions with `!pattern`, exact inclusion with `+path`, and exact exclusion with `-path`. Pi loads resources listed in both user-level and project settings.
 

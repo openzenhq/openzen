@@ -845,8 +845,9 @@ export class SettingsSelectorComponent extends Container {
 		const blockImagesIndex = items.findIndex((item) => item.id === "block-images");
 		items.splice(blockImagesIndex + 1, 0, {
 			id: "skill-commands",
-			label: "Skill commands",
-			description: "Register skills as /skill:name commands",
+			label: "Skill commands in autocomplete",
+			description:
+				"List skills as /skill:name entries in the slash-command autocomplete. The /skills picker and manually entered /skill:name commands work regardless.",
 			currentValue: config.enableSkillCommands ? "true" : "false",
 			values: ["true", "false"],
 		});

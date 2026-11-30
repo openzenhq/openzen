@@ -5,11 +5,21 @@ the base commit and how upstream changes are taken.
 
 ## [Unreleased]
 
+### Added
+
+- `/skills` opens a grouped, searchable skill picker with a preview pane; `/skills <query>` pre-filters it. `Tab`
+  checks several skills and `Enter` inserts them into the editor as `/skill:<name> ` commands without sending, and
+  consecutive skill commands in one message are expanded in order.
+
 ### Changed
 
 - `/model` and `/thinking` selections persist by default: Enter (and `/model <model>`, `/thinking <level>`) saves the
   model or thinking level as the default for new sessions, while `Ctrl+S` selects for the current session only.
   The old `app.thinking.save` keybinding id is migrated to `app.thinking.temporary`.
+- Skill commands no longer appear in the `/` autocomplete by default. Set `enableSkillCommands` to `true` to restore
+  the flat list; the `/skills` picker and manually entered `/skill:<name>` commands work regardless.
+- A skill invocation now renders as the first line of the prompt block (`[skill] name`) instead of a separate message
+  with its own background and a blank line before the text.
 
 ## [0.0.1] - 2026-11-29
 

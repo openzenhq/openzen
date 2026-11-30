@@ -6,9 +6,9 @@ import { keyText } from "./keybinding-hints.ts";
 import { createMarkdownTransform } from "./markdown-transform.ts";
 
 /**
- * Component that renders a skill invocation message with collapsed/expanded state.
- * Uses same background color as custom messages for visual consistency.
- * Only renders the skill block itself - user message is rendered separately.
+ * Component that renders the skill block of a user message.
+ * It shares the user message background and has no vertical padding, so it reads as the first
+ * line of the prompt instead of a separate message.
  */
 export class SkillInvocationMessageComponent extends Box {
 	private expanded = false;
@@ -26,7 +26,7 @@ export class SkillInvocationMessageComponent extends Box {
 		messageId?: string,
 		timestamp?: string,
 	) {
-		super(outputPad, 1, (t) => theme.bg("customMessageBg", t));
+		super(outputPad, 0, (t) => theme.bg("userMessageBg", t));
 		this.skillBlock = skillBlock;
 		this.markdownTheme = markdownTheme;
 		this.markdownTransformers = markdownTransformers;

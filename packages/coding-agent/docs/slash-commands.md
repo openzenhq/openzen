@@ -9,6 +9,7 @@ Extensions, prompt templates, and skills can add commands. The command menu in P
 | Command | Description |
 |---|---|
 | `/settings` | Open settings |
+| `/skills [query]` | Browse skills and add them to the editor, optionally pre-filtered |
 | `/model [provider/model]` | Select a model |
 | `/thinking [level]` | Set the thinking level |
 | `/scoped-models` | Configure the models used by interactive cycling |
@@ -56,6 +57,6 @@ Review a session before exporting or sharing it. Sessions can contain prompts, t
 
 - Extensions can register commands with their own arguments and completion behavior.
 - Each prompt template is available under its template name.
-- Skills are available as `/skill:name` when skill commands are enabled.
+- Skills are available in the `/skills` picker, and as `/skill:name` commands when `enableSkillCommands` is enabled.
 
 Use `/reload` after adding or changing a discovered command resource. See [Extensions](extensions.md), [Prompt Templates](prompt-templates.md), and [Skills](skills.md) for their loading and naming rules.
