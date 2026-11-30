@@ -68,12 +68,14 @@ describe("collapsible message components", () => {
 	});
 
 	test("toggles a skill invocation when clicked", () => {
-		const component = new SkillInvocationMessageComponent({
-			name: "example-skill",
-			location: "/tmp/example-skill.md",
-			content: "skill details",
-			userMessage: undefined,
-		});
+		const component = new SkillInvocationMessageComponent([
+			{
+				name: "example-skill",
+				location: "/tmp/example-skill.md",
+				content: "skill details",
+				userMessage: undefined,
+			},
+		]);
 
 		expect(renderText(component)).not.toContain("skill details");
 		clickRow(component, "[skill]");
@@ -124,12 +126,14 @@ describe("collapsible message components", () => {
 				header: "example-skill",
 				create: () =>
 					new SkillInvocationMessageComponent(
-						{
-							name: "example-skill",
-							location: "/tmp/example-skill.md",
-							content: "details",
-							userMessage: undefined,
-						},
+						[
+							{
+								name: "example-skill",
+								location: "/tmp/example-skill.md",
+								content: "details",
+								userMessage: undefined,
+							},
+						],
 						undefined,
 						1,
 						transformers,

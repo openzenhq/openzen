@@ -69,7 +69,7 @@ import {
 	usesDefaultAgentDir,
 	VERSION,
 } from "../../config.ts";
-import { type AgentSession, type AgentSessionEvent, parseSkillBlock } from "../../core/agent-session.ts";
+import { type AgentSession, type AgentSessionEvent, parseSkillBlocks } from "../../core/agent-session.ts";
 import { type AgentSessionRuntime, SessionImportFileNotFoundError } from "../../core/agent-session-runtime.ts";
 import type { AgentSessionRuntimeDiagnostic } from "../../core/agent-session-services.ts";
 import {
@@ -4165,11 +4165,11 @@ export class InteractiveMode {
 					if (this.chatContainer.children.length > 0) {
 						this.chatContainer.addChild(new Spacer(1));
 					}
-					const skillBlock = parseSkillBlock(textContent);
-					if (skillBlock) {
-						// Render skill block (collapsible)
+					const skillMessage = parseSkillBlocks(textContent);
+					if (skillMessage.blocks.length > 0) {
+						// Render every skill block as one collapsible header line.
 						const component = new SkillInvocationMessageComponent(
-							skillBlock,
+							skillMessage.blocks,
 							this.getMarkdownThemeWithSettings(),
 							this.outputPad,
 							this.getMarkdownTransformers(),
@@ -4179,9 +4179,9 @@ export class InteractiveMode {
 						component.setExpanded(this.toolOutputExpanded);
 						this.chatContainer.addChild(component);
 						// The skill line and the prompt share one block: no spacer here.
-						if (skillBlock.userMessage) {
+						if (skillMessage.userMessage) {
 							const userComponent = new UserMessageComponent(
-								skillBlock.userMessage,
+								skillMessage.userMessage,
 								this.getMarkdownThemeWithSettings(),
 								this.outputPad,
 								this.getMarkdownTransformers(),
