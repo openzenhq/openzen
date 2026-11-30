@@ -121,6 +121,18 @@ describe("SkillSelectorComponent responsive layout", () => {
 });
 
 describe("SkillSelectorComponent interaction", () => {
+	it("counts filtered rows in the scroll hint while searching", () => {
+		const skills = [
+			...Array.from({ length: 20 }, (_, i) => makeSkill(`a${String(i).padStart(2, "0")}`)),
+			...Array.from({ length: 10 }, (_, i) => makeSkill(`b${String(i).padStart(2, "0")}`)),
+		];
+		const selector = makeSelector(skills);
+		selector.handleInput("a");
+		const text = stripAnsi(selector.render(120).join("\n"));
+		expect(text).toContain("/20)");
+		expect(text).not.toContain("/30)");
+	});
+
 	it("keeps typing at the end of a prefilled search", () => {
 		const selector = makeSelector([makeSkill("review")], { initialQuery: "rev" });
 		selector.handleInput("i");
