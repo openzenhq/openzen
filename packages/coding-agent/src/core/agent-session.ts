@@ -138,6 +138,7 @@ import {
 	DEFAULT_TOOL_NAMES,
 	type SettingsManager,
 } from "./settings-manager.ts";
+import type { Skill } from "./skills.ts";
 import type { SlashCommandInfo } from "./slash-commands.ts";
 import { BUILTIN_PATH_PREFIX, createSyntheticSourceInfo, isSyntheticPath, type SourceInfo } from "./source-info.ts";
 import {
@@ -2307,25 +2308,39 @@ export class AgentSession {
 	}
 
 	/**
-	 * Expand skill commands (/skill:name args) to their full content.
-	 * Returns the expanded text, or the original text if not a skill command or skill not found.
-	 * Emits errors via extension runner if file read fails.
+	 * Expand one or more leading skill commands (`/skill:name args`) to their full content.
+	 * Consecutive commands are expanded in order; the text after them becomes the request.
+	 * Returns the original text when no leading command names a known skill.
+	 * Emits errors via extension runner if a file read fails.
 	 */
 	private _expandSkillCommand(text: string): string {
 		if (!text.startsWith("/skill:")) return text;
 
-		const spaceIndex = text.indexOf(" ");
-		const skillName = spaceIndex === -1 ? text.slice(7) : text.slice(7, spaceIndex);
-		const args = spaceIndex === -1 ? "" : text.slice(spaceIndex + 1).trim();
+		const availableSkills = this.resourceLoader.getSkills().skills;
+		const blocks: string[] = [];
+		let remaining = text;
+		while (remaining.startsWith("/skill:")) {
+			const tokenEnd = remaining.search(/\s/);
+			const skillName = remaining.slice("/skill:".length, tokenEnd === -1 ? undefined : tokenEnd);
+			const skill = availableSkills.find((candidate) => candidate.name === skillName);
+			if (!skill) break;
+			const block = this._renderSkillBlock(skill);
+			if (block === undefined) return text;
+			blocks.push(block);
+			remaining = tokenEnd === -1 ? "" : remaining.slice(tokenEnd).trimStart();
+		}
+		if (blocks.length === 0) return text;
 
-		const skill = this.resourceLoader.getSkills().skills.find((s) => s.name === skillName);
-		if (!skill) return text; // Unknown skill, pass through
+		const expanded = blocks.join("\n\n");
+		return remaining ? `${expanded}\n\n${remaining}` : expanded;
+	}
 
+	/** The `<skill>` block for one skill, or undefined when its file cannot be read. */
+	private _renderSkillBlock(skill: Skill): string | undefined {
 		try {
 			const content = readFileSync(skill.filePath, "utf-8");
 			const body = stripFrontmatter(content).trim();
-			const skillBlock = `<skill name="${skill.name}" location="${skill.filePath}">\nReferences are relative to ${skill.baseDir}.\n\n${body}\n</skill>`;
-			return args ? `${skillBlock}\n\n${args}` : skillBlock;
+			return `<skill name="${skill.name}" location="${skill.filePath}">\nReferences are relative to ${skill.baseDir}.\n\n${body}\n</skill>`;
 		} catch (err) {
 			// Emit error like extension commands do
 			this._extensionRunner.emitError({
@@ -2333,7 +2348,7 @@ export class AgentSession {
 				event: "skill_expansion",
 				error: err instanceof Error ? err.message : String(err),
 			});
-			return text; // Return original on error
+			return undefined;
 		}
 	}
 

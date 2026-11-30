@@ -6,8 +6,11 @@ import { type Component, Container, type Focusable, type OverlayHandle, type TUI
 import { TuiMainScreen } from "../../tui/src/tui-main-screen.ts";
 import { VirtualTerminal } from "../../tui/test/virtual-terminal.ts";
 import type { AutocompleteProviderFactory } from "../src/core/extensions/types.ts";
+import { SETTINGS_DEFAULTS } from "../src/core/settings-defaults.ts";
 import type { QuietStartup } from "../src/core/settings-manager.ts";
+import type { Skill } from "../src/core/skills.ts";
 import type { SourceInfo } from "../src/core/source-info.ts";
+import { createSyntheticSourceInfo } from "../src/core/source-info.ts";
 import type { AuthSelectorProvider } from "../src/modes/interactive/components/oauth-selector.ts";
 import { InteractiveMode } from "../src/modes/interactive/interactive-mode.ts";
 import { initTheme } from "../src/modes/interactive/theme/theme.ts";
@@ -683,7 +686,6 @@ describe("InteractiveMode.createBaseAutocompleteProvider", () => {
 				resourceLoader: { getSkills: () => { skills: [] } };
 			};
 			settingsManager: { getEnableSkillCommands: () => boolean };
-			skillCommands: Map<string, string>;
 			sessionManager: { getCwd: () => string };
 			fdPath: null;
 		};
@@ -706,7 +708,6 @@ describe("InteractiveMode.createBaseAutocompleteProvider", () => {
 				resourceLoader: { getSkills: () => ({ skills: [] }) },
 			},
 			settingsManager: { getEnableSkillCommands: () => false },
-			skillCommands: new Map(),
 			sessionManager: { getCwd: () => "/tmp" },
 			fdPath: null,
 		};
@@ -733,7 +734,6 @@ describe("InteractiveMode.createBaseAutocompleteProvider", () => {
 				resourceLoader: { getSkills: () => { skills: [] } };
 			};
 			settingsManager: { getEnableSkillCommands: () => boolean };
-			skillCommands: Map<string, string>;
 			sessionManager: { getCwd: () => string };
 			fdPath: null;
 			getLoginProviderOptions: () => AuthSelectorProvider[];
@@ -753,7 +753,6 @@ describe("InteractiveMode.createBaseAutocompleteProvider", () => {
 				resourceLoader: { getSkills: () => ({ skills: [] }) },
 			},
 			settingsManager: { getEnableSkillCommands: () => false },
-			skillCommands: new Map(),
 			sessionManager: { getCwd: () => "/tmp" },
 			fdPath: null,
 			getLoginProviderOptions: () => [
@@ -784,6 +783,57 @@ describe("InteractiveMode.createBaseAutocompleteProvider", () => {
 			signal: new AbortController().signal,
 		});
 		expect(radiusSuggestions?.items).toEqual([{ value: "radius", label: "radius", description: "Radius · account" }]);
+	});
+
+	const skills = [
+		{
+			name: "demo",
+			description: "Demo skill",
+			filePath: "/tmp/demo/SKILL.md",
+			baseDir: "/tmp/demo",
+			sourceInfo: createSyntheticSourceInfo("/tmp/demo/SKILL.md", { source: "local", scope: "project" }),
+			disableModelInvocation: false,
+		},
+	] satisfies Skill[];
+
+	function createSkillProvider(enableSkillCommands: boolean): AutocompleteProvider {
+		const fakeThis = {
+			session: {
+				scopedModels: [],
+				modelRuntime: { getAvailableSnapshot: () => [] },
+				promptTemplates: [],
+				extensionRunner: { getRegisteredCommands: () => [] },
+				resourceLoader: { getSkills: () => ({ skills, diagnostics: [] }) },
+			},
+			settingsManager: { getEnableSkillCommands: () => enableSkillCommands },
+			sessionManager: { getCwd: () => "/tmp" },
+			fdPath: null,
+			prefixAutocompleteDescription: (description: string) => description,
+		};
+		const create = (
+			InteractiveMode as unknown as {
+				prototype: { createBaseAutocompleteProvider(this: typeof fakeThis): AutocompleteProvider };
+			}
+		).prototype.createBaseAutocompleteProvider;
+		return create.call(fakeThis);
+	}
+
+	test("leaves skill commands out of the slash autocomplete by default", () => {
+		expect(SETTINGS_DEFAULTS.enableSkillCommands).toBe(false);
+	});
+
+	test("omits skill commands from autocomplete when enableSkillCommands is false", async () => {
+		const provider = createSkillProvider(false);
+		const line = "/skill:";
+		const result = await provider.getSuggestions([line], 0, line.length, { signal: new AbortController().signal });
+		expect(result).toBeNull();
+	});
+
+	test("includes skill commands when enableSkillCommands is true", async () => {
+		const provider = createSkillProvider(true);
+		const line = "/skill:";
+		const result = await provider.getSuggestions([line], 0, line.length, { signal: new AbortController().signal });
+		expect(result?.items.map((item) => item.value)).toContain("skill:demo");
 	});
 });
 describe("InteractiveMode.showLoadedResources", () => {

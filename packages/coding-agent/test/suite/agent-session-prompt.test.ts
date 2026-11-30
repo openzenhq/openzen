@@ -250,6 +250,71 @@ describe("AgentSession prompt characterization", () => {
 		expect(expandedPrompt).toContain("explain this");
 	});
 
+	function skillResourceLoader(...skills: Array<{ name: string; body: string }>) {
+		const dir = join(tmpdir(), `pi-skills-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+		mkdirSync(dir, { recursive: true });
+		tempDirs.push(dir);
+		const loaded = skills.map(({ name, body }) => {
+			const filePath = join(dir, `${name}.md`);
+			writeFileSync(filePath, body);
+			return {
+				name,
+				description: `${name} skill`,
+				filePath,
+				disableModelInvocation: false,
+				baseDir: dir,
+				sourceInfo: createSyntheticSourceInfo(filePath, {
+					source: "local",
+					scope: "project",
+					origin: "top-level",
+					baseDir: dir,
+				}),
+			};
+		});
+		return { ...createTestResourceLoader(), getSkills: () => ({ skills: loaded, diagnostics: [] }) };
+	}
+
+	async function capturePrompt(resourceLoader: ReturnType<typeof skillResourceLoader>, text: string) {
+		const harness = await createHarness({ resourceLoader });
+		harnesses.push(harness);
+		let expandedPrompt = "";
+		harness.setResponses([
+			(context) => {
+				const user = context.messages.find((message) => message.role === "user");
+				expandedPrompt = user ? getMessageText(user) : "";
+				return fauxAssistantMessage("ok");
+			},
+		]);
+		await harness.session.prompt(text);
+		return expandedPrompt;
+	}
+
+	it("expands several leading skill commands in order", async () => {
+		const resourceLoader = skillResourceLoader(
+			{ name: "first", body: "# First\n\nFirst body." },
+			{ name: "second", body: "# Second\n\nSecond body." },
+		);
+
+		const expandedPrompt = await capturePrompt(resourceLoader, "/skill:first /skill:second do both");
+
+		expect(expandedPrompt).toContain('<skill name="first"');
+		expect(expandedPrompt).toContain("First body.");
+		expect(expandedPrompt).toContain('<skill name="second"');
+		expect(expandedPrompt).toContain("Second body.");
+		expect(expandedPrompt).toContain("do both");
+		expect(expandedPrompt).not.toContain("/skill:second");
+		expect(expandedPrompt.indexOf('name="first"')).toBeLessThan(expandedPrompt.indexOf('name="second"'));
+	});
+
+	it("leaves an unknown skill command untouched after expanding the known ones", async () => {
+		const resourceLoader = skillResourceLoader({ name: "first", body: "# First\n\nFirst body." });
+
+		const expandedPrompt = await capturePrompt(resourceLoader, "/skill:first /skill:missing do it");
+
+		expect(expandedPrompt).toContain("First body.");
+		expect(expandedPrompt).toContain("/skill:missing do it");
+	});
+
 	it("expands prompt templates before sending the prompt", async () => {
 		const template: PromptTemplate = {
 			name: "review",

@@ -29,7 +29,7 @@ export const SETTINGS_DEFAULTS = {
 	defaultProjectTrust: "ask",
 	collapseChangelog: false,
 	enableAnalytics: false,
-	enableSkillCommands: true,
+	enableSkillCommands: false,
 	terminal: {
 		showImages: true,
 		imageWidthCells: 60,

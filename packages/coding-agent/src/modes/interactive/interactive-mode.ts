@@ -123,7 +123,7 @@ import {
 	type UsageEntry,
 } from "../../core/session-manager.ts";
 import type { FullscreenExitOutput, TuiMode } from "../../core/settings-manager.ts";
-import { BUILTIN_SLASH_COMMANDS } from "../../core/slash-commands.ts";
+import { BUILTIN_SLASH_COMMANDS, parseSkillsCommand } from "../../core/slash-commands.ts";
 import { getSourcePackageKey, type SourceInfo } from "../../core/source-info.ts";
 import { withBuiltInRenderers } from "../../core/tools/renderers/index.ts";
 import type { TruncationResult } from "../../core/tools/truncate.ts";
@@ -172,6 +172,7 @@ import { ScopedModelsSelectorComponent } from "./components/scoped-models-select
 import { SessionSelectorComponent } from "./components/session-selector.ts";
 import { SettingsSelectorComponent } from "./components/settings-selector.ts";
 import { SkillInvocationMessageComponent } from "./components/skill-invocation-message.ts";
+import { SkillSelectorComponent } from "./components/skill-selector.ts";
 import {
 	BranchSummaryStatusIndicator,
 	CompactionStatusIndicator,
@@ -620,9 +621,6 @@ export class InteractiveMode {
 		theme,
 	});
 
-	// Skill commands: command name -> skill file path
-	private skillCommands = new Map<string, string>();
-
 	// Agent subscription unsubscribe function
 	private unsubscribe?: () => void;
 	private signalCleanupHandlers: Array<() => void> = [];
@@ -921,12 +919,10 @@ export class InteractiveMode {
 			}));
 
 		// Build skill commands from session.skills (if enabled)
-		this.skillCommands.clear();
 		const skillCommandList: SlashCommand[] = [];
 		if (this.settingsManager.getEnableSkillCommands()) {
 			for (const skill of this.session.resourceLoader.getSkills().skills) {
 				const commandName = `skill:${skill.name}`;
-				this.skillCommands.set(commandName, skill.filePath);
 				skillCommandList.push({
 					name: commandName,
 					description: this.prefixAutocompleteDescription(skill.description, skill.sourceInfo),
@@ -3411,6 +3407,12 @@ export class InteractiveMode {
 				this.editor.setText("");
 				return;
 			}
+			const skillsCommand = parseSkillsCommand(text);
+			if (skillsCommand) {
+				this.editor.setText("");
+				this.showSkillsSelector(skillsCommand.query);
+				return;
+			}
 			if (text === "/scoped-models") {
 				this.editor.setText("");
 				await this.showModelsSelector();
@@ -4176,9 +4178,8 @@ export class InteractiveMode {
 						);
 						component.setExpanded(this.toolOutputExpanded);
 						this.chatContainer.addChild(component);
-						// Render user message separately if present
+						// The skill line and the prompt share one block: no spacer here.
 						if (skillBlock.userMessage) {
-							this.chatContainer.addChild(new Spacer(1));
 							const userComponent = new UserMessageComponent(
 								skillBlock.userMessage,
 								this.getMarkdownThemeWithSettings(),
@@ -5171,6 +5172,32 @@ export class InteractiveMode {
 		this.editorContainer.addChild(created.component);
 		this.ui.setFocus(created.focus);
 		this.ui.requestRender();
+	}
+
+	private showSkillsSelector(initialQuery?: string): void {
+		this.showSelector((done) => {
+			const { skills, diagnostics } = this.session.resourceLoader.getSkills();
+			const finish = (action: () => void) => {
+				done();
+				action();
+				this.ui.requestRender();
+			};
+			const selector = new SkillSelectorComponent({
+				skills,
+				diagnostics,
+				cwd: this.sessionManager.getCwd(),
+				home: os.homedir(),
+				agentDir: getAgentDir(),
+				tui: this.ui,
+				initialQuery,
+				onInsert: (skillNames) =>
+					finish(() => {
+						this.editor.setText(`${skillNames.map((name) => `/skill:${name}`).join(" ")} `);
+					}),
+				onCancel: () => finish(() => {}),
+			});
+			return { component: selector, focus: selector };
+		});
 	}
 
 	private showSettingsSelector(): void {

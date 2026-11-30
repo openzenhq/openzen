@@ -345,7 +345,8 @@ export const SettingsSchema = Type.Object(
 		themes: Type.Optional(Type.Array(Type.String(), { description: "Local theme file paths or directories." })),
 		enableSkillCommands: Type.Optional(
 			Type.Boolean({
-				description: "Register skills as /skill:name commands.",
+				description:
+					"List skills as /skill:name entries in the slash-command autocomplete. The /skills picker and manually entered /skill:name commands work regardless.",
 				default: SETTINGS_DEFAULTS.enableSkillCommands,
 			}),
 		),
