@@ -693,6 +693,35 @@ test("foundation CLI rejects an unlisted environment name", (t) => {
 	assert.match(result.stderr, /env-not-openzen: .*SOME_NEW/);
 });
 
+test("foundation CLI fails cleanly on malformed environment allowlists", (t) => {
+	const malformed = [
+		{ name: "null allowlist", value: null },
+		{ name: "null computed entry", value: { version: 1, names: [], computed: [null] } },
+		{ name: "non-array computed", value: { version: 1, names: [], computed: "x" } },
+		{ name: "non-array names", value: { version: 1, names: "HOME", computed: [] } },
+	];
+	for (const { name, value } of malformed) {
+		const { root, files } = createCliFixture(t);
+		writeFileSync(files.envAllowlist, `${JSON.stringify(value)}\n`);
+		const settingsBefore = readFileSync(files.settingsBaseline, "utf8");
+		const sessionBefore = readFileSync(files.sessionBaseline, "utf8");
+
+		let result = runFoundationCli(root);
+		assert.equal(result.status, 1, name);
+		assert.match(result.stderr, /env-allowlist-invalid/, name);
+		assert.doesNotMatch(result.stderr, /TypeError/, name);
+
+		result = runFoundationCli(root, ["--json"]);
+		assert.equal(result.status, 1, name);
+		assert.doesNotThrow(() => JSON.parse(result.stdout), name);
+
+		result = runFoundationCli(root, ["--update"]);
+		assert.equal(result.status, 1, name);
+		assert.equal(readFileSync(files.settingsBaseline, "utf8"), settingsBefore, name);
+		assert.equal(readFileSync(files.sessionBaseline, "utf8"), sessionBefore, name);
+	}
+});
+
 test("foundation CLI rejects a tool without a declared approval", (t) => {
 	const { root, files } = createCliFixture(t);
 	writeFileSync(files.builtinTools, `export const allToolNames = new Set(["read"]);\nexport const BUILTIN_TOOL_APPROVALS = {};\n`);

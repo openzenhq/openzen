@@ -443,7 +443,11 @@ export function checkEnvAllowlist(allowlist) {
 	return problems;
 }
 
-/** Reads and writes must use OPENZEN names, an allowlisted system name, or an allowlisted computed file. */
+/**
+ * Reads and writes must use OPENZEN names, an allowlisted system name, or an
+ * allowlisted computed file. The allowlist must pass `checkEnvAllowlist` first;
+ * callers skip this scan when the allowlist itself is malformed.
+ */
 export function checkEnvironmentAccesses({ accesses, allowlist }) {
 	const allowedNames = new Set(allowlist.names ?? []);
 	const computedFiles = new Set((allowlist.computed ?? []).map((entry) => entry.file));
@@ -678,10 +682,15 @@ async function runCli(args) {
 	const { currentVersion, introduced } = await loadSessionRegistry(root);
 	const envAllowlist = loadJson(join(root, ...ENV_ALLOWLIST_PATH), "environment allowlist");
 	const envAllowlistProblems = checkEnvAllowlist(envAllowlist);
-	const envProblems = checkEnvironmentAccesses({
-		accesses: collectEnvironmentAudit(root),
-		allowlist: envAllowlist,
-	});
+	// A malformed allowlist is already reported; skip the access audit rather than
+	// repeating the error or throwing inside checkEnvironmentAccesses.
+	const envProblems =
+		envAllowlistProblems.length > 0
+			? []
+			: checkEnvironmentAccesses({
+					accesses: collectEnvironmentAudit(root),
+					allowlist: envAllowlist,
+				});
 	const identityProblems = collectIdentityEnvProblems(root);
 	const { names: toolNames, approvals: toolApprovals } = await loadToolRegistry(root);
 	const toolProblems = checkToolApprovals({ names: toolNames, approvals: toolApprovals });
