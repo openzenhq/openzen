@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { type FileHandle, open } from "node:fs/promises";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, type Stats, statSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { join } from "node:path";
+import { writeFileAtomicallySync } from "../utils/atomic-file.ts";
 
 /** Files larger than this are not snapshotted; a warning is emitted instead. */
 export const DEFAULT_BACKUP_MAX_BYTES = 1024 * 1024;
@@ -15,7 +16,7 @@ const NEWER_THRESHOLD_MS = 2000;
 export interface RecoveryCandidate {
 	targetPath: string;
 	backupPath: string;
-	reason: "missing-target" | "newer-backup";
+	reason: "missing-target" | "newer-backup" | "interrupted-write";
 }
 
 export interface WorkspaceBackupStoreOptions {
@@ -23,12 +24,16 @@ export interface WorkspaceBackupStoreOptions {
 	sessionId: string;
 	maxBytes?: number;
 	onWarning?: (message: string) => void;
+	/** Stat seam for tests; defaults to `statSync`. */
+	statFile?(path: string): Stats;
 }
 
 interface JournalEntry {
+	/** Absent on entries written before begin/complete markers existed; those count as completed. */
+	kind?: "begin" | "complete";
 	target: string;
 	hash: string;
-	size: number;
+	size?: number;
 	atMs: number;
 }
 
@@ -55,8 +60,9 @@ function sessionBackupDirName(sessionId: string): string {
 /**
  * A bounded, per-session, hash-deduplicated backup store under the agent dir. It preserves the
  * immediately previous content of a workspace file before an in-place write, so a crash mid-write
- * leaves a recoverable copy. At most one snapshot is taken per file per turn; identical content is
- * deduplicated by hash; files above the size threshold are skipped with a warning.
+ * leaves a recoverable copy. A file is snapshotted before each write, and a completed write reopens
+ * the snapshot window for the next one; identical content is deduplicated by hash; files above the
+ * size threshold are skipped with a warning.
  */
 export class WorkspaceBackupStore {
 	private readonly root: string;
@@ -64,6 +70,12 @@ export class WorkspaceBackupStore {
 	private readonly journalPath: string;
 	private readonly maxBytes: number;
 	private readonly onWarning: ((message: string) => void) | undefined;
+	private readonly statFile: (path: string) => Stats;
+	/**
+	 * Targets snapshotted but not yet marked complete, keyed by target. `markComplete` removes the
+	 * entry, so a second write to the same target in one turn snapshots the post-write content again
+	 * and opens a new begin/complete pair. Identical content is still deduplicated by blob hash.
+	 */
 	private readonly turnSnapshots = new Map<string, string>();
 
 	constructor(options: WorkspaceBackupStoreOptions) {
@@ -72,6 +84,7 @@ export class WorkspaceBackupStore {
 		this.journalPath = join(this.root, "journal.jsonl");
 		this.maxBytes = options.maxBytes ?? DEFAULT_BACKUP_MAX_BYTES;
 		this.onWarning = options.onWarning;
+		this.statFile = options.statFile ?? statSync;
 	}
 
 	/** Snapshot the pre-write content of `targetPath`, at most once per file per turn. */
@@ -87,15 +100,50 @@ export class WorkspaceBackupStore {
 		// blob → journal → target write, so the journal never references a missing blob.
 		mkdirSync(this.blobsDir, { recursive: true, mode: 0o700 });
 		const blobPath = join(this.blobsDir, `${hash}.bak`);
-		if (!existsSync(blobPath)) {
-			writeFileSync(blobPath, content, { mode: 0o600 });
+		let complete = false;
+		try {
+			complete = statSync(blobPath).size === content.length;
+		} catch (error) {
+			if (!isNoEntry(error)) throw error;
+		}
+		if (!complete) {
+			// Atomic so a crash mid-write cannot leave a truncated blob the journal references.
+			// Keep the published path under contention: an undiscoverable .bak would break recovery.
+			writeFileAtomicallySync(blobPath, content, { mode: 0o600, allowMoveAside: false });
 		}
 		appendFileSync(
 			this.journalPath,
-			`${JSON.stringify({ target: targetPath, hash, size: content.length, atMs: Date.now() })}\n`,
+			`${JSON.stringify({ kind: "begin", target: targetPath, hash, size: content.length, atMs: Date.now() })}\n`,
 			{ mode: 0o600 },
 		);
 		this.turnSnapshots.set(targetPath, hash);
+	}
+
+	/**
+	 * Record that the in-place write for `targetPath` finished. A target snapshotted this turn has a
+	 * begin entry; anything else (oversized, missing, or deduplicated beyond this turn) is a no-op.
+	 * A failed append is a warning, not an error: the file write already succeeded, and a missing
+	 * complete only means recovery may report the target more conservatively.
+	 */
+	markComplete(targetPath: string): void {
+		const hash = this.turnSnapshots.get(targetPath);
+		if (hash === undefined) return;
+		try {
+			appendFileSync(
+				this.journalPath,
+				`${JSON.stringify({ kind: "complete", target: targetPath, hash, atMs: Date.now() })}\n`,
+				{ mode: 0o600 },
+			);
+			// Reopen the snapshot window: the next write in this turn must back up the content this
+			// write produced, so a crash during that write is detectable as interrupted.
+			this.turnSnapshots.delete(targetPath);
+		} catch (error) {
+			this.onWarning?.(
+				`Could not record completion of the workspace backup for ${targetPath}: ${
+					error instanceof Error ? error.message : String(error)
+				}`,
+			);
+		}
 	}
 
 	/**
@@ -119,13 +167,16 @@ export class WorkspaceBackupStore {
 	}
 
 	/**
-	 * Recovery candidates for startup: a backup whose target is gone, or clearly older than the
-	 * backup (a write that never landed after the snapshot). Never auto-restores; the caller only
-	 * surfaces these for the user.
+	 * Recovery candidates for startup: a write that began but never completed, a backup whose
+	 * target is gone, or a backup clearly older than its target. Never auto-restores; the caller
+	 * only surfaces these for the user.
 	 */
 	listRecoveryCandidates(): RecoveryCandidate[] {
 		if (!existsSync(this.journalPath)) return [];
-		const latest = new Map<string, JournalEntry>();
+		const states = new Map<
+			string,
+			{ latest: JournalEntry; latestBegin: JournalEntry | undefined; completed: boolean }
+		>();
 
 		for (const line of readFileSync(this.journalPath, "utf8").split("\n")) {
 			if (!line.trim()) continue;
@@ -136,19 +187,73 @@ export class WorkspaceBackupStore {
 				continue;
 			}
 			if (typeof entry.target !== "string" || typeof entry.hash !== "string") continue;
-			latest.set(entry.target, entry);
+			if (typeof entry.atMs !== "number") continue;
+			if (entry.kind !== undefined && entry.kind !== "begin" && entry.kind !== "complete") continue;
+
+			const state = states.get(entry.target);
+			if (entry.kind === "begin") {
+				states.set(entry.target, { latest: entry, latestBegin: entry, completed: false });
+			} else if (entry.kind === "complete") {
+				if (!state) {
+					states.set(entry.target, { latest: entry, latestBegin: undefined, completed: true });
+					continue;
+				}
+				state.latest = entry;
+				if (
+					state.latestBegin !== undefined &&
+					state.latestBegin.hash === entry.hash &&
+					entry.atMs >= state.latestBegin.atMs
+				) {
+					state.completed = true;
+				}
+			} else if (state) {
+				// A legacy line (no kind) came from a version that only wrote completed snapshots, so
+				// it must not be reported as an interrupted write.
+				state.latest = entry;
+				state.completed = true;
+			} else {
+				states.set(entry.target, { latest: entry, latestBegin: undefined, completed: true });
+			}
 		}
 
 		const candidates: RecoveryCandidate[] = [];
-		for (const entry of latest.values()) {
-			const backupPath = join(this.blobsDir, `${entry.hash}.bak`);
+		for (const state of states.values()) {
+			let targetStat: Stats;
 			try {
-				const targetStat = statSync(entry.target);
-				if (entry.atMs - targetStat.mtimeMs > NEWER_THRESHOLD_MS) {
-					candidates.push({ targetPath: entry.target, backupPath, reason: "newer-backup" });
+				targetStat = this.statFile(state.latest.target);
+			} catch (error) {
+				// Only a vanished target is recovery-worthy. A permission or I/O error must not be
+				// reported as a missing file, which would tell the user their file is gone.
+				if (!isNoEntry(error)) {
+					this.onWarning?.(
+						`Could not inspect workspace backup target ${state.latest.target}: ${
+							error instanceof Error ? error.message : String(error)
+						}`,
+					);
+					continue;
 				}
-			} catch {
-				candidates.push({ targetPath: entry.target, backupPath, reason: "missing-target" });
+				candidates.push({
+					targetPath: state.latest.target,
+					backupPath: join(this.blobsDir, `${state.latest.hash}.bak`),
+					reason: "missing-target",
+				});
+				continue;
+			}
+
+			if (state.latestBegin !== undefined && !state.completed) {
+				// The begin names the blob for the content this write started from; a later complete
+				// from an older write must not redirect recovery to a stale blob.
+				candidates.push({
+					targetPath: state.latestBegin.target,
+					backupPath: join(this.blobsDir, `${state.latestBegin.hash}.bak`),
+					reason: "interrupted-write",
+				});
+			} else if (state.latest.atMs - targetStat.mtimeMs > NEWER_THRESHOLD_MS) {
+				candidates.push({
+					targetPath: state.latest.target,
+					backupPath: join(this.blobsDir, `${state.latest.hash}.bak`),
+					reason: "newer-backup",
+				});
 			}
 		}
 		return candidates;
@@ -184,22 +289,43 @@ export function isStale(before: FileSignature | undefined, after: FileSignature 
 	return before.mtimeMs !== after.mtimeMs || before.size !== after.size;
 }
 
+/** The handle operations an in-place write needs; tests inject short or stalled writes. */
+export interface InPlaceWriteHandle {
+	write(buffer: Buffer, offset: number, length: number, position: number): Promise<{ bytesWritten: number }>;
+	truncate(length: number): Promise<void>;
+	sync(): Promise<void>;
+	close(): Promise<void>;
+}
+
 /**
  * Write `content` over `targetPath` in place, preserving inode, mode, hard links and file-watcher
  * identity. The bytes are written before truncation and fsync, so a crash mid-write leaves the old
  * trailing bytes recoverable rather than a truncated file.
  */
-export async function writeFileInPlace(targetPath: string, content: string): Promise<void> {
+export async function writeFileInPlace(
+	targetPath: string,
+	content: string,
+	deps: { open?: (path: string, flags: string) => Promise<InPlaceWriteHandle> } = {},
+): Promise<void> {
+	const openFile = deps.open ?? ((path: string, flags: string) => open(path, flags));
 	const bytes = Buffer.from(content, "utf8");
-	let handle: FileHandle;
+	let handle: InPlaceWriteHandle;
 	try {
-		handle = await open(targetPath, "r+");
+		handle = await openFile(targetPath, "r+");
 	} catch (error) {
 		if (!isNoEntry(error)) throw error;
-		handle = await open(targetPath, "w");
+		handle = await openFile(targetPath, "w");
 	}
 	try {
-		await handle.write(bytes, 0, bytes.length, 0);
+		let offset = 0;
+		while (offset < bytes.length) {
+			const { bytesWritten } = await handle.write(bytes, offset, bytes.length - offset, offset);
+			if (bytesWritten <= 0) {
+				throw new Error(`Could not write ${targetPath} at offset ${offset}: writeFile made no progress`);
+			}
+			offset += bytesWritten;
+		}
+		// Truncate only after every byte landed, so a short write never exposes zero padding.
 		await handle.truncate(bytes.length);
 		await handle.sync();
 	} finally {
