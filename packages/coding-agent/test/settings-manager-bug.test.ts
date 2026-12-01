@@ -123,7 +123,7 @@ describe("SettingsManager - External Edit Preservation", () => {
 		expect(savedProjectSettings.extensions).toEqual(["./updated-extension.ts"]);
 	});
 
-	it("should let in-memory project changes override external changes for the same project field", async () => {
+	it("keeps an external same-field project change and surfaces the conflict", async () => {
 		const projectSettingsPath = join(projectDir, ".openzen", "settings.json");
 		writeFileSync(
 			projectSettingsPath,
@@ -141,7 +141,9 @@ describe("SettingsManager - External Edit Preservation", () => {
 		manager.setProjectExtensionPaths(["./in-memory-extension.ts"]);
 		await manager.flush();
 
+		// ADR-0002: a same-field external change wins on disk and is surfaced, not silently overwritten.
 		const savedProjectSettings = JSON.parse(readFileSync(projectSettingsPath, "utf-8"));
-		expect(savedProjectSettings.extensions).toEqual(["./in-memory-extension.ts"]);
+		expect(savedProjectSettings.extensions).toEqual(["./external-extension.ts"]);
+		expect(manager.drainErrors().some(({ error }) => /extensions.*changed on disk/.test(error.message))).toBe(true);
 	});
 });
