@@ -17,6 +17,11 @@ export interface SessionLoadResult {
 	 * caller should rewrite a clean canonical copy (which also drops any mid-file malformed lines).
 	 */
 	needsRewrite: boolean;
+	/**
+	 * True when a torn tail was detected but its backup failed: the tail is still in the file and
+	 * must be repaired before the next append, or that append would write after the torn bytes.
+	 */
+	deferredTornRepair: boolean;
 }
 
 /** Dependency seam for the torn-tail repair; tests inject a failing backup to exercise deferral. */
@@ -90,12 +95,12 @@ function isSessionHeader(entry: FileEntry): entry is SessionHeader {
  * Load a session file, repairing a torn final tail. The final unterminated segment is parsed first:
  * a complete record keeps the missing newline, while an unparseable tail is copied to a `.torn-*`
  * sibling (via the atomic module) before the file is truncated. A backup failure defers the repair:
- * the tail is left in place and the next load retries it.
+ * the tail is left in place and the caller retries it before its next append.
  */
 export function loadSessionFile(filePath: string, options: SessionLoaderOptions = {}): SessionLoadResult {
 	const resolvedFilePath = normalizePath(filePath);
 	if (!existsSync(resolvedFilePath)) {
-		return { entries: [], malformedRecords: 0, needsRewrite: false };
+		return { entries: [], malformedRecords: 0, needsRewrite: false, deferredTornRepair: false };
 	}
 
 	const entries: FileEntry[] = [];
@@ -160,10 +165,10 @@ export function loadSessionFile(filePath: string, options: SessionLoaderOptions 
 	// Validate the header before repairing the file: a non-session file is left untouched so the
 	// caller can report it without the loader having destroyed anything.
 	if (entries.length === 0) {
-		return { entries, malformedRecords, needsRewrite: false };
+		return { entries, malformedRecords, needsRewrite: false, deferredTornRepair: false };
 	}
 	if (!isSessionHeader(entries[0])) {
-		return { entries: [], malformedRecords, needsRewrite: false };
+		return { entries: [], malformedRecords, needsRewrite: false, deferredTornRepair: false };
 	}
 
 	// A complete final record without a newline is kept: append the missing newline.
@@ -174,11 +179,11 @@ export function loadSessionFile(filePath: string, options: SessionLoaderOptions 
 		} finally {
 			closeSync(writeFd);
 		}
-		return { entries, malformedRecords, needsRewrite: false };
+		return { entries, malformedRecords, needsRewrite: false, deferredTornRepair: false };
 	}
 
 	if (!tornTail) {
-		return { entries, malformedRecords, needsRewrite: false };
+		return { entries, malformedRecords, needsRewrite: false, deferredTornRepair: false };
 	}
 
 	// Back up the raw tail before truncating. A backup failure defers the repair: the tail stays in
@@ -207,11 +212,71 @@ export function loadSessionFile(filePath: string, options: SessionLoaderOptions 
 		);
 		(options.truncate ?? defaultTruncate)(resolvedFilePath, tailStart);
 	} catch {
-		// Deferred repair: the tail was not truncated, so the next load re-detects and retries it.
-		return { entries, malformedRecords, needsRewrite: false };
+		// Deferred repair: the tail was not truncated; the caller must retry before its next append.
+		return { entries, malformedRecords, needsRewrite: false, deferredTornRepair: true };
 	}
 
-	return { entries, malformedRecords, needsRewrite: true };
+	return { entries, malformedRecords, needsRewrite: true, deferredTornRepair: false };
+}
+
+/**
+ * Retry a previously deferred torn-tail repair: back up and truncate the current non-blank tail.
+ * Returns true when a tail was repaired, false when the file already ends cleanly. Throws when the
+ * backup fails, so the caller can refuse the append instead of writing after the torn bytes.
+ */
+export function repairTornTail(filePath: string, options: SessionLoaderOptions = {}): boolean {
+	const resolvedFilePath = normalizePath(filePath);
+	if (!existsSync(resolvedFilePath)) return false;
+
+	let lastNewlineOffset = -1;
+	let fileSize = 0;
+	const fd = openSync(resolvedFilePath, "r");
+	try {
+		const buffer = Buffer.allocUnsafe(SESSION_READ_BUFFER_SIZE);
+		let consumedBytes = 0;
+		while (true) {
+			const bytesRead = readSync(fd, buffer, 0, buffer.length, null);
+			if (bytesRead === 0) break;
+			const newline = buffer.lastIndexOf(0x0a, bytesRead - 1);
+			if (newline !== -1) {
+				lastNewlineOffset = consumedBytes + newline;
+			}
+			consumedBytes += bytesRead;
+		}
+		fileSize = consumedBytes;
+	} finally {
+		closeSync(fd);
+	}
+
+	// Ends with a newline (or is empty): no tail to repair.
+	if (lastNewlineOffset === fileSize - 1) return false;
+
+	const tailStart = lastNewlineOffset + 1;
+	const tailLength = fileSize - tailStart;
+	if (tailLength === 0) return false;
+
+	const tail = Buffer.allocUnsafe(tailLength);
+	const tailFd = openSync(resolvedFilePath, "r");
+	try {
+		let read = 0;
+		while (read < tailLength) {
+			const n = readSync(tailFd, tail, read, tailLength - read, tailStart + read);
+			if (n === 0) break;
+			read += n;
+		}
+	} finally {
+		closeSync(tailFd);
+	}
+
+	// A blank trailing tail is harmless; leave it rather than inventing a torn record.
+	if (tail.toString("utf8").trim() === "") return false;
+
+	(options.backupTornTail ?? ((path, raw) => writeTornTailSync(defaultTornTailPath(path), raw)))(
+		resolvedFilePath,
+		tail,
+	);
+	(options.truncate ?? defaultTruncate)(resolvedFilePath, tailStart);
+	return true;
 }
 
 /** Convenience wrapper returning only the entries, matching the pre-extraction call sites. */

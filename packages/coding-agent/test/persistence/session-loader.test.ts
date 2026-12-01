@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { loadEntriesFromFile, loadSessionFile } from "../../src/core/session-loader.ts";
 import { SessionManager } from "../../src/core/session-manager.ts";
+import { userMsg } from "../utilities.ts";
 
 const temporaryDirectories: string[] = [];
 
@@ -127,5 +128,50 @@ describe("loadSessionFile torn-tail repair", () => {
 		// Only the header survived; the torn tail was backed up and the file was rewritten clean.
 		expect(readFileSync(file, "utf8")).toBe(HEADER);
 		expect(readdirSync(dir).filter((name) => name.startsWith("s.jsonl.torn-"))).toHaveLength(1);
+	});
+});
+
+describe("deferred torn-tail repair before append", () => {
+	test("retries the repair before the next append", () => {
+		const dir = createTempDir();
+		const file = join(dir, "s.jsonl");
+		const torn = '{"type":"message"';
+		writeFileSync(file, HEADER + torn);
+
+		let backupCalls = 0;
+		const session = SessionManager.open(file, dir, undefined, undefined, {
+			backupTornTail: (_path, tail) => {
+				backupCalls += 1;
+				if (backupCalls === 1) {
+					throw new Error("disk full");
+				}
+				writeFileSync(`${file}.torn-recovered`, tail);
+			},
+		});
+
+		session.appendMessage(userMsg("after repair"));
+
+		// The append retried the backup (which recovered), then wrote the record.
+		expect(backupCalls).toBe(2);
+		const reloaded = loadSessionFile(file);
+		expect(reloaded.entries.filter((entry) => entry.type === "message")).toHaveLength(1);
+		expect(readFileSync(`${file}.torn-recovered`, "utf8")).toBe(torn);
+	});
+
+	test("fails the append when the deferred repair keeps failing", () => {
+		const dir = createTempDir();
+		const file = join(dir, "s.jsonl");
+		const torn = '{"type":"message"';
+		writeFileSync(file, HEADER + torn);
+
+		const session = SessionManager.open(file, dir, undefined, undefined, {
+			backupTornTail: () => {
+				throw new Error("disk full");
+			},
+		});
+
+		expect(() => session.appendMessage(userMsg("lost"))).toThrow("disk full");
+		// Nothing was written: the torn tail is still there and no record was appended.
+		expect(readFileSync(file, "utf8")).toBe(HEADER + torn);
 	});
 });

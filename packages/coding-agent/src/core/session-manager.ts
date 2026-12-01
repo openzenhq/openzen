@@ -37,7 +37,13 @@ import {
 	createCompactionSummaryMessage,
 	createCustomMessage,
 } from "./messages.ts";
-import { loadEntriesFromFile, loadSessionFile, parseSessionEntryLine } from "./session-loader.ts";
+import {
+	loadEntriesFromFile,
+	loadSessionFile,
+	parseSessionEntryLine,
+	repairTornTail,
+	type SessionLoaderOptions,
+} from "./session-loader.ts";
 export { loadEntriesFromFile, loadSessionFile };
 
 import { SessionSizeMismatchError, SessionStorage, type SessionStorageDeps } from "./session-storage.ts";
@@ -960,6 +966,8 @@ export class SessionManager {
 	private storageDeps: Partial<SessionStorageDeps>;
 	private loadedFileSize: number | undefined;
 	private malformedRecords = 0;
+	private pendingTornRepair = false;
+	private loaderOptions: SessionLoaderOptions;
 
 	private constructor(
 		cwd: string,
@@ -969,11 +977,13 @@ export class SessionManager {
 		newSessionOptions?: NewSessionOptions,
 		preloadedFileEntries?: FileEntry[],
 		storageDeps?: Partial<SessionStorageDeps>,
+		loaderOptions?: SessionLoaderOptions,
 	) {
 		this.cwd = resolvePath(cwd);
 		this.sessionDir = normalizePath(sessionDir);
 		this.persist = persist;
 		this.storageDeps = storageDeps ?? {};
+		this.loaderOptions = loaderOptions ?? {};
 		if (persist && this.sessionDir && !existsSync(this.sessionDir)) {
 			mkdirSync(this.sessionDir, { recursive: true });
 		}
@@ -996,9 +1006,10 @@ export class SessionManager {
 		this.sessionFile = resolvePath(sessionFile);
 		if (existsSync(this.sessionFile)) {
 			const result = preloadedFileEntries
-				? { entries: preloadedFileEntries, malformedRecords: 0, needsRewrite: false }
-				: loadSessionFile(this.sessionFile);
+				? { entries: preloadedFileEntries, malformedRecords: 0, needsRewrite: false, deferredTornRepair: false }
+				: loadSessionFile(this.sessionFile, this.loaderOptions);
 			this.malformedRecords = result.malformedRecords;
+			this.pendingTornRepair = result.deferredTornRepair;
 			this.loadedFileSize = statSync(this.sessionFile).size;
 
 			// If file was empty, initialize it with a valid session header. If it was
@@ -1237,8 +1248,19 @@ export class SessionManager {
 		);
 	}
 
+	/**
+	 * Before an append, retry a torn-tail repair that a failed backup deferred at load. If the backup
+	 * still fails, the exception propagates so the append refuses to write after the torn bytes.
+	 */
+	private _retryPendingTornRepair(): void {
+		if (!this.pendingTornRepair || !this.sessionFile) return;
+		repairTornTail(this.sessionFile, this.loaderOptions);
+		this.pendingTornRepair = false;
+	}
+
 	_persist(entry: SessionEntry): void {
 		if (!this.persist || !this.sessionFile) return;
+		this._retryPendingTornRepair();
 
 		if (!this.flushed) {
 			if (!this._hasConversation()) return;
@@ -1838,9 +1860,10 @@ export class SessionManager {
 		sessionDir?: string,
 		options?: NewSessionOptions,
 		storageDeps?: Partial<SessionStorageDeps>,
+		loaderOptions?: SessionLoaderOptions,
 	): SessionManager {
 		const dir = sessionDir ? normalizePath(sessionDir) : getDefaultSessionDir(cwd);
-		return new SessionManager(cwd, dir, undefined, true, options, undefined, storageDeps);
+		return new SessionManager(cwd, dir, undefined, true, options, undefined, storageDeps, loaderOptions);
 	}
 
 	/**
@@ -1854,6 +1877,7 @@ export class SessionManager {
 		sessionDir?: string,
 		cwdOverride?: string,
 		storageDeps?: Partial<SessionStorageDeps>,
+		loaderOptions?: SessionLoaderOptions,
 	): SessionManager {
 		const resolvedPath = resolvePath(path);
 		let header: SessionHeader | null = null;
@@ -1873,7 +1897,16 @@ export class SessionManager {
 		const cwd = cwdOverride ?? (header ? getSessionHeaderCwd(header) : undefined) ?? process.cwd();
 		// If no sessionDir provided, derive from file's parent directory
 		const dir = sessionDir ? normalizePath(sessionDir) : resolve(resolvedPath, "..");
-		return new SessionManager(cwd, dir, resolvedPath, true, undefined, preloadedFileEntries, storageDeps);
+		return new SessionManager(
+			cwd,
+			dir,
+			resolvedPath,
+			true,
+			undefined,
+			preloadedFileEntries,
+			storageDeps,
+			loaderOptions,
+		);
 	}
 
 	/**
