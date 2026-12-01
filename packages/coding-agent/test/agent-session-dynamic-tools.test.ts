@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getModel } from "@openzenhq/pi-ai/compat";
 import { Type } from "typebox";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { APP_NAME } from "../src/config.ts";
 import { DefaultResourceLoader } from "../src/core/resource-loader.ts";
 import { createAgentSession } from "../src/core/sdk.ts";
 import { SessionManager } from "../src/core/session-manager.ts";
@@ -74,24 +75,49 @@ describe("AgentSession dynamic tool registration", () => {
 
 		const bashTool = session.agent.state.tools.find((tool) => tool.name === "bash")!;
 		expect(session.systemPrompt).toContain(
-			"You can inspect PI_* environment variables for current model and session details.",
+			"You can inspect OPENZEN_SESSION_* environment variables for current model and session details.",
 		);
+		// A parent pi process leaves its markers in the environment; the shell must not see them.
+		vi.stubEnv("PI_CODING_AGENT", "true");
+		vi.stubEnv("PI_SESSION_ID", "pi-session");
+		vi.stubEnv("PI_SESSION_FILE", "pi-session-file");
+		vi.stubEnv("PI_PROVIDER", "pi-provider");
+		vi.stubEnv("PI_MODEL", "pi-model");
+		vi.stubEnv("PI_REASONING_LEVEL", "pi-level");
 		await bashTool.execute("bash-env", { command: "printf ok" });
 		expect(sessionEnv).toMatchObject({
-			PI_SESSION_ID: session.sessionId,
-			PI_SESSION_FILE: session.sessionFile,
-			PI_PROVIDER: model.provider,
-			PI_MODEL: model.id,
-			PI_REASONING_LEVEL: session.thinkingLevel,
+			OPENZEN_SESSION_ID: session.sessionId,
+			OPENZEN_SESSION_FILE: session.sessionFile,
+			OPENZEN_SESSION_PROVIDER: model.provider,
+			OPENZEN_SESSION_MODEL: model.id,
+			OPENZEN_SESSION_REASONING_LEVEL: session.thinkingLevel,
 		});
+		// A shell started by OpenZen never carries pi's session markers.
+		expect(sessionEnv).not.toHaveProperty("PI_SESSION_ID");
+		expect(sessionEnv).not.toHaveProperty("PI_SESSION_FILE");
+		expect(sessionEnv).not.toHaveProperty("PI_PROVIDER");
+		expect(sessionEnv).not.toHaveProperty("PI_MODEL");
+		expect(sessionEnv).not.toHaveProperty("PI_REASONING_LEVEL");
 
 		const optedOutBashTool = session.agent.state.tools.find((tool) => tool.name === "bash_without_session_env")!;
 		await optedOutBashTool.execute("bash-no-env", { command: "printf ok" });
-		expect(optedOutEnv).not.toHaveProperty("PI_SESSION_ID");
-		expect(optedOutEnv).not.toHaveProperty("PI_SESSION_FILE");
-		expect(optedOutEnv).not.toHaveProperty("PI_PROVIDER");
-		expect(optedOutEnv).not.toHaveProperty("PI_MODEL");
-		expect(optedOutEnv).not.toHaveProperty("PI_REASONING_LEVEL");
+		expect(optedOutEnv).not.toHaveProperty("OPENZEN_SESSION_ID");
+		expect(optedOutEnv).not.toHaveProperty("OPENZEN_SESSION_FILE");
+		expect(optedOutEnv).not.toHaveProperty("OPENZEN_SESSION_PROVIDER");
+		expect(optedOutEnv).not.toHaveProperty("OPENZEN_SESSION_MODEL");
+		expect(optedOutEnv).not.toHaveProperty("OPENZEN_SESSION_REASONING_LEVEL");
+
+		// A subshell started by the bash tool inherits the OpenZen process markers and nothing from pi.
+		vi.stubEnv("OPENZEN_CODING_AGENT", "true");
+		vi.stubEnv("AI_AGENT", APP_NAME);
+		const markers = await bashTool.execute("bash-markers", {
+			command: `printf '%s|%s|%s|%s|%s|%s|%s|%s' "$OPENZEN_CODING_AGENT" "$AI_AGENT" "\${PI_CODING_AGENT+set}" "\${PI_SESSION_ID+set}" "\${PI_SESSION_FILE+set}" "\${PI_PROVIDER+set}" "\${PI_MODEL+set}" "\${PI_REASONING_LEVEL+set}"`,
+		});
+		const markerOutput = markers.content
+			.filter((item): item is { type: "text"; text: string } => item.type === "text")
+			.map((item) => item.text)
+			.join("");
+		expect(markerOutput).toBe(`true|${APP_NAME}||||||`);
 
 		session.dispose();
 	});
