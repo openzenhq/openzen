@@ -1,7 +1,8 @@
-import { mkdir as fsMkdir, writeFile as fsWriteFile } from "fs/promises";
+import { mkdir as fsMkdir } from "fs/promises";
 import { dirname } from "path";
 import { type Static, Type } from "typebox";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
+import { type WorkspaceBackupStore, writeFileInPlace } from "../workspace-backup.ts";
 import { withFileMutationQueue } from "./file-mutation-queue.ts";
 import { resolveToCwd } from "./path-utils.ts";
 import { writeRenderers } from "./renderers/write.ts";
@@ -31,13 +32,15 @@ export interface WriteOperations {
 }
 
 const defaultWriteOperations: WriteOperations = {
-	writeFile: (path, content) => fsWriteFile(path, content, "utf-8"),
+	writeFile: (path, content) => writeFileInPlace(path, content),
 	mkdir: (dir) => fsMkdir(dir, { recursive: true }).then(() => {}),
 };
 
 export interface WriteToolOptions {
 	/** Custom operations for file writing. Default: local filesystem */
 	operations?: WriteOperations;
+	/** Per-session backup store snapshotting the previous content before each local write. */
+	backupStore?: WorkspaceBackupStore;
 }
 
 export function createWriteToolDefinition(
@@ -45,6 +48,7 @@ export function createWriteToolDefinition(
 	options?: WriteToolOptions,
 ): ToolDefinition<typeof writeSchema, undefined> {
 	const ops = options?.operations ?? defaultWriteOperations;
+	const backupStore = options?.backupStore;
 	return {
 		name: "write",
 		label: "write",
@@ -76,6 +80,18 @@ export function createWriteToolDefinition(
 				// Create parent directories if needed.
 				await ops.mkdir(dir);
 				throwIfAborted();
+
+				// Back up the previous content before an in-place overwrite. A backup failure aborts
+				// the write so the file is never overwritten without a recoverable prior copy.
+				if (backupStore) {
+					try {
+						backupStore.snapshotFromDisk(absolutePath);
+					} catch (error) {
+						throw new Error(
+							`Could not back up ${path} before writing: ${error instanceof Error ? error.message : String(error)}`,
+						);
+					}
+				}
 
 				// Write the file contents.
 				await ops.writeFile(absolutePath, content);

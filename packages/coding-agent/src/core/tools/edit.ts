@@ -1,8 +1,9 @@
 import { constants } from "fs";
-import { access as fsAccess, readFile as fsReadFile, writeFile as fsWriteFile } from "fs/promises";
+import { access as fsAccess, readFile as fsReadFile } from "fs/promises";
 import { type Static, Type } from "typebox";
 import { splitBom } from "../../utils/text.ts";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
+import { isStale, statSignature, type WorkspaceBackupStore, writeFileInPlace } from "../workspace-backup.ts";
 import {
 	applyEditsToNormalizedContent,
 	applyReplacementsToOriginal,
@@ -86,13 +87,15 @@ export interface EditOperations {
 
 const defaultEditOperations: EditOperations = {
 	readFile: (path) => fsReadFile(path),
-	writeFile: (path, content) => fsWriteFile(path, content, "utf-8"),
+	writeFile: (path, content) => writeFileInPlace(path, content),
 	access: (path) => fsAccess(path, constants.R_OK | constants.W_OK),
 };
 
 export interface EditToolOptions {
 	/** Custom operations for file editing. Default: local filesystem */
 	operations?: EditOperations;
+	/** Per-session backup store snapshotting the pre-edit content before each local write. */
+	backupStore?: WorkspaceBackupStore;
 }
 
 function prepareEditArguments(input: unknown): EditToolInput {
@@ -140,6 +143,7 @@ export function createEditToolDefinition(
 	options?: EditToolOptions,
 ): ToolDefinition<typeof editSchema, EditToolDetails | undefined, EditRenderState> {
 	const ops = options?.operations ?? defaultEditOperations;
+	const backupStore = options?.backupStore;
 	return {
 		name: "edit",
 		label: "edit",
@@ -177,6 +181,10 @@ export function createEditToolDefinition(
 				}
 				throwIfAborted();
 
+				// Capture the read-time signature before reading, so an external change during the
+				// read window or before the write is caught by the stale check.
+				const readTimeSignature = statSignature(absolutePath);
+
 				// Read the file.
 				const buffer = await ops.readFile(absolutePath);
 				const rawContent = buffer.toString("utf-8");
@@ -198,6 +206,26 @@ export function createEditToolDefinition(
 				// the original is the normalized text, and the normalized result is already final.
 				const finalContent =
 					bom + (content === normalizedContent ? newContent : applyReplacementsToOriginal(content, replacements));
+
+				// Reject when the file changed since it was read, so an external edit is not overwritten.
+				if (isStale(readTimeSignature, statSignature(absolutePath))) {
+					throw new Error(
+						`File ${path} was modified since it was read; aborting the edit to avoid overwriting external changes.`,
+					);
+				}
+
+				// Back up the pre-edit content before an in-place overwrite. A backup failure aborts
+				// the edit so the file is never overwritten without a recoverable prior copy.
+				if (backupStore) {
+					try {
+						backupStore.snapshot(absolutePath, buffer);
+					} catch (error) {
+						throw new Error(
+							`Could not back up ${path} before editing: ${error instanceof Error ? error.message : String(error)}`,
+						);
+					}
+				}
+
 				await ops.writeFile(absolutePath, finalContent);
 				throwIfAborted();
 
