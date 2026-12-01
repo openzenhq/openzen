@@ -4,13 +4,13 @@ import type { ScrollViewScrollbar, TerminalCapabilities, WheelScrollLines } from
 import { createHash, randomUUID } from "crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync } from "fs";
 import { dirname, join } from "path";
-import lockfile from "proper-lockfile";
 import { isDeepStrictEqual } from "util";
 import { CONFIG_DIR_NAME, getAgentDir } from "../config.ts";
 import { workspaceFileMode, writeFileAtomicallySync } from "../utils/atomic-file.ts";
 import { normalizePath, resolvePath } from "../utils/paths.ts";
 import { stripBom } from "../utils/text.ts";
 import { DEFAULT_HTTP_IDLE_TIMEOUT_MS, parseHttpIdleTimeoutMs } from "./http-dispatcher.ts";
+import { withSessionLockSync } from "./session-lock.ts";
 import { SETTINGS_DEFAULTS } from "./settings-defaults.ts";
 import type {
 	CacheWarmingMode,
@@ -168,7 +168,18 @@ export interface SettingsManagerCreateOptions {
 }
 
 export interface SettingsStorage {
-	withLock(scope: SettingsScope, fn: (current: string | undefined) => string | undefined): void;
+	/**
+	 * Run `fn` against the current file content. `write: true` makes the read, merge, and write one
+	 * locked critical section, so two processes creating a missing file cannot lose an update. The
+	 * default is read-only: a missing file neither creates its directory nor takes a lock.
+	 */
+	withLock(
+		scope: SettingsScope,
+		fn: (current: string | undefined) => string | undefined,
+		options?: { write?: boolean },
+	): void;
+	/** The file backing a scope, when the storage is file-backed. Used to quarantine a bad file. */
+	pathFor?(scope: SettingsScope): string | undefined;
 }
 
 export interface SettingsError {
@@ -243,61 +254,47 @@ export class FileSettingsStorage implements SettingsStorage {
 		this.projectSettingsPath = join(resolvedCwd, CONFIG_DIR_NAME, "settings.json");
 	}
 
-	private acquireLockSyncWithRetry(path: string): () => void {
-		const maxAttempts = 10;
-		const delayMs = 20;
-		let lastError: unknown;
-
-		for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-			try {
-				return lockfile.lockSync(path, { realpath: false });
-			} catch (error) {
-				const code =
-					typeof error === "object" && error !== null && "code" in error
-						? String((error as { code?: unknown }).code)
-						: undefined;
-				if (code !== "ELOCKED" || attempt === maxAttempts) {
-					throw error;
-				}
-				lastError = error;
-				const start = Date.now();
-				while (Date.now() - start < delayMs) {
-					// Sleep synchronously to avoid changing callers to async.
-				}
-			}
-		}
-
-		throw (lastError as Error) ?? new Error("Failed to acquire settings lock");
+	pathFor(scope: SettingsScope): string {
+		return scope === "global" ? this.globalSettingsPath : this.projectSettingsPath;
 	}
 
-	withLock(scope: SettingsScope, fn: (current: string | undefined) => string | undefined): void {
+	withLock(
+		scope: SettingsScope,
+		fn: (current: string | undefined) => string | undefined,
+		options: { write?: boolean } = {},
+	): void {
 		const path = scope === "global" ? this.globalSettingsPath : this.projectSettingsPath;
-		const dir = dirname(path);
 
-		let release: (() => void) | undefined;
-		try {
-			// Only create directory and lock if file exists or we need to write
-			const fileExists = existsSync(path);
-			if (fileExists) {
-				release = this.acquireLockSyncWithRetry(path);
+		if (!options.write) {
+			// Read-only: lock and read an existing file, but a missing file creates nothing.
+			if (!existsSync(path)) {
+				fn(undefined);
+				return;
 			}
-			const current = fileExists ? readFileSync(path, "utf-8") : undefined;
+			withSessionLockSync(path, () => {
+				fn(readFileSync(path, "utf-8"));
+			});
+			return;
+		}
+
+		// One critical section covers the first-write race: two processes seeing no file each enter
+		// this lock, and the second reads the first's write before merging its own fields.
+		const dir = dirname(path);
+		if (!existsSync(dir)) {
+			mkdirSync(dir, { recursive: true });
+		}
+		withSessionLockSync(path, () => {
+			const current = existsSync(path) ? readFileSync(path, "utf-8") : undefined;
 			const next = fn(current);
 			if (next !== undefined) {
-				// Only create directory when we actually need to write
-				if (!existsSync(dir)) {
-					mkdirSync(dir, { recursive: true });
-				}
-				if (!release) {
-					release = this.acquireLockSyncWithRetry(path);
-				}
-				writeFileAtomicallySync(path, next, { mode: workspaceFileMode(), preserveExistingMode: true });
+				writeFileAtomicallySync(path, next, {
+					mode: workspaceFileMode(),
+					preserveExistingMode: true,
+					// Keep the published path: a crashed move-aside would leave only an undiscoverable .bak.
+					allowMoveAside: false,
+				});
 			}
-		} finally {
-			if (release) {
-				release();
-			}
-		}
+		});
 	}
 }
 
@@ -332,6 +329,7 @@ export class SettingsManager {
 	private projectSettingsLoadError: Error | null = null; // Track if project settings file had parse errors
 	private writeQueue: Promise<void> = Promise.resolve();
 	private errors: SettingsError[];
+	private errorHandler: ((error: SettingsError) => void) | undefined;
 	private settingsPaths: SettingsPaths;
 	// Snapshots of each layer as loaded, before in-memory mutation, for per-field conflict detection.
 	private loadedGlobalSettings: Settings;
@@ -447,13 +445,39 @@ export class SettingsManager {
 			const settings = JSON.parse(stripBom(content));
 			return { settings: SettingsManager.migrateSettings(settings).settings, content };
 		} catch (error) {
-			if (path) {
-				const backup = quarantineInvalidFile(path);
+			const filePath = path ?? storage.pathFor?.(scope);
+			if (filePath) {
+				const backup = SettingsManager.quarantineIfUnchanged(storage, scope, filePath, content);
 				const detail = error instanceof Error ? error.message : String(error);
-				const message = `Failed to parse ${path}: ${detail}${backup ? ` (moved to ${backup})` : ""}`;
+				const message = `Failed to parse ${filePath}: ${detail}${backup ? ` (moved to ${backup})` : ""}`;
 				throw new SettingsParseError(message, backup !== undefined, error);
 			}
 			throw error;
+		}
+	}
+
+	/**
+	 * Move an unparseable file aside only when it still holds exactly the bytes that failed to parse.
+	 * The re-read happens under the settings lock, so a concurrent writer that replaced the invalid
+	 * file with valid content keeps its file: renaming it would discard a valid write. A missing file
+	 * or an unavailable lock also leaves the file alone and reports the parse error unquarantined.
+	 */
+	private static quarantineIfUnchanged(
+		storage: SettingsStorage,
+		scope: SettingsScope,
+		path: string,
+		invalidContent: string,
+	): string | undefined {
+		try {
+			let backup: string | undefined;
+			storage.withLock(scope, (current) => {
+				if (current !== invalidContent) return undefined;
+				backup = quarantineInvalidFile(path);
+				return undefined;
+			});
+			return backup;
+		} catch {
+			return undefined;
 		}
 	}
 
@@ -691,7 +715,9 @@ export class SettingsManager {
 	}
 
 	private recordError(scope: SettingsScope, error: unknown): void {
-		this.errors.push(toSettingsError(scope, error, this.settingsPaths[scope]));
+		const settingsError = toSettingsError(scope, error, this.settingsPaths[scope]);
+		this.errors.push(settingsError);
+		this.errorHandler?.(settingsError);
 	}
 
 	private clearModifiedScope(scope: SettingsScope): void {
@@ -734,64 +760,67 @@ export class SettingsManager {
 		modifiedNestedFields: Map<keyof Settings, Set<string>>,
 	): void {
 		let written: string | undefined;
-		this.storage.withLock(scope, (current) => {
-			const parsed = current ? (JSON.parse(stripBom(current)) as Record<string, unknown>) : {};
-			const { settings: currentFileSettings, migrated } = SettingsManager.migrateSettings(parsed);
-			const mergedSettings: Settings = { ...currentFileSettings };
+		this.storage.withLock(
+			scope,
+			(current) => {
+				const parsed = current ? (JSON.parse(stripBom(current)) as Record<string, unknown>) : {};
+				const { settings: currentFileSettings, migrated } = SettingsManager.migrateSettings(parsed);
+				const mergedSettings: Settings = { ...currentFileSettings };
 
-			const loadedSnapshot = scope === "global" ? this.loadedGlobalSettings : this.loadedProjectSettings;
-			const loadedGeneration = scope === "global" ? this.globalGeneration : this.projectGeneration;
-			// The file changed since load only when its content hash differs. On the common unchanged
-			// path the per-field comparison is skipped, so a fresh save pays no deep-equality cost.
-			const fileChanged = loadedGeneration?.hash !== computeGeneration(current)?.hash;
+				const loadedSnapshot = scope === "global" ? this.loadedGlobalSettings : this.loadedProjectSettings;
+				const loadedGeneration = scope === "global" ? this.globalGeneration : this.projectGeneration;
+				// The file changed since load only when its content hash differs. On the common unchanged
+				// path the per-field comparison is skipped, so a fresh save pays no deep-equality cost.
+				const fileChanged = loadedGeneration?.hash !== computeGeneration(current)?.hash;
 
-			for (const field of modifiedFields) {
-				const value = snapshotSettings[field];
-				if (modifiedNestedFields.has(field) && typeof value === "object" && value !== null) {
-					const nestedModified = modifiedNestedFields.get(field)!;
-					const baseNested = (currentFileSettings[field] as Record<string, unknown>) ?? {};
-					const inMemoryNested = value as Record<string, unknown>;
-					const mergedNested = { ...baseNested };
-					for (const nestedKey of nestedModified) {
-						if (
-							fileChanged &&
-							!isDeepStrictEqual(this.nestedValueAt(loadedSnapshot, field, nestedKey), baseNested[nestedKey])
-						) {
-							this.recordConflict(scope, field, nestedKey);
+				for (const field of modifiedFields) {
+					const value = snapshotSettings[field];
+					if (modifiedNestedFields.has(field) && typeof value === "object" && value !== null) {
+						const nestedModified = modifiedNestedFields.get(field)!;
+						const baseNested = (currentFileSettings[field] as Record<string, unknown>) ?? {};
+						const inMemoryNested = value as Record<string, unknown>;
+						const mergedNested = { ...baseNested };
+						for (const nestedKey of nestedModified) {
+							if (
+								fileChanged &&
+								!isDeepStrictEqual(this.nestedValueAt(loadedSnapshot, field, nestedKey), baseNested[nestedKey])
+							) {
+								this.recordConflict(scope, field, nestedKey);
+								continue;
+							}
+							mergedNested[nestedKey] = inMemoryNested[nestedKey];
+						}
+						(mergedSettings as Record<string, unknown>)[field] = mergedNested;
+					} else {
+						if (fileChanged && !isDeepStrictEqual(loadedSnapshot[field], currentFileSettings[field])) {
+							this.recordConflict(scope, field);
 							continue;
 						}
-						mergedNested[nestedKey] = inMemoryNested[nestedKey];
+						(mergedSettings as Record<string, unknown>)[field] = value;
 					}
-					(mergedSettings as Record<string, unknown>)[field] = mergedNested;
-				} else {
-					if (fileChanged && !isDeepStrictEqual(loadedSnapshot[field], currentFileSettings[field])) {
-						this.recordConflict(scope, field);
-						continue;
-					}
-					(mergedSettings as Record<string, unknown>)[field] = value;
 				}
-			}
 
-			// Before the first migration of a file, keep one `.bak` of the pre-migration bytes.
-			if (migrated) {
-				const path = this.settingsPaths[scope];
-				if (path) {
-					try {
-						copyFileSync(path, `${path}.bak`);
-					} catch (error) {
-						this.recordError(
-							scope,
-							new Error(
+				// Before the first migration of a file, keep one `.bak` of the pre-migration bytes. A
+				// failed backup aborts the write: overwriting the only copy of the user's file without
+				// the promised backup is worse than leaving it unchanged. enqueueWrite records the error.
+				if (migrated) {
+					const path = this.settingsPaths[scope] ?? this.storage.pathFor?.(scope);
+					if (path) {
+						try {
+							copyFileSync(path, `${path}.bak`);
+						} catch (error) {
+							throw new Error(
 								`Failed to back up ${path} before migration: ${error instanceof Error ? error.message : String(error)}`,
-							),
-						);
+							);
+						}
 					}
 				}
-			}
 
-			written = JSON.stringify(mergedSettings, null, 2);
-			return written;
-		});
+				written = JSON.stringify(mergedSettings, null, 2);
+				return written;
+			},
+			{ write: true },
+		);
 
 		// After the lock is released the file holds exactly `written`. Recording that as this
 		// session's baseline keeps the next save from mistaking our own write for an external change.
@@ -868,6 +897,11 @@ export class SettingsManager {
 		const drained = [...this.errors];
 		this.errors = [];
 		return drained;
+	}
+
+	/** Observe settings errors as they happen (a save conflict or a parse/quarantine error). */
+	setErrorHandler(handler: ((error: SettingsError) => void) | undefined): void {
+		this.errorHandler = handler;
 	}
 
 	getLastChangelogVersion(): string | undefined {
