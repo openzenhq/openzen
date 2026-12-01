@@ -1,11 +1,13 @@
 import {
 	existsSync,
+	lstatSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
 	renameSync,
 	rmSync,
 	statSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { rename, rm } from "node:fs/promises";
@@ -39,6 +41,7 @@ function makeError(code: string): NodeJS.ErrnoException {
 }
 
 describe("writeFileAtomically", () => {
+	// POSIX permission bits; Windows has different chmod/ACL semantics.
 	test.skipIf(process.platform === "win32")("writes a new file with the private mode by default", async () => {
 		const dir = createTempDir();
 		const path = join(dir, "auth.json");
@@ -115,6 +118,36 @@ describe("writeFileAtomically", () => {
 
 		expect(readFileSync(path, "utf8")).toBe("content");
 		expect(readdirSync(dir).filter((name) => name.includes(".tmp"))).toEqual([]);
+	});
+
+	// Creating symlinks on Windows needs a privilege the test host may not grant; POSIX CI covers it.
+	test.skipIf(process.platform === "win32")("writes through a symlink without replacing it", async () => {
+		const dir = createTempDir();
+		const target = join(dir, "target.txt");
+		const alias = join(dir, "alias.txt");
+		await writeFileAtomically(target, "old", { mode: 0o640 });
+		symlinkSync(target, alias);
+
+		await writeFileAtomically(alias, "new", { preserveExistingMode: true });
+
+		expect(lstatSync(alias).isSymbolicLink()).toBe(true);
+		expect(readFileSync(target, "utf8")).toBe("new");
+		expect(statSync(target).mode & 0o777).toBe(0o640);
+		expect(readdirSync(dir).filter((name) => name.includes(".tmp"))).toEqual([]);
+	});
+
+	test.skipIf(process.platform === "win32")("synchronous variant writes through a symlink", () => {
+		const dir = createTempDir();
+		const target = join(dir, "target.txt");
+		const alias = join(dir, "alias.txt");
+		writeFileAtomicallySync(target, "old", { mode: 0o600 });
+		symlinkSync(target, alias);
+
+		writeFileAtomicallySync(alias, "new", { preserveExistingMode: true });
+
+		expect(lstatSync(alias).isSymbolicLink()).toBe(true);
+		expect(readFileSync(target, "utf8")).toBe("new");
+		expect(statSync(target).mode & 0o777).toBe(0o600);
 	});
 });
 
@@ -250,6 +283,36 @@ describe("replaceFileAtomicallySync", () => {
 
 		expect(readFileSync(target, "utf8")).toBe("new");
 		expect(existsSync(staged)).toBe(false);
+		expect(readdirSync(dir).filter((name) => name.includes(".bak"))).toEqual([]);
+	});
+
+	test("keeps the target in place when move-aside is disabled", () => {
+		const dir = createTempDir();
+		const target = join(dir, "target.txt");
+		const staged = join(dir, "staged.tmp");
+		writeFileSync(target, "old");
+		writeFileSync(staged, "new");
+
+		expect(() =>
+			replaceFileAtomicallySync(
+				staged,
+				target,
+				{
+					rename: () => {
+						throw makeError("EPERM");
+					},
+					sleep: () => {},
+					remove: () => {},
+					now: () => 0,
+					isWindows: false,
+				},
+				{ allowMoveAside: false },
+			),
+		).toThrow(/EPERM/);
+
+		// The old target is untouched and the staged sibling is left for the caller to clean up.
+		expect(readFileSync(target, "utf8")).toBe("old");
+		expect(existsSync(staged)).toBe(true);
 		expect(readdirSync(dir).filter((name) => name.includes(".bak"))).toEqual([]);
 	});
 });
