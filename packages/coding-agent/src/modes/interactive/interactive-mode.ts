@@ -3891,15 +3891,18 @@ export class InteractiveMode {
 				this.ui.requestRender();
 				break;
 
-			case "agent_settled":
+			case "agent_settled": {
 				// The session records deferred user bash results when the run settles; show them there too.
 				this.flushPendingBashComponents();
 				this.ui.requestRender();
 				// Runtime warnings and settings conflicts are collected after startup; surface them
-				// at each run boundary instead of waiting for a session replacement.
-				this.showRuntimeDiagnostics(this.runtimeHost.takeUnreportedDiagnostics());
+				// at each run boundary instead of waiting for a session replacement. Tests exercise
+				// handleEvent with a partial context; only show when the hooks exist.
+				const runtimeDiagnostics = this.runtimeHost?.takeUnreportedDiagnostics?.() ?? [];
+				if (runtimeDiagnostics.length > 0) this.showRuntimeDiagnostics?.(runtimeDiagnostics);
 				await this.checkShutdownRequested();
 				break;
+			}
 
 			case "compaction_start": {
 				if (this.settingsManager.getShowTerminalProgress()) {

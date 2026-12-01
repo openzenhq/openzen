@@ -73,7 +73,7 @@ export async function runPrintMode(runtimeHost: AgentSessionRuntime, options: Pr
 	registerSignalHandlers();
 
 	const flushDiagnostics = (): void => {
-		writeDiagnosticsToStderr(runtimeHost.takeUnreportedDiagnostics());
+		writeDiagnosticsToStderr(runtimeHost.takeUnreportedDiagnostics?.() ?? []);
 	};
 
 	runtimeHost.setRebindSession(async () => {
