@@ -95,6 +95,9 @@ export function createWriteToolDefinition(
 
 				// Write the file contents.
 				await ops.writeFile(absolutePath, content);
+				// Only a successful write marks the turn's backup complete. The call swallows its own
+				// journal failure, so it never turns a successful write into a tool error.
+				backupStore?.markComplete(absolutePath);
 				throwIfAborted();
 
 				return {

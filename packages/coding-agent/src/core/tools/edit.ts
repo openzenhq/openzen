@@ -227,6 +227,9 @@ export function createEditToolDefinition(
 				}
 
 				await ops.writeFile(absolutePath, finalContent);
+				// Only a successful write marks the turn's backup complete. The call swallows its own
+				// journal failure, so it never turns a successful edit into a tool error.
+				backupStore?.markComplete(absolutePath);
 				throwIfAborted();
 
 				return {
