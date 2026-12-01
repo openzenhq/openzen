@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "currentVersion": 3,
+  "entries": {
+    "branch_summary": {
+      "version": 3,
+      "reason": "W0 initial session entry snapshot"
+    },
+    "compaction": {
+      "version": 3,
+      "reason": "W0 initial session entry snapshot"
+    },
+    "context_edit": {
+      "version": 3,
+      "reason": "W0 initial session entry snapshot"
+    },
+    "custom": {
+      "version": 3,
+      "reason": "W0 initial session entry snapshot"
+    },
+    "custom_message": {
+      "version": 3,
+      "reason": "W0 initial session entry snapshot"
+    },
+    "label": {
+      "version": 3,
+      "reason": "W0 initial session entry snapshot"
+    },
+    "message": {
+      "version": 3,
+      "reason": "W0 initial session entry snapshot"
+    },
+    "model_change": {
+      "version": 3,
+      "reason": "W0 initial session entry snapshot"
+    },
+    "session_info": {
+      "version": 3,
+      "reason": "W0 initial session entry snapshot"
+    },
+    "thinking_level_change": {
+      "version": 3,
+      "reason": "W0 initial session entry snapshot"
+    },
+    "usage": {
+      "version": 3,
+      "reason": "W0 initial session entry snapshot"
+    }
+  }
+}
