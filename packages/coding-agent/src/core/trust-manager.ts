@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import lockfile from "proper-lockfile";
 import { CONFIG_DIR_NAME } from "../config.ts";
+import { PRIVATE_FILE_MODE, resolvePublishTargetPath, writeFileAtomicallySync } from "../utils/atomic-file.ts";
 import { canonicalizePath, pathsEqual, resolvePath } from "../utils/paths.ts";
 import { stripBom } from "../utils/text.ts";
 
@@ -139,11 +140,18 @@ function writeTrustFile(path: string, data: TrustFile): void {
 		}
 	}
 	mkdirSync(dirname(path), { recursive: true });
-	writeFileSync(path, `${JSON.stringify(sorted, null, 2)}\n`, "utf-8");
+	// Trust decisions gate project resources, so a crash must never leave a half-written file.
+	writeFileAtomicallySync(path, `${JSON.stringify(sorted, null, 2)}\n`, {
+		mode: PRIVATE_FILE_MODE,
+		preserveExistingMode: true,
+		// Keep the published path: a crashed move-aside would leave only an undiscoverable .bak.
+		allowMoveAside: false,
+	});
 }
 
 function acquireTrustLockSync(path: string): () => void {
-	const trustDir = dirname(path);
+	const targetPath = resolvePublishTargetPath(path);
+	const trustDir = dirname(targetPath);
 	mkdirSync(trustDir, { recursive: true });
 	const maxAttempts = 10;
 	const delayMs = 20;
@@ -151,7 +159,7 @@ function acquireTrustLockSync(path: string): () => void {
 
 	for (let attempt = 1; attempt <= maxAttempts; attempt++) {
 		try {
-			return lockfile.lockSync(trustDir, { realpath: false, lockfilePath: `${path}.lock` });
+			return lockfile.lockSync(trustDir, { realpath: false, lockfilePath: `${targetPath}.lock` });
 		} catch (error) {
 			const code =
 				typeof error === "object" && error !== null && "code" in error
