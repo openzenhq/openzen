@@ -94,7 +94,7 @@ describe("loadEntriesFromFile", () => {
 		expect(entries).toHaveLength(2);
 	});
 
-	it("adds a newline after an unterminated valid record", () => {
+	it("reads an unterminated valid record without modifying the file", () => {
 		const file = join(tempDir, "unterminated.jsonl");
 		const content =
 			'{"type":"session","id":"abc","timestamp":"2025-01-01T00:00:00Z","cwd":"/tmp"}\n' +
@@ -102,22 +102,20 @@ describe("loadEntriesFromFile", () => {
 		writeFileSync(file, content);
 
 		expect(loadEntriesFromFile(file)).toHaveLength(2);
-		expect(readFileSync(file, "utf8")).toBe(`${content}\n`);
+		// loadEntriesFromFile is read-only; a SessionManager load performs the repair.
+		expect(readFileSync(file, "utf8")).toBe(content);
 	});
 
-	it("backs up and truncates an unterminated malformed final fragment", () => {
+	it("reads past an unterminated malformed final fragment without modifying the file", () => {
 		const file = join(tempDir, "malformed-tail.jsonl");
 		const header = '{"type":"session","id":"abc","timestamp":"2025-01-01T00:00:00Z","cwd":"/tmp"}\n';
 		const torn = '{"type":"message"';
 		writeFileSync(file, header + torn);
 
 		expect(loadEntriesFromFile(file)).toHaveLength(1);
-		// The torn tail is truncated; only the header remains.
-		expect(readFileSync(file, "utf8")).toBe(header);
-		// The raw tail is copied to a .torn-* sibling before truncation.
-		const tornFiles = readdirSync(tempDir).filter((name) => name.startsWith("malformed-tail.jsonl.torn-"));
-		expect(tornFiles).toHaveLength(1);
-		expect(readFileSync(join(tempDir, tornFiles[0]), "utf8")).toBe(torn);
+		// Read-only: the torn tail stays in place and no .torn-* sibling is created.
+		expect(readFileSync(file, "utf8")).toBe(header + torn);
+		expect(readdirSync(tempDir).filter((name) => name.startsWith("malformed-tail.jsonl.torn-"))).toHaveLength(0);
 	});
 
 	it("does not modify an unterminated non-session file", () => {

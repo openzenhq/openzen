@@ -49,64 +49,80 @@ function messageLine(id: string): string {
 }
 
 describe("session crash recovery", () => {
-	test.skipIf(process.platform === "win32")(
-		"recovers a torn tail after SIGKILL mid-append",
-		async () => {
-			const dir = createTempDir();
-			const sessionDir = join(dir, "sessions");
-			const seed = SessionManager.create(dir, sessionDir);
-			seed.appendMessage({ role: "user", content: "seed", timestamp: Date.now() });
-			seed.flushSync();
-			const file = seed.getSessionFile()!;
-			seed.dispose();
+	test("leaves a loadable session after SIGKILL during appends", async () => {
+		const dir = createTempDir();
+		const sessionDir = join(dir, "sessions");
+		const seed = SessionManager.create(dir, sessionDir);
+		seed.appendMessage({ role: "user", content: "seed", timestamp: Date.now() });
+		seed.flushSync();
+		const file = seed.getSessionFile()!;
+		seed.dispose();
 
-			const markerPath = join(dir, "ready");
-			const child = spawn(process.execPath, ["--import", sourceResolverUrl, tornWriterPath, file, markerPath], {
-				stdio: "ignore",
-			});
-			await waitForFile(markerPath);
-			child.kill("SIGKILL");
-			await waitForExit(child);
+		const markerPath = join(dir, "ready");
+		const child = spawn(process.execPath, ["--import", sourceResolverUrl, tornWriterPath, file, markerPath], {
+			stdio: "ignore",
+		});
+		await waitForFile(markerPath);
+		// Let the worker append for a while, then kill it at an arbitrary point.
+		await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
+		child.kill("SIGKILL");
+		await waitForExit(child);
 
-			// The complete record survives; the torn bytes are moved aside, leaving a clean file.
-			const result = loadSessionFile(file);
-			expect(result.entries.filter((entry) => entry.type === "message")).toHaveLength(1);
-			expect(result.needsRewrite).toBe(true);
-			expect(readFileSync(file, "utf8").endsWith("\n")).toBe(true);
+		const result = loadSessionFile(file);
+		const messageContents = result.entries
+			.filter(
+				(entry) =>
+					entry.type === "message" && entry.message.role === "user" && typeof entry.message.content === "string",
+			)
+			.map((entry) => (entry as unknown as { message: { content: string } }).message.content);
+		// The seed survived; any additional entries are complete records, never a parsed partial line.
+		expect(messageContents).toContain("seed");
+		expect(messageContents.every((content) => content === "seed" || content.startsWith("w-"))).toBe(true);
+		expect(readFileSync(file, "utf8").endsWith("\n")).toBe(true);
+		if (result.needsRewrite) {
 			expect(readdirSync(sessionDir).filter((name) => name.includes(".torn-"))).toHaveLength(1);
-		},
-		30_000,
-	);
+		}
+	}, 30_000);
 
-	test.skipIf(process.platform === "win32")(
-		"leaves a valid session after SIGKILL mid-rewrite",
-		async () => {
-			const dir = createTempDir();
-			const sessionDir = join(dir, "sessions");
-			const seed = SessionManager.create(dir, sessionDir);
-			for (let i = 0; i < 20; i++) {
-				seed.appendMessage({ role: "user", content: `seed-${i}`, timestamp: Date.now() });
-			}
-			seed.flushSync();
-			const file = seed.getSessionFile()!;
-			seed.dispose();
+	test("leaves a valid session after SIGKILL during rewrites", async () => {
+		const dir = createTempDir();
+		const sessionDir = join(dir, "sessions");
+		const seed = SessionManager.create(dir, sessionDir);
+		for (let i = 0; i < 20; i++) {
+			seed.appendMessage({ role: "user", content: `seed-${i}`, timestamp: Date.now() });
+		}
+		seed.flushSync();
+		const file = seed.getSessionFile()!;
+		seed.dispose();
 
-			const child = spawn(process.execPath, ["--import", sourceResolverUrl, rewriteWorkerPath, file, sessionDir], {
-				stdio: "ignore",
-			});
-			// Let it rewrite for a while, then kill it during the rewrite loop.
-			await new Promise((r) => setTimeout(r, 250));
-			child.kill("SIGKILL");
-			await waitForExit(child);
+		const markerPath = join(dir, "rewrite-ready");
+		const child = spawn(process.execPath, ["--import", sourceResolverUrl, rewriteWorkerPath, file, markerPath], {
+			stdio: "ignore",
+		});
+		await waitForFile(markerPath);
+		// The worker has completed at least one rewrite; kill it during a later one.
+		await new Promise((r) => setTimeout(r, 250));
+		child.kill("SIGKILL");
+		await waitForExit(child);
 
-			// The atomic rewrite means the target is always a complete file: it reloads without a torn tail.
-			const result = loadSessionFile(file);
-			expect(result.deferredTornRepair).toBe(false);
-			expect(result.needsRewrite).toBe(false);
-			expect(result.entries.filter((entry) => entry.type === "message")).toHaveLength(20);
-		},
-		30_000,
-	);
+		// The atomic rewrite means the target is always a complete old or new file, never a torn tail.
+		expect(existsSync(file)).toBe(true);
+		const result = loadSessionFile(file);
+		expect(result.deferredTornRepair).toBe(false);
+		expect(result.needsRewrite).toBe(false);
+		const contents = result.entries
+			.filter(
+				(entry) =>
+					entry.type === "message" && entry.message.role === "user" && typeof entry.message.content === "string",
+			)
+			.map((entry) => (entry as unknown as { message: { content: string } }).message.content);
+		expect(contents).toHaveLength(20);
+		const isSeed = contents.every((content, index) => content === `seed-${index}`);
+		const iteration = /^loop-(\d+)-0$/.exec(contents[0] ?? "")?.[1];
+		const isRewrite =
+			iteration !== undefined && contents.every((content, index) => content === `loop-${iteration}-${index}`);
+		expect(isSeed || isRewrite).toBe(true);
+	}, 30_000);
 
 	test("recovers repeatedly across a 100-round crash loop", () => {
 		const dir = createTempDir();

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -205,6 +205,26 @@ describe("SessionManager.forkFrom", () => {
 			expect(JSON.parse(written[0]).parentSession).toBe(sourcePath);
 			expect(written.slice(1)).toEqual(lines.slice(1));
 			expect(forked.getEntries()).toHaveLength(50);
+		} finally {
+			rmSync(tempDir, { recursive: true, force: true });
+		}
+	});
+
+	it("publishes the forked file through the staged rewrite and leaves no temp", () => {
+		const tempDir = mkdtempSync(join(tmpdir(), "pi-session-manager-"));
+		try {
+			const sourcePath = join(tempDir, "source.jsonl");
+			writeFileSync(
+				sourcePath,
+				`${JSON.stringify({ type: "session", version: 3, id: "source-id", timestamp: new Date().toISOString(), cwd: tempDir })}\n`,
+			);
+			const sessionDir = join(tempDir, "sessions");
+
+			const forked = SessionManager.forkFrom(sourcePath, tempDir, sessionDir);
+
+			const forkedFile = forked.getSessionFile()!;
+			expect(readFileSync(forkedFile, "utf8").endsWith("\n")).toBe(true);
+			expect(readdirSync(sessionDir).filter((name) => name.endsWith(".tmp"))).toEqual([]);
 		} finally {
 			rmSync(tempDir, { recursive: true, force: true });
 		}
