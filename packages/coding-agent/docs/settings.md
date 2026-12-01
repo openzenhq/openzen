@@ -4,6 +4,26 @@ This reference lists user-configurable settings, their types, defaults, and purp
 
 Add `"$schema": "https://pi.dev/schemas/settings.schema.json"` to `settings.json` for editor validation and completion.
 
+## Storage and recovery
+
+Settings writes are atomic. The loader records a content hash for each settings file; a save re-reads the file under the settings lock, rebases fields another process changed, and keeps the on-disk value with a warning when the same field changed. The file is replaced through a staged sibling and a rename, never truncated in place. If the target cannot be replaced (for example, an external process holds it open on Windows), the write fails and the previous file stays at its path; private-state writes never move the target aside.
+
+Before the first migration of a file, one `<file>.bak` copy is kept. If that copy fails, the write is aborted and the original file is left unchanged. An unparseable file is moved to `<file>.broken-<timestamp>-<pid>-<uuid>` only when a locked re-read still sees the exact bytes that failed to parse; if another process replaced it with valid content, it is left in place. A quarantined file is reported and the next save starts from defaults.
+
+Writes through a symlinked settings, `auth.json`, or `trust.json` path update the link target; the symlink itself is preserved.
+
+| Data | Guarantee |
+|---|---|
+| `settings.json`, `auth.json`, `trust.json` | Atomic publish, file fsync, POSIX parent-directory fsync; owner-only mode for private state. |
+| Session JSONL | Append in place under a cross-process lock; rewrites stage a sibling and publish with a size/signature check. Turn-boundary fsync. Torn tails are backed up to `.torn-*` before truncation. |
+| Workspace source files | In-place write with fsync; a bounded, per-turn, hash-deduplicated backup is written under the agent directory before each overwrite. A process crash can leave a partial source file; the backup preserves its previous content. |
+
+The workspace backup store is `<agent-dir>/workspace-backups/<session>/` (blobs plus `journal.jsonl`). Files above 1 MiB are skipped with a warning. Startup reports backups whose target is missing or older than the backup, and interrupted writes; nothing is restored automatically. `.torn-*` files are kept for recovery and are not cleaned up automatically.
+
+Limits: session appends are fsynced at turn boundaries, not per record; the workspace backup journal is not fsynced; and Windows cannot open a directory for fsync. These writes survive a process crash but are not power-loss safe on Windows. Session rewrites do not move the target aside; if an external process holds the session file open on Windows, the rewrite reports an error and leaves the old file intact instead of temporarily removing the path.
+
+See [Session Format](session-format.md#crash-recovery) for the session record and torn-tail rules.
+
 ## Model and thinking
 
 <a id="model-cycling"></a>

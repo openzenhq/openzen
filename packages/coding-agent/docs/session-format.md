@@ -31,11 +31,27 @@ Existing sessions are automatically migrated to the current version (v3) when lo
 
 ## Crash Recovery
 
-Session writes append under a cross-process lock and fsync at turn boundaries; rewrites publish a
-staged sibling with a size check. A torn final record — an unterminated line left by a crash — is
-repaired on load. A complete record gets the missing newline and is kept; an unparseable tail is
-copied to a `.torn-<timestamp>-<id>` sibling before the session file is truncated. If that backup
-fails, the repair is deferred and retried on the next load.
+Session writes append in place under a cross-process lock. Records are fsynced at turn boundaries,
+not per record; on Windows a retained append descriptor is closed after each append so another
+process can publish. Rewrites stage a sibling, verify the file's size and signature (device/inode
+when available, otherwise mtime and then a SHA-256 of the content), and rename it over the target.
+
+A torn final record — an unterminated line left by a crash — is repaired on load. A complete record
+that lost only its newline gets the newline and is kept. An unparseable tail is copied to a
+`.torn-<timestamp>-<id>` sibling before the session file is truncated; if that backup fails, the
+repair is deferred and retried before the next append or rewrite. `.torn-*` files are retained for
+recovery and are not cleaned up automatically.
+
+Session rewrites never move the target aside. If an external process holds the session file open on
+Windows, the rename fails cleanly, the old file stays at its path, and the rewrite reports an error
+instead of temporarily removing the published file. Appends and rewrites wait through a short
+publish critical section; a lock that stays unavailable is reported rather than silently dropping
+the record.
+
+The durability limit is a process crash, not power loss: appends are fsynced at turn boundaries,
+and Windows cannot open a directory for fsync, so a power loss may lose the most recent turn or the
+directory entry. Private state and settings carry the stronger atomic-publish guarantee described in
+[Settings](settings.md#storage-and-recovery).
 
 ## Source Files
 
@@ -88,6 +104,8 @@ When a rewrite conflicts with a concurrent writer and cannot be reconciled, the 
 ```json
 {"type":"session","version":3,"id":"uuid","timestamp":"2024-12-03T14:00:00.000Z","cwd":"/path/to/project","continuationOf":"/path/to/original/session.jsonl"}
 ```
+
+`continuationOf` is provenance metadata: the sibling does not automatically merge or display the original's entries. Open the original file to inspect entries written by the concurrent process.
 
 ### SessionMessageEntry
 
