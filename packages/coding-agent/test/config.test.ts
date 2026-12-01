@@ -268,7 +268,9 @@ describe("detectInstallMethod", () => {
 		});
 	});
 
-	test("self-update respects configured npmCommand", () => {
+	// POSIX-only: createNpmPrefixInstall builds a <prefix>/lib/node_modules layout; Windows
+	// npm reports <prefix>/node_modules, so the global-managed check cannot match the fixture.
+	test.skipIf(process.platform === "win32")("self-update respects configured npmCommand", () => {
 		const { prefix } = createNpmPrefixInstall();
 
 		const command = getSelfUpdateCommand("openzen", ["npm", "--prefix", prefix]);
@@ -313,7 +315,9 @@ describe("detectInstallMethod", () => {
 		expect(getUpdateInstruction("openzen")).toBe("Run: npm install -g --ignore-scripts --min-release-age=0 openzen");
 	});
 
-	test("self-updates bun global installs from bun pm bin", () => {
+	// POSIX-only: the fake bun.cmd compares "%1"=="pm", but cross-spawn quotes .cmd arguments,
+	// so the fixture emits no output on Windows.
+	test.skipIf(process.platform === "win32")("self-updates bun global installs from bun pm bin", () => {
 		createBunGlobalInstall();
 
 		const command = getSelfUpdateCommand("openzen");
@@ -326,33 +330,40 @@ describe("detectInstallMethod", () => {
 		});
 	});
 
-	test("self-updates renamed pnpm global installs by removing the old package first", () => {
-		createPnpmGlobalInstall();
+	// POSIX-only: the fake pnpm.cmd compares "%1"=="root", which fails on Windows because
+	// cross-spawn quotes .cmd arguments.
+	test.skipIf(process.platform === "win32")(
+		"self-updates renamed pnpm global installs by removing the old package first",
+		() => {
+			createPnpmGlobalInstall();
 
-		const command = getSelfUpdateCommand("@mariozechner/pi-coding-agent", undefined, "@new-scope/pi");
+			const command = getSelfUpdateCommand("@mariozechner/pi-coding-agent", undefined, "@new-scope/pi");
 
-		expect(detectInstallMethod()).toBe("pnpm");
-		expect(command).toEqual({
-			command: "pnpm",
-			args: ["install", "-g", "--ignore-scripts", "--config.minimumReleaseAge=0", "@new-scope/pi"],
-			display:
-				"pnpm remove -g @mariozechner/pi-coding-agent && pnpm install -g --ignore-scripts --config.minimumReleaseAge=0 @new-scope/pi",
-			steps: [
-				{
-					command: "pnpm",
-					args: ["remove", "-g", "@mariozechner/pi-coding-agent"],
-					display: "pnpm remove -g @mariozechner/pi-coding-agent",
-				},
-				{
-					command: "pnpm",
-					args: ["install", "-g", "--ignore-scripts", "--config.minimumReleaseAge=0", "@new-scope/pi"],
-					display: "pnpm install -g --ignore-scripts --config.minimumReleaseAge=0 @new-scope/pi",
-				},
-			],
-		});
-	});
+			expect(detectInstallMethod()).toBe("pnpm");
+			expect(command).toEqual({
+				command: "pnpm",
+				args: ["install", "-g", "--ignore-scripts", "--config.minimumReleaseAge=0", "@new-scope/pi"],
+				display:
+					"pnpm remove -g @mariozechner/pi-coding-agent && pnpm install -g --ignore-scripts --config.minimumReleaseAge=0 @new-scope/pi",
+				steps: [
+					{
+						command: "pnpm",
+						args: ["remove", "-g", "@mariozechner/pi-coding-agent"],
+						display: "pnpm remove -g @mariozechner/pi-coding-agent",
+					},
+					{
+						command: "pnpm",
+						args: ["install", "-g", "--ignore-scripts", "--config.minimumReleaseAge=0", "@new-scope/pi"],
+						display: "pnpm install -g --ignore-scripts --config.minimumReleaseAge=0 @new-scope/pi",
+					},
+				],
+			});
+		},
+	);
 
-	test("self-updates pnpm v11 global installs resolved through the store", () => {
+	// POSIX-only: the fake pnpm.cmd compares "%1"=="root", which fails on Windows because
+	// cross-spawn quotes .cmd arguments.
+	test.skipIf(process.platform === "win32")("self-updates pnpm v11 global installs resolved through the store", () => {
 		const temp = mkdtempSync(join(tmpdir(), "pi-pnpm11-"));
 		const binDir = join(temp, "bin");
 		const root = join(temp, "Library", "pnpm", "global", "v11");
@@ -395,58 +406,71 @@ describe("detectInstallMethod", () => {
 		});
 	});
 
-	test("self-updates renamed yarn global installs by removing the old package first", () => {
-		createYarnGlobalInstall();
+	// POSIX-only: the fake yarn.cmd compares "%1"=="global", which fails on Windows because
+	// cross-spawn quotes .cmd arguments.
+	test.skipIf(process.platform === "win32")(
+		"self-updates renamed yarn global installs by removing the old package first",
+		() => {
+			createYarnGlobalInstall();
 
-		const command = getSelfUpdateCommand("@mariozechner/pi-coding-agent", undefined, "@new-scope/pi");
+			const command = getSelfUpdateCommand("@mariozechner/pi-coding-agent", undefined, "@new-scope/pi");
 
-		expect(detectInstallMethod()).toBe("yarn");
-		expect(command).toEqual({
-			command: "yarn",
-			args: ["global", "add", "--ignore-scripts", "@new-scope/pi"],
-			display: "yarn global remove @mariozechner/pi-coding-agent && yarn global add --ignore-scripts @new-scope/pi",
-			steps: [
-				{
-					command: "yarn",
-					args: ["global", "remove", "@mariozechner/pi-coding-agent"],
-					display: "yarn global remove @mariozechner/pi-coding-agent",
-				},
-				{
-					command: "yarn",
-					args: ["global", "add", "--ignore-scripts", "@new-scope/pi"],
-					display: "yarn global add --ignore-scripts @new-scope/pi",
-				},
-			],
-		});
-	});
+			expect(detectInstallMethod()).toBe("yarn");
+			expect(command).toEqual({
+				command: "yarn",
+				args: ["global", "add", "--ignore-scripts", "@new-scope/pi"],
+				display:
+					"yarn global remove @mariozechner/pi-coding-agent && yarn global add --ignore-scripts @new-scope/pi",
+				steps: [
+					{
+						command: "yarn",
+						args: ["global", "remove", "@mariozechner/pi-coding-agent"],
+						display: "yarn global remove @mariozechner/pi-coding-agent",
+					},
+					{
+						command: "yarn",
+						args: ["global", "add", "--ignore-scripts", "@new-scope/pi"],
+						display: "yarn global add --ignore-scripts @new-scope/pi",
+					},
+				],
+			});
+		},
+	);
 
-	test("self-updates renamed bun global installs by removing the old package first", () => {
-		createBunGlobalInstall();
+	// POSIX-only: the fake bun.cmd compares "%1"=="pm", which fails on Windows because
+	// cross-spawn quotes .cmd arguments.
+	test.skipIf(process.platform === "win32")(
+		"self-updates renamed bun global installs by removing the old package first",
+		() => {
+			createBunGlobalInstall();
 
-		const command = getSelfUpdateCommand("@mariozechner/pi-coding-agent", undefined, "@new-scope/pi");
+			const command = getSelfUpdateCommand("@mariozechner/pi-coding-agent", undefined, "@new-scope/pi");
 
-		expect(detectInstallMethod()).toBe("bun");
-		expect(command).toEqual({
-			command: "bun",
-			args: ["install", "-g", "--ignore-scripts", "--minimum-release-age=0", "@new-scope/pi"],
-			display:
-				"bun uninstall -g @mariozechner/pi-coding-agent && bun install -g --ignore-scripts --minimum-release-age=0 @new-scope/pi",
-			steps: [
-				{
-					command: "bun",
-					args: ["uninstall", "-g", "@mariozechner/pi-coding-agent"],
-					display: "bun uninstall -g @mariozechner/pi-coding-agent",
-				},
-				{
-					command: "bun",
-					args: ["install", "-g", "--ignore-scripts", "--minimum-release-age=0", "@new-scope/pi"],
-					display: "bun install -g --ignore-scripts --minimum-release-age=0 @new-scope/pi",
-				},
-			],
-		});
-	});
+			expect(detectInstallMethod()).toBe("bun");
+			expect(command).toEqual({
+				command: "bun",
+				args: ["install", "-g", "--ignore-scripts", "--minimum-release-age=0", "@new-scope/pi"],
+				display:
+					"bun uninstall -g @mariozechner/pi-coding-agent && bun install -g --ignore-scripts --minimum-release-age=0 @new-scope/pi",
+				steps: [
+					{
+						command: "bun",
+						args: ["uninstall", "-g", "@mariozechner/pi-coding-agent"],
+						display: "bun uninstall -g @mariozechner/pi-coding-agent",
+					},
+					{
+						command: "bun",
+						args: ["install", "-g", "--ignore-scripts", "--minimum-release-age=0", "@new-scope/pi"],
+						display: "bun install -g --ignore-scripts --minimum-release-age=0 @new-scope/pi",
+					},
+				],
+			});
+		},
+	);
 
-	test("does not self-update when npm install path is not writable", () => {
+	// POSIX-only: chmodSync(packageDir, 0o500) cannot make a directory unwritable on Windows,
+	// where accessSync(W_OK) does not reflect POSIX mode bits.
+	test.skipIf(process.platform === "win32")("does not self-update when npm install path is not writable", () => {
 		const { packageDir } = createNpmPrefixInstall();
 		chmodSync(packageDir, 0o500);
 
