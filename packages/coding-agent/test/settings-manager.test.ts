@@ -1,10 +1,28 @@
+import type * as Fs from "fs";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_HTTP_IDLE_TIMEOUT_MS } from "../src/core/http-dispatcher.ts";
 import { SETTINGS_DEFAULTS } from "../src/core/settings-defaults.ts";
 import { type Settings, SettingsManager } from "../src/core/settings-manager.ts";
+
+const renameFailure = vi.hoisted(() => ({ enabled: false }));
+
+vi.mock("fs", async (importOriginal) => {
+	const actual = await importOriginal<typeof Fs>();
+	return {
+		...actual,
+		renameSync: (...args: Parameters<typeof actual.renameSync>) => {
+			if (renameFailure.enabled) {
+				const error: NodeJS.ErrnoException = new Error("EPERM: operation not permitted, rename");
+				error.code = "EPERM";
+				throw error;
+			}
+			return actual.renameSync(...args);
+		},
+	};
+});
 
 describe("SettingsManager", () => {
 	const testDir = join(process.cwd(), "test-settings-tmp");
@@ -21,6 +39,7 @@ describe("SettingsManager", () => {
 	});
 
 	afterEach(() => {
+		renameFailure.enabled = false;
 		if (existsSync(testDir)) {
 			rmSync(testDir, { recursive: true });
 		}
@@ -153,6 +172,71 @@ describe("SettingsManager", () => {
 			expect(errors).toHaveLength(1);
 			expect(errors[0].error.message).toContain(settingsPath);
 			expect(errors[0].error.message).toContain("moved to");
+		});
+
+		it("saves to a new file after an invalid file is quarantined", async () => {
+			const settingsPath = join(agentDir, "settings.json");
+			writeFileSync(settingsPath, "{ invalid json");
+
+			const manager = SettingsManager.create(projectDir, agentDir);
+			expect(manager.drainErrors()).toHaveLength(1);
+
+			manager.setTheme("light");
+			await manager.flush();
+
+			expect(existsSync(settingsPath)).toBe(true);
+			expect(JSON.parse(readFileSync(settingsPath, "utf-8")).theme).toBe("light");
+			const broken = readdirSync(agentDir).find((name) => name.startsWith("settings.json.broken-"));
+			expect(broken).toBeDefined();
+			expect(readFileSync(join(agentDir, broken!), "utf-8")).toBe("{ invalid json");
+		});
+
+		it("saves project settings after quarantining an invalid project file", async () => {
+			const projectSettingsPath = join(projectDir, ".openzen", "settings.json");
+			writeFileSync(projectSettingsPath, "{ invalid project json");
+
+			const manager = SettingsManager.create(projectDir, agentDir);
+			expect(manager.drainErrors()).toHaveLength(1);
+
+			manager.setProjectPackages([{ source: "npm:test" }]);
+			await manager.flush();
+
+			expect(JSON.parse(readFileSync(projectSettingsPath, "utf-8"))).toEqual({
+				packages: [{ source: "npm:test" }],
+			});
+		});
+
+		it("allows saves after reload quarantines an invalid file", async () => {
+			const settingsPath = join(agentDir, "settings.json");
+			writeFileSync(settingsPath, JSON.stringify({ theme: "dark" }));
+			const manager = SettingsManager.create(projectDir, agentDir);
+
+			writeFileSync(settingsPath, "{ invalid json");
+			await manager.reload();
+			expect(manager.drainErrors()).toHaveLength(1);
+
+			manager.setTheme("light");
+			await manager.flush();
+
+			expect(JSON.parse(readFileSync(settingsPath, "utf-8")).theme).toBe("light");
+		});
+
+		it("keeps blocking saves when an invalid file cannot be quarantined", async () => {
+			const settingsPath = join(agentDir, "settings.json");
+			writeFileSync(settingsPath, "{ invalid json");
+			renameFailure.enabled = true;
+
+			const manager = SettingsManager.create(projectDir, agentDir);
+			const errors = manager.drainErrors();
+			expect(errors).toHaveLength(1);
+			expect(errors[0].error.message).toContain(settingsPath);
+			expect(errors[0].error.message).not.toContain("moved to");
+
+			manager.setTheme("light");
+			await manager.flush();
+
+			// The unparseable file is still the only copy, so it must not be overwritten.
+			expect(readFileSync(settingsPath, "utf-8")).toBe("{ invalid json");
 		});
 	});
 

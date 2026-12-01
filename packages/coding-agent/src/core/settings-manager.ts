@@ -203,6 +203,20 @@ function computeGeneration(content: string | undefined): FileGeneration | undefi
 }
 
 /**
+ * A parse failure for one settings file. `quarantined` is true only when the unparseable file was
+ * moved aside successfully, so the caller may let a later save create a fresh file. A failed move
+ * keeps the load-error gate, because overwriting the only copy would destroy it.
+ */
+class SettingsParseError extends Error {
+	readonly quarantined: boolean;
+
+	constructor(message: string, quarantined: boolean, cause: unknown) {
+		super(message, { cause });
+		this.quarantined = quarantined;
+	}
+}
+
+/**
  * Move an unparseable settings file to a `<file>.broken-<timestamp>-<pid>-<uuid>` sibling so the
  * next load starts from defaults. The original bytes are never truncated in place. Returns the
  * backup path, or undefined when the file is already gone or the rename fails (best-effort; the
@@ -389,8 +403,8 @@ export class SettingsManager {
 			storage,
 			globalLoad.settings,
 			projectLoad.settings,
-			globalLoad.error,
-			projectLoad.error,
+			globalLoad.quarantined ? null : globalLoad.error,
+			projectLoad.quarantined ? null : projectLoad.error,
 			initialErrors,
 			projectTrusted,
 			settingsPaths,
@@ -437,7 +451,7 @@ export class SettingsManager {
 				const backup = quarantineInvalidFile(path);
 				const detail = error instanceof Error ? error.message : String(error);
 				const message = `Failed to parse ${path}: ${detail}${backup ? ` (moved to ${backup})` : ""}`;
-				throw new Error(message, { cause: error });
+				throw new SettingsParseError(message, backup !== undefined, error);
 			}
 			throw error;
 		}
@@ -448,12 +462,17 @@ export class SettingsManager {
 		scope: SettingsScope,
 		projectTrusted = true,
 		path?: string,
-	): { settings: Settings; content: string | undefined; error: Error | null } {
+	): { settings: Settings; content: string | undefined; error: Error | null; quarantined: boolean } {
 		try {
 			const { settings, content } = SettingsManager.loadFromStorage(storage, scope, projectTrusted, path);
-			return { settings, content, error: null };
+			return { settings, content, error: null, quarantined: false };
 		} catch (error) {
-			return { settings: {}, content: undefined, error: error as Error };
+			return {
+				settings: {},
+				content: undefined,
+				error: error as Error,
+				quarantined: error instanceof SettingsParseError && error.quarantined,
+			};
 		}
 	}
 
@@ -584,7 +603,7 @@ export class SettingsManager {
 		this.projectSettings = projectLoad.settings;
 		this.loadedProjectSettings = structuredClone(projectLoad.settings);
 		this.projectGeneration = computeGeneration(projectLoad.content);
-		this.projectSettingsLoadError = projectLoad.error;
+		this.projectSettingsLoadError = projectLoad.quarantined ? null : projectLoad.error;
 		if (projectLoad.error) {
 			this.recordError("project", projectLoad.error);
 		}
@@ -600,7 +619,12 @@ export class SettingsManager {
 			this.globalGeneration = computeGeneration(globalLoad.content);
 			this.globalSettingsLoadError = null;
 		} else {
-			this.globalSettingsLoadError = globalLoad.error;
+			this.globalSettingsLoadError = globalLoad.quarantined ? null : globalLoad.error;
+			if (globalLoad.quarantined) {
+				// The invalid file is gone, so the next save starts from an empty baseline.
+				this.loadedGlobalSettings = {};
+				this.globalGeneration = undefined;
+			}
 			this.recordError("global", globalLoad.error);
 		}
 
@@ -621,7 +645,12 @@ export class SettingsManager {
 			this.projectGeneration = computeGeneration(projectLoad.content);
 			this.projectSettingsLoadError = null;
 		} else {
-			this.projectSettingsLoadError = projectLoad.error;
+			this.projectSettingsLoadError = projectLoad.quarantined ? null : projectLoad.error;
+			if (projectLoad.quarantined) {
+				// The invalid file is gone, so the next save starts from an empty baseline.
+				this.loadedProjectSettings = {};
+				this.projectGeneration = undefined;
+			}
 			this.recordError("project", projectLoad.error);
 		}
 
@@ -704,6 +733,7 @@ export class SettingsManager {
 		modifiedFields: Set<keyof Settings>,
 		modifiedNestedFields: Map<keyof Settings, Set<string>>,
 	): void {
+		let written: string | undefined;
 		this.storage.withLock(scope, (current) => {
 			const parsed = current ? (JSON.parse(stripBom(current)) as Record<string, unknown>) : {};
 			const { settings: currentFileSettings, migrated } = SettingsManager.migrateSettings(parsed);
@@ -759,8 +789,21 @@ export class SettingsManager {
 				}
 			}
 
-			return JSON.stringify(mergedSettings, null, 2);
+			written = JSON.stringify(mergedSettings, null, 2);
+			return written;
 		});
+
+		// After the lock is released the file holds exactly `written`. Recording that as this
+		// session's baseline keeps the next save from mistaking our own write for an external change.
+		if (written === undefined) return;
+		const writtenSettings = JSON.parse(written) as Settings;
+		if (scope === "global") {
+			this.loadedGlobalSettings = writtenSettings;
+			this.globalGeneration = computeGeneration(written);
+		} else {
+			this.loadedProjectSettings = writtenSettings;
+			this.projectGeneration = computeGeneration(written);
+		}
 	}
 
 	private nestedValueAt(settings: Settings, field: keyof Settings, nestedKey: string): unknown {
