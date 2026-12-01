@@ -4,12 +4,13 @@
  */
 
 import type { AuthOperationOptions, Credential, CredentialInfo, CredentialStore } from "@openzenhq/pi-ai";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { closeSync, existsSync, fchmodSync, fsyncSync, mkdirSync, openSync, readFileSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import lockfile from "proper-lockfile";
 import { setTimeout as sleep } from "timers/promises";
 import { getAgentDir } from "../config.ts";
 import { raceWithAbortSignal } from "../utils/abort.ts";
+import { PRIVATE_FILE_MODE, writeFileAtomicallySync } from "../utils/atomic-file.ts";
 import { getFileRevision, normalizePath } from "../utils/paths.ts";
 import { stripBom } from "../utils/text.ts";
 import { clearConfigValueCacheEntry, isCommandConfigValue, resolveConfigValue } from "./resolve-config-value.ts";
@@ -33,8 +34,15 @@ type LockResult<T> = {
 	next?: string;
 };
 
-// The mode applies only on creation so administrator-managed modes and ACLs remain intact.
-const AUTH_FILE_WRITE_OPTIONS = { encoding: "utf-8", mode: 0o600 } as const;
+// The mode applies only on creation so administrator-managed modes and ACLs remain intact; an
+// existing file keeps its mode. Publishing is atomic so a crash never leaves a partial auth.json.
+const AUTH_FILE_WRITE_OPTIONS = {
+	mode: PRIVATE_FILE_MODE,
+	preserveExistingMode: true,
+	// Never move the published auth file aside: a crash between the two renames would leave the
+	// credentials only at an undiscoverable .bak path.
+	allowMoveAside: false,
+} as const;
 
 type AuthFileReload = {
 	controller: AbortController;
@@ -72,9 +80,35 @@ export class FileAuthStorageBackend implements AuthStorageBackend {
 		}
 	}
 
+	/**
+	 * Create the file exclusively. A rename-based create can overwrite credentials written by a
+	 * concurrent process between this process's existence check and the publish. `wx` either creates
+	 * the file or reports EEXIST; the write below goes to the descriptor this process created, so a
+	 * concurrent atomic replacement leaves it orphaned instead of being clobbered.
+	 */
 	private ensureFileExists(): void {
-		if (!existsSync(this.authPath)) {
-			writeFileSync(this.authPath, "{}", AUTH_FILE_WRITE_OPTIONS);
+		if (existsSync(this.authPath)) return;
+		let fd: number | undefined;
+		try {
+			fd = openSync(this.authPath, "wx", PRIVATE_FILE_MODE);
+			try {
+				fchmodSync(fd, PRIVATE_FILE_MODE);
+			} catch {
+				// The creation mode already applied; fchmod is only needed to defeat a narrow umask.
+			}
+			writeFileSync(fd, "{}", "utf-8");
+			fsyncSync(fd);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code === "EEXIST") return;
+			throw error;
+		} finally {
+			if (fd !== undefined) {
+				try {
+					closeSync(fd);
+				} catch {
+					// The descriptor is already gone.
+				}
+			}
 		}
 	}
 
@@ -105,7 +139,7 @@ export class FileAuthStorageBackend implements AuthStorageBackend {
 			const current = existsSync(this.authPath) ? readFileSync(this.authPath, "utf-8") : undefined;
 			const { result, next } = fn(current);
 			if (next !== undefined) {
-				writeFileSync(this.authPath, next, AUTH_FILE_WRITE_OPTIONS);
+				writeFileAtomicallySync(this.authPath, next, AUTH_FILE_WRITE_OPTIONS);
 			}
 			return result;
 		} finally {
@@ -186,7 +220,9 @@ export class FileAuthStorageBackend implements AuthStorageBackend {
 			throwIfCompromised();
 			options?.signal?.throwIfAborted();
 			if (next !== undefined) {
-				writeFileSync(this.authPath, next, AUTH_FILE_WRITE_OPTIONS);
+				// The refresh path holds the async lock already; the atomic publish is synchronous and
+				// the file is small, so no extra await is needed.
+				writeFileAtomicallySync(this.authPath, next, AUTH_FILE_WRITE_OPTIONS);
 			}
 			throwIfCompromised();
 			return result;
