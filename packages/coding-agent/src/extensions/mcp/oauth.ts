@@ -31,7 +31,7 @@ import {
 	waitForLoopbackSignIn,
 } from "@openzenhq/pi-mcp/oauth";
 import lockfile from "proper-lockfile";
-import { APP_NAME, getAgentDir } from "../../config.ts";
+import { APP_NAME, getAgentDir, SITE_URL } from "../../config.ts";
 import { type AuthStorageBackend, FileAuthStorageBackend } from "../../core/auth-storage.ts";
 import { isClientMetadataDocumentCallback } from "../../core/mcp-servers.ts";
 
@@ -158,7 +158,7 @@ export class McpOAuthCredentialStore {
 
 /** The project's Client ID Metadata Documents: `client.json` and `<callback ID>/client.json`. */
 const PI_CLIENT_METADATA_DOCUMENTS: McpClientMetadataDocuments = {
-	baseUrl: "https://openzen.dev/oauth",
+	baseUrl: `${SITE_URL}/oauth`,
 	listsRedirectUrl: isClientMetadataDocumentCallback,
 };
 

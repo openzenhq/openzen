@@ -12,13 +12,14 @@ import {
 	ThinkingLevelMapSchema,
 } from "@openzenhq/pi-ai/providers/model-schema";
 import type { TSchema } from "typebox";
+import { SITE_URL } from "../src/config.ts";
 import { KeybindingsSchema, KeybindingValueSchema } from "../src/core/keybindings-schema.ts";
 import { ModelsConfigSchema } from "../src/core/model-config.ts";
 import { SettingsSchema } from "../src/core/settings-schema.ts";
 import { ColorValueSchema, ThemeJsonSchema } from "../src/modes/interactive/theme/theme-schema.ts";
 
 const packageDirectory = fileURLToPath(new URL("..", import.meta.url));
-const schemaBaseUrl = "https://openzen.dev/schemas";
+const schemaBaseUrl = `${SITE_URL}/schemas`;
 const schemaDraft = "https://json-schema.org/draft/2020-12/schema";
 const generatedComment =
 	"This file is generated from TypeScript source. Do not edit it manually; run npm run generate:schemas.";

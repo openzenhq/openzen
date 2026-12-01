@@ -6,14 +6,14 @@ import { fileURLToPath } from "node:url";
 import { Compile } from "typebox/compile";
 import { afterEach, describe, expect, it } from "vitest";
 import { checkRenderedSchemas, renderConfigSchemas } from "../scripts/generate-schemas.ts";
-import { APP_NAME } from "../src/config.ts";
+import { APP_NAME, SITE_URL } from "../src/config.ts";
 import { KeybindingsManager } from "../src/core/keybindings.ts";
 import { ModelConfig } from "../src/core/model-config.ts";
 import { SettingsManager } from "../src/core/settings-manager.ts";
 import { SettingsSchema } from "../src/core/settings-schema.ts";
 import { validateThemeJson } from "../src/modes/interactive/theme/theme-schema.ts";
 
-const schemaBaseUrl = "https://pi.dev/schemas";
+const schemaBaseUrl = `${SITE_URL}/schemas`;
 const temporaryDirectories: string[] = [];
 
 afterEach(() => {
