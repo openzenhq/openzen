@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -86,7 +86,7 @@ describe("SettingsManager", () => {
 			expect(savedSettings.theme).toBe("light");
 		});
 
-		it("should let in-memory changes override file changes for same key", async () => {
+		it("keeps the on-disk value and warns when the same field changed since load", async () => {
 			const settingsPath = join(agentDir, "settings.json");
 			writeFileSync(
 				settingsPath,
@@ -106,9 +106,73 @@ describe("SettingsManager", () => {
 			manager.setDefaultThinkingLevel("high");
 			await manager.flush();
 
-			// In-memory change should win
+			// The on-disk value wins; the in-memory change is surfaced as a warning, not silently discarded.
 			const savedSettings = JSON.parse(readFileSync(settingsPath, "utf-8"));
+			expect(savedSettings.defaultThinkingLevel).toBe("low");
+
+			const errors = manager.drainErrors();
+			expect(errors).toHaveLength(1);
+			expect(errors[0].error.message).toContain("defaultThinkingLevel");
+		});
+
+		it("does not warn when an external change is on a different field", async () => {
+			const settingsPath = join(agentDir, "settings.json");
+			writeFileSync(settingsPath, JSON.stringify({ theme: "dark" }));
+
+			const manager = SettingsManager.create(projectDir, agentDir);
+
+			// External change on a field this session did not touch.
+			const currentSettings = JSON.parse(readFileSync(settingsPath, "utf-8"));
+			currentSettings.shellPath = "/bin/zsh";
+			writeFileSync(settingsPath, JSON.stringify(currentSettings, null, 2));
+
+			manager.setDefaultThinkingLevel("high");
+			await manager.flush();
+
+			const savedSettings = JSON.parse(readFileSync(settingsPath, "utf-8"));
+			expect(savedSettings.shellPath).toBe("/bin/zsh");
 			expect(savedSettings.defaultThinkingLevel).toBe("high");
+			expect(manager.drainErrors()).toEqual([]);
+		});
+	});
+
+	describe("invalid settings file", () => {
+		it("quarantines an unparseable file and starts from defaults", () => {
+			const settingsPath = join(agentDir, "settings.json");
+			writeFileSync(settingsPath, "{ invalid json");
+
+			const manager = SettingsManager.create(projectDir, agentDir);
+
+			// The original path is renamed away, never truncated in place.
+			expect(existsSync(settingsPath)).toBe(false);
+			const broken = readdirSync(agentDir).find((name) => name.startsWith("settings.json.broken-"));
+			expect(broken).toBeDefined();
+			expect(readFileSync(join(agentDir, broken!), "utf-8")).toBe("{ invalid json");
+
+			const errors = manager.drainErrors();
+			expect(errors).toHaveLength(1);
+			expect(errors[0].error.message).toContain(settingsPath);
+			expect(errors[0].error.message).toContain("moved to");
+		});
+	});
+
+	describe("legacy format migration", () => {
+		it("keeps one .bak of the pre-migration bytes before the first migration", async () => {
+			const settingsPath = join(agentDir, "settings.json");
+			writeFileSync(settingsPath, JSON.stringify({ queueMode: "all", theme: "dark" }));
+
+			const manager = SettingsManager.create(projectDir, agentDir);
+			manager.setTheme("light");
+			await manager.flush();
+
+			const savedSettings = JSON.parse(readFileSync(settingsPath, "utf-8"));
+			expect(savedSettings.steeringMode).toBe("all");
+			expect(savedSettings.queueMode).toBeUndefined();
+			expect(savedSettings.theme).toBe("light");
+
+			const backupPath = `${settingsPath}.bak`;
+			expect(existsSync(backupPath)).toBe(true);
+			expect(JSON.parse(readFileSync(backupPath, "utf-8"))).toEqual({ queueMode: "all", theme: "dark" });
 		});
 	});
 

@@ -1,11 +1,13 @@
 import type { ThinkingLevel } from "@openzenhq/pi-agent-core";
 import type { Model } from "@openzenhq/pi-ai";
 import type { ScrollViewScrollbar, TerminalCapabilities, WheelScrollLines } from "@openzenhq/pi-tui";
-import { randomUUID } from "crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { createHash, randomUUID } from "crypto";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync } from "fs";
 import { dirname, join } from "path";
 import lockfile from "proper-lockfile";
+import { isDeepStrictEqual } from "util";
 import { CONFIG_DIR_NAME, getAgentDir } from "../config.ts";
+import { workspaceFileMode, writeFileAtomicallySync } from "../utils/atomic-file.ts";
 import { normalizePath, resolvePath } from "../utils/paths.ts";
 import { stripBom } from "../utils/text.ts";
 import { DEFAULT_HTTP_IDLE_TIMEOUT_MS, parseHttpIdleTimeoutMs } from "./http-dispatcher.ts";
@@ -185,6 +187,37 @@ function toSettingsError(scope: SettingsScope, error: unknown, path?: string): S
 	};
 }
 
+/**
+ * A per-path generation captured when a settings file is loaded. The content hash is the
+ * authoritative change signal: it is computed from the exact bytes this process parsed, so it
+ * cannot be fooled by an `atime`/`mtime` touch. OMP's tuple also carries `(mtimeMs, size)` as a
+ * cheap pre-check; settings files are small, so the hash alone is sufficient.
+ */
+interface FileGeneration {
+	hash: string;
+}
+
+function computeGeneration(content: string | undefined): FileGeneration | undefined {
+	if (content === undefined) return undefined;
+	return { hash: createHash("sha256").update(content).digest("hex") };
+}
+
+/**
+ * Move an unparseable settings file to a `<file>.broken-<timestamp>-<pid>-<uuid>` sibling so the
+ * next load starts from defaults. The original bytes are never truncated in place. Returns the
+ * backup path, or undefined when the file is already gone or the rename fails (best-effort; the
+ * parse error still surfaces and names the original path).
+ */
+function quarantineInvalidFile(path: string): string | undefined {
+	const backup = `${path}.broken-${Date.now()}-${process.pid}-${randomUUID()}`;
+	try {
+		renameSync(path, backup);
+		return backup;
+	} catch {
+		return undefined;
+	}
+}
+
 export class FileSettingsStorage implements SettingsStorage {
 	private globalSettingsPath: string;
 	private projectSettingsPath: string;
@@ -244,7 +277,7 @@ export class FileSettingsStorage implements SettingsStorage {
 				if (!release) {
 					release = this.acquireLockSyncWithRetry(path);
 				}
-				writeFileSync(path, next, "utf-8");
+				writeFileAtomicallySync(path, next, { mode: workspaceFileMode(), preserveExistingMode: true });
 			}
 		} finally {
 			if (release) {
@@ -286,6 +319,11 @@ export class SettingsManager {
 	private writeQueue: Promise<void> = Promise.resolve();
 	private errors: SettingsError[];
 	private settingsPaths: SettingsPaths;
+	// Snapshots of each layer as loaded, before in-memory mutation, for per-field conflict detection.
+	private loadedGlobalSettings: Settings;
+	private loadedProjectSettings: Settings;
+	private globalGeneration: FileGeneration | undefined;
+	private projectGeneration: FileGeneration | undefined;
 
 	private constructor(
 		storage: SettingsStorage,
@@ -305,6 +343,8 @@ export class SettingsManager {
 		this.projectSettingsLoadError = projectLoadError;
 		this.errors = [...initialErrors];
 		this.settingsPaths = settingsPaths;
+		this.loadedGlobalSettings = structuredClone(initialGlobal);
+		this.loadedProjectSettings = structuredClone(initialProject);
 		this.settings = deepMergeSettings(this.globalSettings, this.projectSettings);
 	}
 
@@ -335,8 +375,8 @@ export class SettingsManager {
 		settingsPaths: SettingsPaths = {},
 	): SettingsManager {
 		const projectTrusted = options.projectTrusted ?? true;
-		const globalLoad = SettingsManager.tryLoadFromStorage(storage, "global");
-		const projectLoad = SettingsManager.tryLoadFromStorage(storage, "project", projectTrusted);
+		const globalLoad = SettingsManager.tryLoadFromStorage(storage, "global", true, settingsPaths.global);
+		const projectLoad = SettingsManager.tryLoadFromStorage(storage, "project", projectTrusted, settingsPaths.project);
 		const initialErrors: SettingsError[] = [];
 		if (globalLoad.error) {
 			initialErrors.push(toSettingsError("global", globalLoad.error, settingsPaths.global));
@@ -345,7 +385,7 @@ export class SettingsManager {
 			initialErrors.push(toSettingsError("project", projectLoad.error, settingsPaths.project));
 		}
 
-		return new SettingsManager(
+		const manager = new SettingsManager(
 			storage,
 			globalLoad.settings,
 			projectLoad.settings,
@@ -355,19 +395,29 @@ export class SettingsManager {
 			projectTrusted,
 			settingsPaths,
 		);
+		manager.globalGeneration = computeGeneration(globalLoad.content);
+		manager.projectGeneration = computeGeneration(projectLoad.content);
+		return manager;
 	}
 
 	/** Create an in-memory SettingsManager (no file I/O) */
 	static inMemory(settings: Partial<Settings> = {}, options: SettingsManagerCreateOptions = {}): SettingsManager {
 		const storage = new InMemorySettingsStorage();
-		const initialSettings = SettingsManager.migrateSettings(structuredClone(settings) as Record<string, unknown>);
+		const initialSettings = SettingsManager.migrateSettings(
+			structuredClone(settings) as Record<string, unknown>,
+		).settings;
 		storage.withLock("global", () => JSON.stringify(initialSettings, null, 2));
 		return SettingsManager.fromStorage(storage, options);
 	}
 
-	private static loadFromStorage(storage: SettingsStorage, scope: SettingsScope, projectTrusted = true): Settings {
+	private static loadFromStorage(
+		storage: SettingsStorage,
+		scope: SettingsScope,
+		projectTrusted = true,
+		path?: string,
+	): { settings: Settings; content: string | undefined } {
 		if (scope === "project" && !projectTrusted) {
-			return {};
+			return { settings: {}, content: undefined };
 		}
 
 		let content: string | undefined;
@@ -377,36 +427,52 @@ export class SettingsManager {
 		});
 
 		if (!content) {
-			return {};
+			return { settings: {}, content: undefined };
 		}
-		const settings = JSON.parse(stripBom(content));
-		return SettingsManager.migrateSettings(settings);
+		try {
+			const settings = JSON.parse(stripBom(content));
+			return { settings: SettingsManager.migrateSettings(settings).settings, content };
+		} catch (error) {
+			if (path) {
+				const backup = quarantineInvalidFile(path);
+				const detail = error instanceof Error ? error.message : String(error);
+				const message = `Failed to parse ${path}: ${detail}${backup ? ` (moved to ${backup})` : ""}`;
+				throw new Error(message, { cause: error });
+			}
+			throw error;
+		}
 	}
 
 	private static tryLoadFromStorage(
 		storage: SettingsStorage,
 		scope: SettingsScope,
 		projectTrusted = true,
-	): { settings: Settings; error: Error | null } {
+		path?: string,
+	): { settings: Settings; content: string | undefined; error: Error | null } {
 		try {
-			return { settings: SettingsManager.loadFromStorage(storage, scope, projectTrusted), error: null };
+			const { settings, content } = SettingsManager.loadFromStorage(storage, scope, projectTrusted, path);
+			return { settings, content, error: null };
 		} catch (error) {
-			return { settings: {}, error: error as Error };
+			return { settings: {}, content: undefined, error: error as Error };
 		}
 	}
 
-	/** Migrate old settings format to new format */
-	private static migrateSettings(settings: Record<string, unknown>): Settings {
+	/** Migrate old settings format to new format. Returns whether any migration was applied. */
+	private static migrateSettings(settings: Record<string, unknown>): { settings: Settings; migrated: boolean } {
+		let migrated = false;
+
 		// Migrate queueMode -> steeringMode
 		if ("queueMode" in settings && !("steeringMode" in settings)) {
 			settings.steeringMode = settings.queueMode;
 			delete settings.queueMode;
+			migrated = true;
 		}
 
 		// Migrate legacy websockets boolean -> transport enum
 		if (!("transport" in settings) && typeof settings.websockets === "boolean") {
 			settings.transport = settings.websockets ? "websocket" : "sse";
 			delete settings.websockets;
+			migrated = true;
 		}
 
 		// Migrate showCacheMissNotices -> notices.*; keys already set in notices win
@@ -420,6 +486,7 @@ export class SettingsManager {
 				reasoningDrops: shown,
 				...notices,
 			};
+			migrated = true;
 		}
 		delete settings.showCacheMissNotices;
 
@@ -442,6 +509,7 @@ export class SettingsManager {
 			} else {
 				delete settings.skills;
 			}
+			migrated = true;
 		}
 
 		// Migrate retry.maxDelayMs -> retry.provider.maxRetryDelayMs
@@ -464,11 +532,12 @@ export class SettingsManager {
 					...(providerSettings ?? {}),
 					maxRetryDelayMs: retrySettings.maxDelayMs,
 				};
+				migrated = true;
 			}
 			delete retrySettings.maxDelayMs;
 		}
 
-		return settings as Settings;
+		return { settings: settings as Settings, migrated };
 	}
 
 	/** A copy of the effective settings: global and project settings merged, with overrides. */
@@ -499,13 +568,22 @@ export class SettingsManager {
 
 		if (!trusted) {
 			this.projectSettings = {};
+			this.loadedProjectSettings = {};
+			this.projectGeneration = undefined;
 			this.projectSettingsLoadError = null;
 			this.settings = deepMergeSettings(this.globalSettings, this.projectSettings);
 			return;
 		}
 
-		const projectLoad = SettingsManager.tryLoadFromStorage(this.storage, "project", trusted);
+		const projectLoad = SettingsManager.tryLoadFromStorage(
+			this.storage,
+			"project",
+			trusted,
+			this.settingsPaths.project,
+		);
 		this.projectSettings = projectLoad.settings;
+		this.loadedProjectSettings = structuredClone(projectLoad.settings);
+		this.projectGeneration = computeGeneration(projectLoad.content);
 		this.projectSettingsLoadError = projectLoad.error;
 		if (projectLoad.error) {
 			this.recordError("project", projectLoad.error);
@@ -515,9 +593,11 @@ export class SettingsManager {
 
 	async reload(): Promise<void> {
 		await this.writeQueue;
-		const globalLoad = SettingsManager.tryLoadFromStorage(this.storage, "global");
+		const globalLoad = SettingsManager.tryLoadFromStorage(this.storage, "global", true, this.settingsPaths.global);
 		if (!globalLoad.error) {
 			this.globalSettings = globalLoad.settings;
+			this.loadedGlobalSettings = structuredClone(globalLoad.settings);
+			this.globalGeneration = computeGeneration(globalLoad.content);
 			this.globalSettingsLoadError = null;
 		} else {
 			this.globalSettingsLoadError = globalLoad.error;
@@ -529,9 +609,16 @@ export class SettingsManager {
 		this.modifiedProjectFields.clear();
 		this.modifiedProjectNestedFields.clear();
 
-		const projectLoad = SettingsManager.tryLoadFromStorage(this.storage, "project", this.projectTrusted);
+		const projectLoad = SettingsManager.tryLoadFromStorage(
+			this.storage,
+			"project",
+			this.projectTrusted,
+			this.settingsPaths.project,
+		);
 		if (!projectLoad.error) {
 			this.projectSettings = projectLoad.settings;
+			this.loadedProjectSettings = structuredClone(projectLoad.settings);
+			this.projectGeneration = computeGeneration(projectLoad.content);
 			this.projectSettingsLoadError = null;
 		} else {
 			this.projectSettingsLoadError = projectLoad.error;
@@ -618,10 +705,16 @@ export class SettingsManager {
 		modifiedNestedFields: Map<keyof Settings, Set<string>>,
 	): void {
 		this.storage.withLock(scope, (current) => {
-			const currentFileSettings = current
-				? SettingsManager.migrateSettings(JSON.parse(stripBom(current)) as Record<string, unknown>)
-				: {};
+			const parsed = current ? (JSON.parse(stripBom(current)) as Record<string, unknown>) : {};
+			const { settings: currentFileSettings, migrated } = SettingsManager.migrateSettings(parsed);
 			const mergedSettings: Settings = { ...currentFileSettings };
+
+			const loadedSnapshot = scope === "global" ? this.loadedGlobalSettings : this.loadedProjectSettings;
+			const loadedGeneration = scope === "global" ? this.globalGeneration : this.projectGeneration;
+			// The file changed since load only when its content hash differs. On the common unchanged
+			// path the per-field comparison is skipped, so a fresh save pays no deep-equality cost.
+			const fileChanged = loadedGeneration?.hash !== computeGeneration(current)?.hash;
+
 			for (const field of modifiedFields) {
 				const value = snapshotSettings[field];
 				if (modifiedNestedFields.has(field) && typeof value === "object" && value !== null) {
@@ -630,16 +723,57 @@ export class SettingsManager {
 					const inMemoryNested = value as Record<string, unknown>;
 					const mergedNested = { ...baseNested };
 					for (const nestedKey of nestedModified) {
+						if (
+							fileChanged &&
+							!isDeepStrictEqual(this.nestedValueAt(loadedSnapshot, field, nestedKey), baseNested[nestedKey])
+						) {
+							this.recordConflict(scope, field, nestedKey);
+							continue;
+						}
 						mergedNested[nestedKey] = inMemoryNested[nestedKey];
 					}
 					(mergedSettings as Record<string, unknown>)[field] = mergedNested;
 				} else {
+					if (fileChanged && !isDeepStrictEqual(loadedSnapshot[field], currentFileSettings[field])) {
+						this.recordConflict(scope, field);
+						continue;
+					}
 					(mergedSettings as Record<string, unknown>)[field] = value;
+				}
+			}
+
+			// Before the first migration of a file, keep one `.bak` of the pre-migration bytes.
+			if (migrated) {
+				const path = this.settingsPaths[scope];
+				if (path) {
+					try {
+						copyFileSync(path, `${path}.bak`);
+					} catch (error) {
+						this.recordError(
+							scope,
+							new Error(
+								`Failed to back up ${path} before migration: ${error instanceof Error ? error.message : String(error)}`,
+							),
+						);
+					}
 				}
 			}
 
 			return JSON.stringify(mergedSettings, null, 2);
 		});
+	}
+
+	private nestedValueAt(settings: Settings, field: keyof Settings, nestedKey: string): unknown {
+		const value = settings[field];
+		return typeof value === "object" && value !== null ? (value as Record<string, unknown>)[nestedKey] : undefined;
+	}
+
+	private recordConflict(scope: SettingsScope, field: keyof Settings, nestedKey?: string): void {
+		const name = nestedKey ? `${String(field)}.${nestedKey}` : String(field);
+		this.recordError(
+			scope,
+			new Error(`Settings field "${name}" changed on disk since load; keeping the on-disk value.`),
+		);
 	}
 
 	private save(): void {
