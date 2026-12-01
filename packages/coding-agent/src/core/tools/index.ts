@@ -10,6 +10,12 @@ export {
 	createLocalBashOperations,
 } from "./bash.ts";
 export {
+	allToolNames,
+	BUILTIN_TOOL_APPROVALS,
+	type BuiltinToolApproval,
+	type ToolName,
+} from "./builtin-tools.ts";
+export {
 	createEditTool,
 	createEditToolDefinition,
 	type EditOperations,
@@ -82,6 +88,7 @@ export {
 import type { AgentTool } from "@openzenhq/pi-agent-core";
 import type { ToolDefinition } from "../extensions/types.ts";
 import { type BashToolOptions, createBashTool, createBashToolDefinition } from "./bash.ts";
+import type { ToolName } from "./builtin-tools.ts";
 import { createEditTool, createEditToolDefinition, type EditToolOptions } from "./edit.ts";
 import { createFindTool, createFindToolDefinition, type FindToolOptions } from "./find.ts";
 import { createGrepTool, createGrepToolDefinition, type GrepToolOptions } from "./grep.ts";
@@ -92,17 +99,6 @@ import { createWriteTool, createWriteToolDefinition, type WriteToolOptions } fro
 
 export type Tool = AgentTool<any>;
 export type ToolDef = ToolDefinition<any, any>;
-export type ToolName = "read" | "bash" | "powershell" | "edit" | "write" | "grep" | "find" | "ls";
-export const allToolNames: Set<ToolName> = new Set([
-	"read",
-	"bash",
-	"powershell",
-	"edit",
-	"write",
-	"grep",
-	"find",
-	"ls",
-]);
 
 export interface ToolsOptions {
 	read?: ReadToolOptions;
