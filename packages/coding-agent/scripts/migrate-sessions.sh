@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 #
-# Migrate sessions from ~/.pi/agent/*.jsonl to proper session directories.
+# Migrate sessions from <agent dir>/*.jsonl to proper session directories.
 # This fixes sessions created by the bug in v0.30.0 where sessions were
-# saved to ~/.pi/agent/ instead of ~/.pi/agent/sessions/<encoded-cwd>/.
+# saved to <agent dir>/ instead of <agent dir>/sessions/<encoded-cwd>/.
+#
+# The agent directory is resolved like the CLI resolves it:
+# OPENZEN_CODING_AGENT_DIR, then <OPENZEN_CONFIG_DIR>/agent, then ~/.openzen/agent.
 #
 # Usage: ./migrate-sessions.sh [--dry-run]
 #
 
 set -e
 
-AGENT_DIR="${PI_AGENT_DIR:-$HOME/.pi/agent}"
+AGENT_DIR="${OPENZEN_CODING_AGENT_DIR:-${OPENZEN_CONFIG_DIR:-$HOME/.openzen}/agent}"
 DRY_RUN=false
 
 if [[ "$1" == "--dry-run" ]]; then
