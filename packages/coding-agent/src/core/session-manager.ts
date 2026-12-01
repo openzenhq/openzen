@@ -38,7 +38,9 @@ import {
 	createCompactionSummaryMessage,
 	createCustomMessage,
 } from "./messages.ts";
-export const CURRENT_SESSION_VERSION = 3;
+import { CURRENT_SESSION_VERSION } from "./session-versions.ts";
+
+export { CURRENT_SESSION_VERSION };
 
 export interface SessionHeader {
 	type: "session";
