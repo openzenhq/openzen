@@ -1,8 +1,19 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, closeSync, fsyncSync, openSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	closeSync,
+	fsyncSync,
+	lstatSync,
+	openSync,
+	readlinkSync,
+	renameSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import type { FileHandle } from "node:fs/promises";
 import { chmod, open, rename, rm, stat } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 
 const RENAME_RETRY_BUDGET_MS = 2_000;
 const RENAME_RETRY_INITIAL_MS = 5;
@@ -33,6 +44,28 @@ function errnoCode(error: unknown): string | undefined {
 
 function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Resolve a symlinked target to the file it names. Atomic publish renames over the path it is given;
+ * renaming over a symlink would replace the link and leave its target stale. Follow existing links
+ * (including a dangling final target) so the link keeps pointing at the updated file.
+ */
+export function resolvePublishTargetPath(filePath: string): string {
+	let current = filePath;
+	for (let depth = 0; depth < 40; depth++) {
+		let stats: ReturnType<typeof lstatSync>;
+		try {
+			stats = lstatSync(current);
+		} catch (error) {
+			if (errnoCode(error) === "ENOENT") return current;
+			throw error;
+		}
+		if (!stats.isSymbolicLink()) return current;
+		const link = readlinkSync(current);
+		current = resolve(dirname(current), link);
+	}
+	throw new Error(`Too many symbolic links while resolving ${filePath}`);
 }
 
 // Atomics.wait is the only portable blocking sleep in Node. The synchronous publish path uses it
@@ -71,6 +104,18 @@ export interface ReplaceFileSyncDeps {
 	remove(path: string): void;
 	now(): number;
 	isWindows: boolean;
+}
+
+/** Options for the synchronous publish path. */
+export interface ReplaceFileSyncOptions {
+	/**
+	 * Move the old target aside when the rename keeps failing with `EPERM`/`EEXIST`.
+	 * Default true for private state. Session files disable it: a move-aside briefly removes the
+	 * target path and a crash between the two renames leaves no discoverable session file.
+	 */
+	allowMoveAside?: boolean;
+	/** Total retry budget for transient Windows rename errors. Defaults to 2 seconds. */
+	retryBudgetMs?: number;
 }
 
 const defaultReplaceSyncDeps: ReplaceFileSyncDeps = {
@@ -199,8 +244,11 @@ export function replaceFileAtomicallySync(
 	tempPath: string,
 	targetPath: string,
 	deps: ReplaceFileSyncDeps = defaultReplaceSyncDeps,
+	options: ReplaceFileSyncOptions = {},
 ): void {
-	const deadline = deps.now() + RENAME_RETRY_BUDGET_MS;
+	const retryBudgetMs = options.retryBudgetMs ?? RENAME_RETRY_BUDGET_MS;
+	const allowMoveAside = options.allowMoveAside ?? true;
+	const deadline = deps.now() + retryBudgetMs;
 	for (let failures = 0; ; failures++) {
 		try {
 			deps.rename(tempPath, targetPath);
@@ -214,7 +262,7 @@ export function replaceFileAtomicallySync(
 					continue;
 				}
 			}
-			if (code === "EPERM" || code === "EEXIST") {
+			if (allowMoveAside && (code === "EPERM" || code === "EEXIST")) {
 				moveAsideAndReplaceSync(tempPath, targetPath, error, deps);
 				return;
 			}
@@ -232,6 +280,14 @@ export interface WriteFileOptions {
 	replace?: (tempPath: string, targetPath: string) => Promise<void>;
 	/** Publish seam for the synchronous variant; defaults to {@link replaceFileAtomicallySync}. */
 	replaceSync?: (tempPath: string, targetPath: string) => void;
+	/**
+	 * Synchronous variant only: move the old target aside on persistent `EPERM`/`EEXIST`.
+	 * Private state sets this to false so a crash or kill cannot leave the published path missing.
+	 * W2 production uses the synchronous variant; the async form is a non-production utility.
+	 */
+	allowMoveAside?: boolean;
+	/** Synchronous variant only: transient Windows rename retry budget. Defaults to 2 seconds. */
+	retryBudgetMs?: number;
 }
 
 async function resolveTargetMode(filePath: string, options?: WriteFileOptions): Promise<number> {
@@ -300,51 +356,67 @@ export function fsyncParentDirectorySync(filePath: string): void {
  * reader never observes a half-written file and a failed write leaves the destination untouched.
  * The temp is created with the resolved mode and `chmod`ed to that exact mode before publishing, so
  * an aggressive umask cannot narrow private-state files below their intended permissions.
+ *
+ * W2 production uses {@link writeFileAtomicallySync}; this async form has no production caller and
+ * is kept as a utility.
  */
 export async function writeFileAtomically(
 	filePath: string,
-	content: string,
+	content: string | Uint8Array,
 	options?: WriteFileOptions,
 ): Promise<void> {
-	const mode = await resolveTargetMode(filePath, options);
-	const tempPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
+	const targetPath = resolvePublishTargetPath(filePath);
+	const mode = await resolveTargetMode(targetPath, options);
+	const tempPath = `${targetPath}.${process.pid}.${randomUUID()}.tmp`;
 	let removeTemp = false;
 	try {
 		const handle = await open(tempPath, "wx", mode);
 		removeTemp = true;
 		try {
-			await handle.writeFile(content, "utf8");
+			await handle.writeFile(content, typeof content === "string" ? "utf8" : undefined);
 			await handle.sync();
 		} finally {
 			await handle.close();
 		}
 		await chmod(tempPath, mode);
-		await (options?.replace ?? replaceFileAtomically)(tempPath, filePath);
+		await (options?.replace ?? replaceFileAtomically)(tempPath, targetPath);
 		removeTemp = false;
 	} finally {
 		if (removeTemp) {
 			await rm(tempPath, { force: true }).catch(() => {});
 		}
 	}
-	await fsyncParentDirectory(filePath);
+	await fsyncParentDirectory(targetPath);
 }
 
 /** Synchronous sibling of {@link writeFileAtomically} with the same retry and move-aside. */
-export function writeFileAtomicallySync(filePath: string, content: string, options?: WriteFileOptions): void {
-	const mode = resolveTargetModeSync(filePath, options);
-	const tempPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
+export function writeFileAtomicallySync(
+	filePath: string,
+	content: string | Uint8Array,
+	options?: WriteFileOptions,
+): void {
+	const targetPath = resolvePublishTargetPath(filePath);
+	const mode = resolveTargetModeSync(targetPath, options);
+	const tempPath = `${targetPath}.${process.pid}.${randomUUID()}.tmp`;
 	let removeTemp = false;
 	try {
 		const fd = openSync(tempPath, "wx", mode);
 		removeTemp = true;
 		try {
-			writeFileSync(fd, content, "utf8");
+			writeFileSync(fd, content, typeof content === "string" ? "utf8" : undefined);
 			fsyncSync(fd);
 		} finally {
 			closeSync(fd);
 		}
 		chmodSync(tempPath, mode);
-		(options?.replaceSync ?? replaceFileAtomicallySync)(tempPath, filePath);
+		const replaceSync =
+			options?.replaceSync ??
+			((source: string, target: string) =>
+				replaceFileAtomicallySync(source, target, undefined, {
+					allowMoveAside: options?.allowMoveAside,
+					retryBudgetMs: options?.retryBudgetMs,
+				}));
+		replaceSync(tempPath, targetPath);
 		removeTemp = false;
 	} finally {
 		if (removeTemp) {
@@ -355,5 +427,5 @@ export function writeFileAtomicallySync(filePath: string, content: string, optio
 			}
 		}
 	}
-	fsyncParentDirectorySync(filePath);
+	fsyncParentDirectorySync(targetPath);
 }
