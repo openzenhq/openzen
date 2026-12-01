@@ -1,11 +1,15 @@
 import type { AgentSessionRuntimeDiagnostic } from "./agent-session-services.ts";
-import type { SettingsManager } from "./settings-manager.ts";
+import type { SettingsError, SettingsManager } from "./settings-manager.ts";
 
-export function collectSettingsDiagnostics(settingsManager: SettingsManager): AgentSessionRuntimeDiagnostic[] {
-	return settingsManager.drainErrors().map(({ scope, path, error }) => ({
+export function settingsErrorToDiagnostic({ scope, path, error }: SettingsError): AgentSessionRuntimeDiagnostic {
+	return {
 		type: "warning",
 		message: path ? `Invalid settings file ${path}: ${error.message}` : `Invalid ${scope} settings: ${error.message}`,
-	}));
+	};
+}
+
+export function collectSettingsDiagnostics(settingsManager: SettingsManager): AgentSessionRuntimeDiagnostic[] {
+	return settingsManager.drainErrors().map(settingsErrorToDiagnostic);
 }
 
 /**
