@@ -67,6 +67,8 @@ describe("session append linearity", () => {
 		const session = SessionManager.create(dir, sessionDir);
 		const file = session.getSessionFile()!;
 
+		// The file is created lazily on the first conversation entry.
+		session.appendMessage({ role: "user", content: "seed", timestamp: Date.now() });
 		const inodeAfterCreate = statSync(file).ino;
 		for (let i = 0; i < 500; i++) {
 			session.appendMessage({ role: "user", content: `msg-${i}`, timestamp: Date.now() });
