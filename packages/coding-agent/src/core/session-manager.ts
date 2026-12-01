@@ -11,7 +11,7 @@ import {
 	type UserMessage,
 	uuidv7,
 } from "@openzenhq/pi-ai";
-import { randomUUID } from "crypto";
+import { createHash, type Hash, randomUUID } from "crypto";
 import {
 	closeSync,
 	createReadStream,
@@ -19,10 +19,10 @@ import {
 	mkdirSync,
 	openSync,
 	readdirSync,
+	readFileSync,
 	readSync,
 	type Stats,
 	statSync,
-	writeFileSync,
 } from "fs";
 import { readdir, stat } from "fs/promises";
 import { basename, join, resolve } from "path";
@@ -46,7 +46,13 @@ import {
 } from "./session-loader.ts";
 export { loadEntriesFromFile, loadSessionFile };
 
-import { SessionSizeMismatchError, SessionStorage, type SessionStorageDeps } from "./session-storage.ts";
+import { SESSION_LOCK_MAX_WAIT_MS, withSessionLockSync } from "./session-lock.ts";
+import {
+	type SessionFileState,
+	SessionSizeMismatchError,
+	SessionStorage,
+	type SessionStorageDeps,
+} from "./session-storage.ts";
 import { CURRENT_SESSION_VERSION } from "./session-versions.ts";
 
 export { CURRENT_SESSION_VERSION };
@@ -965,9 +971,15 @@ export class SessionManager {
 	private storage: SessionStorage | undefined;
 	private storageDeps: Partial<SessionStorageDeps>;
 	private loadedFileSize: number | undefined;
+	private loadedFileState: SessionFileState | undefined;
+	private loadedContentHasher: Hash | undefined;
 	private malformedRecords = 0;
 	private pendingTornRepair = false;
 	private loaderOptions: SessionLoaderOptions;
+	/** Warnings raised before a host installs setWarningHandler (e.g. during SessionManager.open). */
+	private pendingWarnings: string[] = [];
+	/** The loader repaired the file, but the canonical rewrite could not be published. */
+	private pendingCanonicalRewrite = false;
 
 	private constructor(
 		cwd: string,
@@ -1005,12 +1017,28 @@ export class SessionManager {
 	private _setSessionFile(sessionFile: string, preloadedFileEntries?: FileEntry[]): void {
 		this.sessionFile = resolvePath(sessionFile);
 		if (existsSync(this.sessionFile)) {
-			const result = preloadedFileEntries
-				? { entries: preloadedFileEntries, malformedRecords: 0, needsRewrite: false, deferredTornRepair: false }
-				: loadSessionFile(this.sessionFile, this.loaderOptions);
+			let result: ReturnType<typeof loadSessionFile>;
+			if (preloadedFileEntries) {
+				const stats = statSync(this.sessionFile);
+				result = {
+					entries: preloadedFileEntries,
+					malformedRecords: 0,
+					needsRewrite: false,
+					deferredTornRepair: false,
+					fileSize: stats.size,
+					fileState: { size: stats.size, dev: stats.dev, ino: stats.ino, mtimeMs: stats.mtimeMs },
+					contentHasher: createHash("sha256").update(readFileSync(this.sessionFile)),
+				};
+			} else {
+				result = loadSessionFile(this.sessionFile, this.loaderOptions);
+			}
 			this.malformedRecords = result.malformedRecords;
 			this.pendingTornRepair = result.deferredTornRepair;
-			this.loadedFileSize = statSync(this.sessionFile).size;
+			// The loader reports the exact size and state its entries describe, so an append by another
+			// process after the load is a conflict the next rewrite adopts instead of overwriting.
+			this.loadedFileSize = result.fileSize;
+			this.loadedFileState = result.fileState;
+			this.loadedContentHasher = result.contentHasher;
 
 			// If file was empty, initialize it with a valid session header. If it was
 			// non-empty but did not parse as a pi session, fail without modifying it.
@@ -1028,7 +1056,19 @@ export class SessionManager {
 
 			this._loadEntries(result.entries);
 			if (result.needsRewrite) {
-				this._rewriteFile();
+				// The loader already repaired and fsynced the file. The canonical rewrite is a
+				// clean-up publish; an external holder must not turn a successful repair into a
+				// failed open. Keep the repaired entries and retry on the next rewrite.
+				try {
+					this._rewriteFile();
+				} catch (error) {
+					this.pendingCanonicalRewrite = true;
+					this._warn(
+						`Session file was repaired, but the canonical rewrite could not be published: ${
+							error instanceof Error ? error.message : String(error)
+						}. It will be retried on the next rewrite.`,
+					);
+				}
 			}
 			this.flushed = true;
 		} else {
@@ -1036,6 +1076,8 @@ export class SessionManager {
 			this.newSession();
 			this.sessionFile = explicitPath; // preserve explicit path from --session flag
 			this.loadedFileSize = 0;
+			this.loadedFileState = undefined;
+			this.loadedContentHasher = undefined;
 		}
 	}
 
@@ -1109,27 +1151,45 @@ export class SessionManager {
 	private _rewriteFile(): void {
 		if (!this.persist || !this.sessionFile) return;
 
-		let expectedSize = this.loadedFileSize ?? 0;
+		// A deferred torn tail must never be dropped by a canonical rewrite: retry it first and fail
+		// the rewrite if the backup still cannot be taken. The bytes stay on disk either way.
+		this._retryPendingTornRepair();
+
+		let expected = this.expectedFileState();
 		for (let attempt = 1; attempt <= 3; attempt++) {
 			const content = this.fileEntries.map((entry) => `${JSON.stringify(entry)}\n`).join("");
 			try {
-				this.getStorage().rewrite(content, expectedSize);
+				this.loadedFileState = this.getStorage().rewrite(content, expected);
 				this.loadedFileSize = Buffer.byteLength(content, "utf8");
+				this.loadedContentHasher = createHash("sha256").update(content);
+				this.pendingCanonicalRewrite = false;
 				return;
 			} catch (error) {
 				if (!(error instanceof SessionSizeMismatchError)) {
 					throw error;
 				}
-				// A concurrent writer appended since the load: adopt its entries and retry, or move
-				// to a sibling after three conflicts so neither set of entries is lost.
+				// A concurrent writer changed the file since the load: adopt its entries and retry, or
+				// move to a sibling after three conflicts so neither set of entries is lost.
 				if (attempt === 3) {
 					this._moveToSibling();
 					return;
 				}
-				expectedSize = error.actualSize;
 				this._adoptForeignEntries();
+				expected = this.expectedFileState();
 			}
 		}
+	}
+
+	/** The rewrite precondition: the exact state the in-memory entries were loaded from. */
+	private expectedFileState(): number | SessionFileState {
+		if (this.loadedFileState === undefined) return this.loadedFileSize ?? 0;
+		return {
+			size: this.loadedFileSize ?? this.loadedFileState.size,
+			dev: this.loadedFileState.dev,
+			ino: this.loadedFileState.ino,
+			mtimeMs: this.loadedFileState.mtimeMs,
+			hash: this.loadedContentHasher?.copy().digest("hex"),
+		};
 	}
 
 	/** Rewrite the session file from the current in-memory entries (repair, migration, branch). */
@@ -1137,11 +1197,30 @@ export class SessionManager {
 		this._rewriteFile();
 	}
 
+	/**
+	 * Re-read the file while holding the session lock, repair a torn tail if one appeared, and adopt
+	 * every foreign entry. A still-deferred repair aborts the rewrite, because publishing our content
+	 * would discard the raw tail. The loader's exact post-repair state becomes the next CAS baseline;
+	 * the stale size from the failed attempt must not be reused after a repair changed the file.
+	 */
 	private _adoptForeignEntries(): void {
 		if (!this.sessionFile) return;
-		const diskEntries = loadEntriesFromFile(this.sessionFile);
+		const sessionFile = this.sessionFile;
+		const result = withSessionLockSync(
+			sessionFile,
+			() => loadSessionFile(sessionFile, { ...this.loaderOptions, lockHeld: true }),
+			{ maxWaitMs: SESSION_LOCK_MAX_WAIT_MS },
+		);
+		if (result.deferredTornRepair) {
+			throw new Error(`Cannot rewrite ${sessionFile}: the torn-tail repair is still deferred`);
+		}
+		this.pendingTornRepair = false;
+		this.loadedFileSize = result.fileSize;
+		this.loadedFileState = result.fileState;
+		this.loadedContentHasher = result.contentHasher;
+
 		const knownIds = new Set(this.fileEntries.map((entry) => entry.id));
-		const foreign = diskEntries.filter(
+		const foreign = result.entries.filter(
 			(entry): entry is SessionEntry => entry.type !== "session" && !knownIds.has(entry.id),
 		);
 		if (foreign.length === 0) return;
@@ -1180,13 +1259,17 @@ export class SessionManager {
 		this.sessionId = newSessionId;
 		this.sessionFile = newPath;
 		this.loadedFileSize = 0;
+		this.loadedFileState = undefined;
+		this.loadedContentHasher = undefined;
 		this.storage?.close();
 		this.storage = undefined;
 		this._buildIndex();
 
 		const content = this.fileEntries.map((entry) => `${JSON.stringify(entry)}\n`).join("");
-		this.getStorage().rewrite(content, 0);
+		this.loadedFileState = this.getStorage().rewrite(content, 0);
 		this.loadedFileSize = Buffer.byteLength(content, "utf8");
+		this.loadedContentHasher = createHash("sha256").update(content);
+		this.pendingCanonicalRewrite = false;
 		this.flushed = true;
 	}
 
@@ -1199,6 +1282,23 @@ export class SessionManager {
 	dispose(): void {
 		this.storage?.close();
 		this.storage = undefined;
+	}
+
+	/** Route non-fatal storage warnings (e.g. the sameFile fallback) to the host, replaying pending ones. */
+	setWarningHandler(handler: (message: string) => void): void {
+		this.storageDeps.onWarning = handler;
+		this.storage?.setWarningHandler(handler);
+		for (const message of this.pendingWarnings.splice(0)) {
+			handler(message);
+		}
+	}
+
+	private _warn(message: string): void {
+		if (this.storageDeps.onWarning) {
+			this.storageDeps.onWarning(message);
+			return;
+		}
+		this.pendingWarnings.push(message);
 	}
 
 	private getStorage(): SessionStorage {
@@ -1254,8 +1354,20 @@ export class SessionManager {
 	 */
 	private _retryPendingTornRepair(): void {
 		if (!this.pendingTornRepair || !this.sessionFile) return;
-		repairTornTail(this.sessionFile, this.loaderOptions);
+		const repair = repairTornTail(this.sessionFile, {
+			...this.loaderOptions,
+			lockMaxWaitMs: SESSION_LOCK_MAX_WAIT_MS,
+		});
 		this.pendingTornRepair = false;
+		this.storage?.clearRepairRequired();
+		// Only a real repair changes what the in-memory entries describe. A file that already ends
+		// cleanly (possibly with foreign appends) keeps the load-time baseline, so the next rewrite
+		// detects those appends instead of overwriting them.
+		if (repair.repaired) {
+			this.loadedFileSize = repair.fileSize;
+			this.loadedFileState = repair.fileState;
+			this.loadedContentHasher = repair.contentHasher;
+		}
 	}
 
 	_persist(entry: SessionEntry): void {
@@ -1265,13 +1377,16 @@ export class SessionManager {
 		if (!this.flushed) {
 			if (!this._hasConversation()) return;
 			const content = this.fileEntries.map((e) => `${JSON.stringify(e)}\n`).join("");
-			this.getStorage().append(content);
+			this.loadedFileState = this.getStorage().append(content);
 			this.flushed = true;
 			this.loadedFileSize = Buffer.byteLength(content, "utf8");
+			this.loadedContentHasher = createHash("sha256").update(content);
 		} else {
 			const record = `${JSON.stringify(entry)}\n`;
-			this.getStorage().append(record);
+			this.loadedFileState = this.getStorage().append(record);
 			this.loadedFileSize = (this.loadedFileSize ?? 0) + Buffer.byteLength(record, "utf8");
+			// Keep the expected digest in lockstep with our own append.
+			this.loadedContentHasher?.update(record);
 		}
 	}
 
@@ -1283,6 +1398,10 @@ export class SessionManager {
 		try {
 			this._persist(entry);
 		} catch (error) {
+			// A lock failure after the retry budget or a write failure must not be silent: the
+			// message was rolled back and will not be in the session file.
+			this._warn(`Failed to persist session entry: ${error instanceof Error ? error.message : String(error)}`);
+			if (this.storage?.requiresRepair()) this.pendingTornRepair = true;
 			// Keep memory in line with the file: an entry that was not written must not become the
 			// parent of later entries, or the file would hold entries pointing to a missing parent.
 			this.fileEntries.pop();
@@ -1614,6 +1733,11 @@ export class SessionManager {
 		return this.malformedRecords;
 	}
 
+	/** True when the loader repaired the file but the canonical rewrite is still pending. */
+	hasPendingCanonicalRewrite(): boolean {
+		return this.pendingCanonicalRewrite;
+	}
+
 	/**
 	 * Get all session entries (excludes header). Returns a shallow copy.
 	 * The session is append-only: use appendXXX() to add entries, branch() to
@@ -1815,6 +1939,8 @@ export class SessionManager {
 			this.sessionId = newSessionId;
 			this.sessionFile = newSessionFile;
 			this.loadedFileSize = 0;
+			this.loadedFileState = undefined;
+			this.loadedContentHasher = undefined;
 			this._buildIndex();
 
 			// Use the same rule as _persist(): write now if the branched path already
@@ -1881,32 +2007,22 @@ export class SessionManager {
 	): SessionManager {
 		const resolvedPath = resolvePath(path);
 		let header: SessionHeader | null = null;
-		let preloadedFileEntries: FileEntry[] | undefined;
 		if (cwdOverride === undefined && existsSync(resolvedPath)) {
 			try {
 				header = readSessionHeader(resolvedPath);
 			} catch (error) {
 				if (!(error instanceof SessionHeaderScanLimitError)) throw error;
-				// The bounded scan is only a discovery optimization. A full load remains
-				// authoritative for legacy files with very large headers or prefixes.
-				preloadedFileEntries = loadEntriesFromFile(resolvedPath);
-				const firstEntry = preloadedFileEntries[0];
+				// The bounded scan is only a discovery optimization. Read the first record read-only for
+				// the cwd; _setSessionFile then loads the file normally so its repair result is kept.
+				const scanEntries = loadEntriesFromFile(resolvedPath);
+				const firstEntry = scanEntries[0];
 				header = firstEntry?.type === "session" ? firstEntry : null;
 			}
 		}
 		const cwd = cwdOverride ?? (header ? getSessionHeaderCwd(header) : undefined) ?? process.cwd();
 		// If no sessionDir provided, derive from file's parent directory
 		const dir = sessionDir ? normalizePath(sessionDir) : resolve(resolvedPath, "..");
-		return new SessionManager(
-			cwd,
-			dir,
-			resolvedPath,
-			true,
-			undefined,
-			preloadedFileEntries,
-			storageDeps,
-			loaderOptions,
-		);
+		return new SessionManager(cwd, dir, resolvedPath, true, undefined, undefined, storageDeps, loaderOptions);
 	}
 
 	/**
@@ -1977,19 +2093,13 @@ export class SessionManager {
 			cwd: resolvedTargetCwd,
 			parentSession: resolvedSourcePath,
 		};
-		// Write the header and all non-header entries through one fd. Reopening the file per entry
-		// is slow where open/close is expensive (e.g. filesystem security monitors).
-		const fd = openSync(newSessionFile, "wx");
-		try {
-			writeFileSync(fd, `${JSON.stringify(newHeader)}\n`);
-			for (const entry of sourceEntries) {
-				if (entry.type !== "session") {
-					writeFileSync(fd, `${JSON.stringify(entry)}\n`);
-				}
-			}
-		} finally {
-			closeSync(fd);
-		}
+		// Publish the fork through the staged rewrite path: a reader sees the old (absent) file or the
+		// complete new one, and a failed write leaves no temp or partial session behind.
+		const content = [
+			`${JSON.stringify(newHeader)}\n`,
+			...sourceEntries.filter((entry) => entry.type !== "session").map((entry) => `${JSON.stringify(entry)}\n`),
+		].join("");
+		new SessionStorage(newSessionFile).rewrite(content, 0);
 
 		return new SessionManager(resolvedTargetCwd, dir, newSessionFile, true);
 	}
