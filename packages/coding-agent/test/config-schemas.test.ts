@@ -1,9 +1,11 @@
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Compile } from "typebox/compile";
 import { afterEach, describe, expect, it } from "vitest";
-import { renderConfigSchemas } from "../scripts/generate-schemas.ts";
+import { checkRenderedSchemas, renderConfigSchemas } from "../scripts/generate-schemas.ts";
 import { APP_NAME } from "../src/config.ts";
 import { KeybindingsManager } from "../src/core/keybindings.ts";
 import { ModelConfig } from "../src/core/model-config.ts";
@@ -45,6 +47,35 @@ describe("generated configuration schemas", () => {
 				`${relativePath} is stale; run npm run generate:schemas`,
 			).toBe(expected);
 		}
+	});
+
+	it("reports stale and missing schema artifacts without writing", () => {
+		const rendered = new Map([
+			["schemas/settings.schema.json", "new"],
+			["schemas/models.schema.json", "{}"],
+		]);
+		const read = (path: string) => {
+			if (path.endsWith("settings.schema.json")) return "old";
+			throw new Error("ENOENT");
+		};
+		expect(checkRenderedSchemas(rendered, read)).toEqual([
+			"schemas/settings.schema.json: stale",
+			"schemas/models.schema.json: missing",
+		]);
+	});
+
+	it("passes the generate:schemas --check CLI", () => {
+		const result = spawnSync(
+			process.execPath,
+			[
+				"--import",
+				new URL("../src/experimental/source-resolver.ts", import.meta.url).href,
+				"scripts/generate-schemas.ts",
+				"--check",
+			],
+			{ cwd: fileURLToPath(new URL("..", import.meta.url)), encoding: "utf8" },
+		);
+		expect(result.status).toBe(0);
 	});
 
 	it("preserves editor guidance in the generated theme schema", () => {

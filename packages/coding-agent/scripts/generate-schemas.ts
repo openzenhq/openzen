@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ProviderCompatSchema } from "@openzenhq/pi-ai/providers/compat-schema";
@@ -158,6 +158,37 @@ function generateSchemas(): void {
 	}
 }
 
+/**
+ * Compare rendered artifacts with the files on disk without writing. A read
+ * failure is reported as missing, never swallowed as a pass.
+ */
+export function checkRenderedSchemas(
+	rendered: ReadonlyMap<string, string>,
+	readFile: (relativePath: string) => string,
+): string[] {
+	const problems: string[] = [];
+	for (const [relativePath, content] of rendered) {
+		let existing: string;
+		try {
+			existing = readFile(relativePath);
+		} catch {
+			problems.push(`${relativePath}: missing`);
+			continue;
+		}
+		if (existing !== content) problems.push(`${relativePath}: stale`);
+	}
+	return problems;
+}
+
+function checkSchemas(): void {
+	const problems = checkRenderedSchemas(renderConfigSchemas(), (relativePath) =>
+		readFileSync(resolve(packageDirectory, relativePath), "utf-8"),
+	);
+	for (const problem of problems) console.error(problem);
+	if (problems.length > 0) process.exitCode = 1;
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-	generateSchemas();
+	if (process.argv.includes("--check")) checkSchemas();
+	else generateSchemas();
 }
