@@ -343,6 +343,8 @@ export interface AgentSessionConfig {
 	extensionRunnerRef?: { current?: ExtensionRunner };
 	/** Session start event metadata emitted when extensions bind to this runtime. */
 	sessionStartEvent?: SessionStartEvent;
+	/** Non-fatal persistence warnings (skipped backups, storage fallbacks) for the host to surface. */
+	onWarning?: (message: string) => void;
 }
 
 export interface ExtensionBindings {
@@ -554,6 +556,7 @@ export class AgentSession {
 	private _agentDir: string;
 	/** Per-session workspace backup store, rebuilt with the tools on each `_buildRuntime`. */
 	private _workspaceBackupStore: WorkspaceBackupStore | undefined;
+	private readonly _onWarning: ((message: string) => void) | undefined;
 
 	constructor(config: AgentSessionConfig) {
 		this.agent = config.agent;
@@ -581,6 +584,9 @@ export class AgentSession {
 		this._excludedTools = config.excludedToolNames ? createToolNameMatcher(config.excludedToolNames) : undefined;
 		this._baseToolsOverride = config.baseToolsOverride;
 		this._sessionStartEvent = config.sessionStartEvent ?? { type: "session_start", reason: "startup" };
+		this._onWarning = config.onWarning;
+		// Route storage warnings (sameFile fallback) through the same sink as backup warnings.
+		if (this._onWarning) this.sessionManager.setWarningHandler(this._onWarning);
 
 		// Always subscribe to agent events for internal handling
 		// (session persistence, extensions, auto-compaction, retry logic)
@@ -3853,6 +3859,7 @@ export class AgentSession {
 		const workspaceBackupStore = new WorkspaceBackupStore({
 			agentDir: this._agentDir,
 			sessionId: this.sessionManager.getSessionId(),
+			onWarning: this._onWarning,
 		});
 		this._workspaceBackupStore = workspaceBackupStore;
 		const baseToolDefinitions = this._baseToolsOverride

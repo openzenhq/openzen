@@ -103,6 +103,8 @@ export interface CreateAgentSessionOptions {
 	settingsManager?: SettingsManager;
 	/** Session start event metadata for extension runtime startup. */
 	sessionStartEvent?: SessionStartEvent;
+	/** Non-fatal persistence warnings (skipped backups, storage fallbacks) for the host to surface. */
+	onWarning?: (message: string) => void;
 }
 
 /** Result from createAgentSession */
@@ -470,6 +472,7 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 		excludedToolNames,
 		extensionRunnerRef,
 		sessionStartEvent: options.sessionStartEvent,
+		onWarning: options.onWarning,
 	});
 
 	const extensionsResult = resourceLoader.getExtensions();
