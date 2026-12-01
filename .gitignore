@@ -45,7 +45,7 @@ packages/env/bin/
 packages/env/daemon/target/
 todo.md
 plans/
-# Local design docs (superpowers specs/plans) — keep out of the published tree
+# Local design docs (superpowers specs/plans and architecture ADRs) — keep out of the published tree
 /docs/
 .openzen/hf-sessions/
 .openzen/hf-sessions-backup/
