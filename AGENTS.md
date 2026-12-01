@@ -37,6 +37,7 @@ User-visible identity comes from `packages/coding-agent/src/config.ts`: `APP_NAM
 
 - Messages, usage text, and tests use `APP_NAME` and `CONFIG_DIR_NAME`, never the literal `openzen` or `.openzen`.
 - Feature URLs (version check, remote model catalog, shared sessions, managed installer, changelog) derive from `SITE_URL`.
+- Static JSON that editors read directly carries a literal `$schema` URL: the bundled theme JSON files. Update that URL together with `SITE_URL`; runtime code and generated schemas derive from `SITE_URL`.
 - Provider attribution and the `User-Agent` product name live in `packages/ai/src/utils/identity.ts`.
 - Internal packages use the `@openzenhq/` scope with their original `pi-` names; only `openzen` is published, so those names never reach npm. Extensions may import either that scope or the upstream `@earendil-works/` alias, which the extension loader maps to the same bundled modules.
 
@@ -66,7 +67,7 @@ User-visible identity comes from `packages/coding-agent/src/config.ts`: `APP_NAM
 - Hydrate/update locally with `npm install --ignore-scripts`; clean/CI-style with `npm ci --ignore-scripts`. Don't run lifecycle scripts unless the user asks.
 - If dep metadata changes, refresh `package-lock.json` with `npm install --package-lock-only --ignore-scripts`.
 - If `packages/coding-agent/install-lock/` needs regen, run `node scripts/generate-coding-agent-install-lock.mjs` (verify with `--check` or `npm run check`). New deps with lifecycle scripts require review and an explicit allowlist entry in that script; never add one silently.
-- Pre-commit blocks lockfile commits unless `PI_ALLOW_LOCKFILE_CHANGE=1`. Don't bypass unless the user wants the lockfile change committed.
+- Pre-commit blocks lockfile commits unless `OPENZEN_ALLOW_LOCKFILE_CHANGE=1`. Don't bypass unless the user wants the lockfile change committed.
 
 ## Git
 

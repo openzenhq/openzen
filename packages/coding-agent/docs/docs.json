@@ -36,7 +36,7 @@
               "path": "sessions.md"
             },
             {
-              "title": "Run Pi Safely",
+              "title": "Run OpenZen Safely",
               "path": "security.md"
             },
             {
@@ -77,7 +77,7 @@
           "title": "Customize Pi",
           "items": [
             {
-              "title": "Configure Pi",
+              "title": "Configure OpenZen",
               "path": "configuration.md"
             },
             {
