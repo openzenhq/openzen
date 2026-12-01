@@ -13,7 +13,6 @@ import {
 } from "@openzenhq/pi-ai";
 import { randomUUID } from "crypto";
 import {
-	appendFileSync,
 	closeSync,
 	createReadStream,
 	existsSync,
@@ -38,6 +37,9 @@ import {
 	createCompactionSummaryMessage,
 	createCustomMessage,
 } from "./messages.ts";
+import { loadEntriesFromFile, loadSessionFile, parseSessionEntryLine } from "./session-loader.ts";
+export { loadEntriesFromFile, loadSessionFile };
+
 import { SessionSizeMismatchError, SessionStorage, type SessionStorageDeps } from "./session-storage.ts";
 import { CURRENT_SESSION_VERSION } from "./session-versions.ts";
 
@@ -609,7 +611,6 @@ export function getDefaultSessionDir(cwd: string, agentDir: string = getDefaultA
 	return sessionDir;
 }
 
-const SESSION_READ_BUFFER_SIZE = 1024 * 1024;
 const SESSION_HEADER_READ_BUFFER_SIZE = 4096;
 /** Bound synchronous header discovery while allowing large cwd and custom metadata fields. */
 const MAX_SESSION_HEADER_SCAN_BYTES = 1024 * 1024;
@@ -619,64 +620,6 @@ class SessionHeaderScanLimitError extends Error {
 		super(`Session header exceeds ${MAX_SESSION_HEADER_SCAN_BYTES}-byte scan limit: ${filePath}`);
 		this.name = "SessionHeaderScanLimitError";
 	}
-}
-
-function parseSessionEntryLine(line: string): FileEntry | null {
-	if (!line.trim()) return null;
-	try {
-		return JSON.parse(line) as FileEntry;
-	} catch {
-		// Skip malformed lines
-		return null;
-	}
-}
-
-/** Exported for testing */
-export function loadEntriesFromFile(filePath: string): FileEntry[] {
-	const resolvedFilePath = normalizePath(filePath);
-	if (!existsSync(resolvedFilePath)) return [];
-
-	const entries: FileEntry[] = [];
-	let pending = "";
-	const fd = openSync(resolvedFilePath, "r");
-	try {
-		const decoder = new StringDecoder("utf8");
-		const buffer = Buffer.allocUnsafe(SESSION_READ_BUFFER_SIZE);
-
-		while (true) {
-			const bytesRead = readSync(fd, buffer, 0, buffer.length, null);
-			if (bytesRead === 0) break;
-
-			const text = decoder.write(buffer.subarray(0, bytesRead));
-			// Only the new text is scanned, so a line longer than the read buffer is not rescanned per read.
-			let lineStart = 0;
-			let newlineIndex = text.indexOf("\n", lineStart);
-			while (newlineIndex !== -1) {
-				const entry = parseSessionEntryLine(pending + text.slice(lineStart, newlineIndex));
-				if (entry) entries.push(entry);
-				pending = "";
-				lineStart = newlineIndex + 1;
-				newlineIndex = text.indexOf("\n", lineStart);
-			}
-			pending += text.slice(lineStart);
-		}
-
-		pending += decoder.end();
-		const finalEntry = parseSessionEntryLine(pending);
-		if (finalEntry) entries.push(finalEntry);
-	} finally {
-		closeSync(fd);
-	}
-
-	// Validate session header before repairing the file.
-	if (entries.length === 0) return entries;
-	const header = entries[0];
-	if (header.type !== "session" || typeof (header as { id?: unknown }).id !== "string") {
-		return [];
-	}
-
-	if (pending) appendFileSync(resolvedFilePath, "\n");
-	return entries;
 }
 
 /**
@@ -1016,6 +959,7 @@ export class SessionManager {
 	private storage: SessionStorage | undefined;
 	private storageDeps: Partial<SessionStorageDeps>;
 	private loadedFileSize: number | undefined;
+	private malformedRecords = 0;
 
 	private constructor(
 		cwd: string,
@@ -1051,12 +995,15 @@ export class SessionManager {
 	private _setSessionFile(sessionFile: string, preloadedFileEntries?: FileEntry[]): void {
 		this.sessionFile = resolvePath(sessionFile);
 		if (existsSync(this.sessionFile)) {
-			const entries = preloadedFileEntries ?? loadEntriesFromFile(this.sessionFile);
+			const result = preloadedFileEntries
+				? { entries: preloadedFileEntries, malformedRecords: 0, needsRewrite: false }
+				: loadSessionFile(this.sessionFile);
+			this.malformedRecords = result.malformedRecords;
 			this.loadedFileSize = statSync(this.sessionFile).size;
 
 			// If file was empty, initialize it with a valid session header. If it was
 			// non-empty but did not parse as a pi session, fail without modifying it.
-			if (entries.length === 0) {
+			if (result.entries.length === 0) {
 				const explicitPath = this.sessionFile;
 				if (statSync(explicitPath).size > 0) {
 					throw new Error(`Session file is not a valid ${APP_NAME} session: ${explicitPath}`);
@@ -1068,7 +1015,10 @@ export class SessionManager {
 				return;
 			}
 
-			this._loadEntries(entries);
+			this._loadEntries(result.entries);
+			if (result.needsRewrite) {
+				this._rewriteFile();
+			}
 			this.flushed = true;
 		} else {
 			const explicitPath = this.sessionFile;
@@ -1635,6 +1585,11 @@ export class SessionManager {
 	/** Number of session entries (excludes header), without copying them like `getEntries()`. */
 	getEntryCount(): number {
 		return this.byId.size;
+	}
+
+	/** Number of malformed records the last load skipped or repaired (torn tail included). */
+	getMalformedRecords(): number {
+		return this.malformedRecords;
 	}
 
 	/**

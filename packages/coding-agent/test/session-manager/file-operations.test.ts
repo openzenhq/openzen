@@ -6,6 +6,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	openSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -104,14 +105,19 @@ describe("loadEntriesFromFile", () => {
 		expect(readFileSync(file, "utf8")).toBe(`${content}\n`);
 	});
 
-	it("adds a newline after an unterminated malformed final fragment", () => {
+	it("backs up and truncates an unterminated malformed final fragment", () => {
 		const file = join(tempDir, "malformed-tail.jsonl");
-		const content =
-			'{"type":"session","id":"abc","timestamp":"2025-01-01T00:00:00Z","cwd":"/tmp"}\n' + '{"type":"message"';
-		writeFileSync(file, content);
+		const header = '{"type":"session","id":"abc","timestamp":"2025-01-01T00:00:00Z","cwd":"/tmp"}\n';
+		const torn = '{"type":"message"';
+		writeFileSync(file, header + torn);
 
 		expect(loadEntriesFromFile(file)).toHaveLength(1);
-		expect(readFileSync(file, "utf8")).toBe(`${content}\n`);
+		// The torn tail is truncated; only the header remains.
+		expect(readFileSync(file, "utf8")).toBe(header);
+		// The raw tail is copied to a .torn-* sibling before truncation.
+		const tornFiles = readdirSync(tempDir).filter((name) => name.startsWith("malformed-tail.jsonl.torn-"));
+		expect(tornFiles).toHaveLength(1);
+		expect(readFileSync(join(tempDir, tornFiles[0]), "utf8")).toBe(torn);
 	});
 
 	it("does not modify an unterminated non-session file", () => {

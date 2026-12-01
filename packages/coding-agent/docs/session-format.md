@@ -29,6 +29,14 @@ Sessions have a version field in the header:
 
 Existing sessions are automatically migrated to the current version (v3) when loaded.
 
+## Crash Recovery
+
+Session writes append under a cross-process lock and fsync at turn boundaries; rewrites publish a
+staged sibling with a size check. A torn final record — an unterminated line left by a crash — is
+repaired on load. A complete record gets the missing newline and is kept; an unparseable tail is
+copied to a `.torn-<timestamp>-<id>` sibling before the session file is truncated. If that backup
+fails, the repair is deferred and retried on the next load.
+
 ## Source Files
 
 Source on GitHub ([pi](https://github.com/earendil-works/pi)):
