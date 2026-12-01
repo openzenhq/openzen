@@ -1,8 +1,29 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { hasTrustRequiringProjectResources, ProjectTrustStore } from "../src/core/trust-manager.ts";
+
+/**
+ * On Windows `tmpdir()` lives under the real user profile; the ancestor walk would then find the
+ * real `~/.agents/skills` after HOME is overridden. Use the Public profile (a sibling of the home)
+ * so the test only sees the home it sets.
+ */
+function createTestRoot(): string {
+	const bases =
+		process.platform === "win32"
+			? [process.env.PUBLIC, join(process.env.SystemDrive ?? "C:", "Users", "Public"), tmpdir()]
+			: [tmpdir()];
+	for (const base of bases) {
+		if (!base) continue;
+		try {
+			return mkdtempSync(join(base, "trust-test-"));
+		} catch {
+			// Try the next writable base.
+		}
+	}
+	throw new Error("Could not create a trust test directory outside the real home");
+}
 
 describe("ProjectTrustStore", () => {
 	let tempDir: string;
@@ -10,7 +31,7 @@ describe("ProjectTrustStore", () => {
 	let cwd: string;
 
 	beforeEach(() => {
-		tempDir = join(tmpdir(), `trust-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+		tempDir = createTestRoot();
 		agentDir = join(tempDir, "agent");
 		cwd = join(tempDir, "project");
 		mkdirSync(agentDir, { recursive: true });
@@ -85,6 +106,20 @@ describe("ProjectTrustStore", () => {
 				process.env.HOME = originalHome;
 			}
 		}
+	});
+
+	// Creating symlinks on Windows needs a privilege the test host may not grant; POSIX CI covers it.
+	it.skipIf(process.platform === "win32")("writes through a symlinked trust file without replacing it", () => {
+		const trustPath = join(agentDir, "trust.json");
+		const target = join(agentDir, "real-trust.json");
+		writeFileSync(target, "{}");
+		symlinkSync(target, trustPath);
+		const store = new ProjectTrustStore(agentDir);
+
+		store.set(cwd, true);
+
+		expect(lstatSync(trustPath).isSymbolicLink()).toBe(true);
+		expect(Object.values(JSON.parse(readFileSync(target, "utf-8")) as Record<string, boolean>)).toEqual([true]);
 	});
 
 	// Regression test for https://github.com/earendil-works/pi/issues/10488
