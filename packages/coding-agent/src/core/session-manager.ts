@@ -38,7 +38,7 @@ import {
 	createCompactionSummaryMessage,
 	createCustomMessage,
 } from "./messages.ts";
-import { SessionStorage, type SessionStorageDeps } from "./session-storage.ts";
+import { SessionSizeMismatchError, SessionStorage, type SessionStorageDeps } from "./session-storage.ts";
 import { CURRENT_SESSION_VERSION } from "./session-versions.ts";
 
 export { CURRENT_SESSION_VERSION };
@@ -50,6 +50,8 @@ export interface SessionHeader {
 	timestamp: string;
 	cwd: string;
 	parentSession?: string;
+	/** Set when a rewrite conflict moved this session to a sibling file; points at the original. */
+	continuationOf?: string;
 }
 
 export interface NewSessionOptions {
@@ -1145,9 +1147,86 @@ export class SessionManager {
 
 	private _rewriteFile(): void {
 		if (!this.persist || !this.sessionFile) return;
+
+		let expectedSize = this.loadedFileSize ?? 0;
+		for (let attempt = 1; attempt <= 3; attempt++) {
+			const content = this.fileEntries.map((entry) => `${JSON.stringify(entry)}\n`).join("");
+			try {
+				this.getStorage().rewrite(content, expectedSize);
+				this.loadedFileSize = Buffer.byteLength(content, "utf8");
+				return;
+			} catch (error) {
+				if (!(error instanceof SessionSizeMismatchError)) {
+					throw error;
+				}
+				// A concurrent writer appended since the load: adopt its entries and retry, or move
+				// to a sibling after three conflicts so neither set of entries is lost.
+				if (attempt === 3) {
+					this._moveToSibling();
+					return;
+				}
+				expectedSize = error.actualSize;
+				this._adoptForeignEntries();
+			}
+		}
+	}
+
+	/** Rewrite the session file from the current in-memory entries (repair, migration, branch). */
+	rewriteSessionFile(): void {
+		this._rewriteFile();
+	}
+
+	private _adoptForeignEntries(): void {
+		if (!this.sessionFile) return;
+		const diskEntries = loadEntriesFromFile(this.sessionFile);
+		const knownIds = new Set(this.fileEntries.map((entry) => entry.id));
+		const foreign = diskEntries.filter(
+			(entry): entry is SessionEntry => entry.type !== "session" && !knownIds.has(entry.id),
+		);
+		if (foreign.length === 0) return;
+
+		const ourLeafId = this.leafId;
+		const reachableIds = new Set([...knownIds, ...foreign.map((entry) => entry.id)]);
+		for (const entry of foreign) {
+			if (entry.parentId !== null && !reachableIds.has(entry.parentId)) {
+				entry.parentId = ourLeafId;
+			}
+		}
+
+		this.fileEntries.push(...foreign);
+		this._buildIndex();
+		this.leafId = ourLeafId;
+	}
+
+	private _moveToSibling(): void {
+		if (!this.persist || !this.sessionFile) return;
+		const originalPath = this.sessionFile;
+
+		const newSessionId = createSessionId();
+		const timestamp = new Date().toISOString();
+		const fileTimestamp = timestamp.replace(/[:.]/g, "-");
+		const newPath = join(this.getSessionDir(), `${fileTimestamp}_${newSessionId}.jsonl`);
+
+		const newHeader: SessionHeader = {
+			type: "session",
+			version: CURRENT_SESSION_VERSION,
+			id: newSessionId,
+			timestamp,
+			cwd: this.cwd,
+			continuationOf: originalPath,
+		};
+		this.fileEntries = [newHeader, ...this.fileEntries.filter((entry) => entry.type !== "session")];
+		this.sessionId = newSessionId;
+		this.sessionFile = newPath;
+		this.loadedFileSize = 0;
+		this.storage?.close();
+		this.storage = undefined;
+		this._buildIndex();
+
 		const content = this.fileEntries.map((entry) => `${JSON.stringify(entry)}\n`).join("");
-		this.getStorage().rewrite(content, this.loadedFileSize ?? 0);
+		this.getStorage().rewrite(content, 0);
 		this.loadedFileSize = Buffer.byteLength(content, "utf8");
+		this.flushed = true;
 	}
 
 	/** fsync the open session file descriptor at a turn boundary. */
@@ -1216,8 +1295,11 @@ export class SessionManager {
 			const content = this.fileEntries.map((e) => `${JSON.stringify(e)}\n`).join("");
 			this.getStorage().append(content);
 			this.flushed = true;
+			this.loadedFileSize = Buffer.byteLength(content, "utf8");
 		} else {
-			this.getStorage().append(`${JSON.stringify(entry)}\n`);
+			const record = `${JSON.stringify(entry)}\n`;
+			this.getStorage().append(record);
+			this.loadedFileSize = (this.loadedFileSize ?? 0) + Buffer.byteLength(record, "utf8");
 		}
 	}
 
@@ -1812,7 +1894,12 @@ export class SessionManager {
 	 * @param sessionDir Optional session directory for /new or /branch. If omitted, derives from file's parent.
 	 * @param cwdOverride Optional cwd override instead of the session header cwd.
 	 */
-	static open(path: string, sessionDir?: string, cwdOverride?: string): SessionManager {
+	static open(
+		path: string,
+		sessionDir?: string,
+		cwdOverride?: string,
+		storageDeps?: Partial<SessionStorageDeps>,
+	): SessionManager {
 		const resolvedPath = resolvePath(path);
 		let header: SessionHeader | null = null;
 		let preloadedFileEntries: FileEntry[] | undefined;
@@ -1831,7 +1918,7 @@ export class SessionManager {
 		const cwd = cwdOverride ?? (header ? getSessionHeaderCwd(header) : undefined) ?? process.cwd();
 		// If no sessionDir provided, derive from file's parent directory
 		const dir = sessionDir ? normalizePath(sessionDir) : resolve(resolvedPath, "..");
-		return new SessionManager(cwd, dir, resolvedPath, true, undefined, preloadedFileEntries);
+		return new SessionManager(cwd, dir, resolvedPath, true, undefined, preloadedFileEntries, storageDeps);
 	}
 
 	/**

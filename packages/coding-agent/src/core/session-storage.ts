@@ -67,6 +67,8 @@ export function sameFile(fd: number, path: string, deps: SameFileDeps = defaultS
 export interface SessionStorageDeps {
 	/** Write `bytes` to `fd` at `position` and return how many bytes were written. */
 	write(fd: number, bytes: Buffer, position: number): number;
+	/** Size of the target observed at the rewrite CAS. Defaults to `statSync(path).size`. */
+	statSize(path: string): number;
 	/** Publish a staged sibling over the target. Defaults to {@link replaceFileAtomicallySync}. */
 	replace?(tempPath: string, targetPath: string): void;
 	/** Report a non-fatal fallback (e.g. sameFile fell back to size + mtime). */
@@ -75,6 +77,7 @@ export interface SessionStorageDeps {
 
 const defaultSessionStorageDeps: SessionStorageDeps = {
 	write: (fd, bytes, position) => writeSync(fd, bytes, 0, bytes.length, position),
+	statSize: (path) => (existsSync(path) ? statSync(path).size : 0),
 	replace: (tempPath, targetPath) => replaceFileAtomicallySync(tempPath, targetPath),
 };
 
@@ -186,7 +189,7 @@ export class SessionStorage {
 
 		const release = this.acquireLockSyncWithRetry();
 		try {
-			const actualSize = existsSync(this.path) ? statSync(this.path).size : 0;
+			const actualSize = this.deps.statSize(this.path);
 			if (actualSize !== expectedSize) {
 				throw new SessionSizeMismatchError(this.path, expectedSize, actualSize);
 			}
