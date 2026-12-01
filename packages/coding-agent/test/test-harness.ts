@@ -348,6 +348,8 @@ export interface HarnessOptions {
 	resourceLoader?: ResourceLoader;
 	/** Inline extensions to load into the session resource loader. */
 	extensionFactories?: Array<InlineExtension | CreateTestExtensionsResultInput>;
+	/** Non-fatal persistence warnings from the session. */
+	onWarning?: (message: string) => void;
 }
 
 export interface Harness {
@@ -431,6 +433,7 @@ async function createHarnessWithResourceLoader(
 		modelRuntime: getModelRuntime(modelRegistry),
 		resourceLoader,
 		baseToolsOverride: options.baseToolsOverride,
+		onWarning: options.onWarning,
 	});
 
 	const events: AgentSessionEvent[] = [];

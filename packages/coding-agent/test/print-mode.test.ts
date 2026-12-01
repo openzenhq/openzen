@@ -28,6 +28,7 @@ type FakeRuntimeHost = {
 	switchSession: ReturnType<typeof vi.fn>;
 	dispose: ReturnType<typeof vi.fn>;
 	setRebindSession: ReturnType<typeof vi.fn>;
+	takeUnreportedDiagnostics: ReturnType<typeof vi.fn>;
 };
 
 function createAssistantMessage(options?: {
@@ -83,6 +84,7 @@ function createRuntimeHost(assistantMessage: AssistantMessage): FakeRuntimeHost 
 			await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
 		}),
 		setRebindSession: vi.fn(),
+		takeUnreportedDiagnostics: vi.fn(() => []),
 	};
 }
 
@@ -121,6 +123,21 @@ describe("runPrintMode", () => {
 		expect(session.prompt).toHaveBeenCalledWith("hello");
 		expect(session.extensionRunner.emit).toHaveBeenCalledTimes(1);
 		expect(session.extensionRunner.emit).toHaveBeenCalledWith({ type: "session_shutdown", reason: "quit" });
+	});
+
+	it("prints runtime diagnostics collected during the run", async () => {
+		const runtimeHost = createRuntimeHost(createAssistantMessage({ text: "done" }));
+		runtimeHost.takeUnreportedDiagnostics.mockReturnValue([{ type: "warning", message: "oversized backup" }]);
+		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+		const exitCode = await runPrintMode(runtimeHost as unknown as Parameters<typeof runPrintMode>[0], {
+			mode: "text",
+			initialMessage: "go",
+		});
+
+		expect(exitCode).toBe(0);
+		expect(runtimeHost.takeUnreportedDiagnostics).toHaveBeenCalled();
+		expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("oversized backup"));
 	});
 
 	it("emits session_shutdown and returns non-zero on assistant error", async () => {
