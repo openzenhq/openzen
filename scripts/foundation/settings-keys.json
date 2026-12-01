@@ -1,0 +1,587 @@
+{
+  "version": 1,
+  "keys": {
+    "autocompleteMaxVisible": {
+      "shapeHash": "sha256:5106429c95fa1b02a1ca417defcdae781704220d7eb4de84faaff4f748561fcb",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "branchSummary": {
+      "shapeHash": "sha256:57e53564cab477f07c7ba67df663decdc999abc07ab87fbdfaea33cc77e234e9",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "branchSummary.reserveTokens": {
+      "shapeHash": "sha256:5106429c95fa1b02a1ca417defcdae781704220d7eb4de84faaff4f748561fcb",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "branchSummary.skipPrompt": {
+      "shapeHash": "sha256:bc7485750d3ce7facae968659eb44f12b65be6253f1ad85bb8708824618353a8",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "cacheWarming": {
+      "shapeHash": "sha256:b98a7adca5732eb643fe4dcd4b09cf5b7f306ccdcc2c918d3259bf0abadfb859",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "codemode": {
+      "shapeHash": "sha256:30562e8f4eb9d2bea0efe9273cb52f7c844dcfb61de738ae8206fe86de986606",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "codemode.inlineBudget": {
+      "shapeHash": "sha256:46c878d1f674c2594a0de3a3cdadb630bfbe3eead11919903ff7b76c2b1fa0bf",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "codemode.mode": {
+      "shapeHash": "sha256:2f295a6549a8867dbadaceadfea0144dcc701e458468085a995c85981ee94a30",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "collapseChangelog": {
+      "shapeHash": "sha256:bc7485750d3ce7facae968659eb44f12b65be6253f1ad85bb8708824618353a8",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "compaction": {
+      "shapeHash": "sha256:c0c6c517e32b66e04bbf0cce4b0b8e611a0e79ae955f7d677ff857242f899059",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "compaction.enabled": {
+      "shapeHash": "sha256:bc7485750d3ce7facae968659eb44f12b65be6253f1ad85bb8708824618353a8",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "compaction.keepRecentTokens": {
+      "shapeHash": "sha256:dd9d26515742225f1a51dfe570acde3682a0fe21ca68b65c379a35f46564a491",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "compaction.modelOverrides": {
+      "shapeHash": "sha256:4cd854ffa16c90c66fec5db8088cbf919e5cc57e9b17133219720d74e2135bf1",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "compaction.reserveTokens": {
+      "shapeHash": "sha256:dd9d26515742225f1a51dfe570acde3682a0fe21ca68b65c379a35f46564a491",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "defaultModel": {
+      "shapeHash": "sha256:cc14cc4994e24cb00364427a1d4bc1e212ee00357d31fa7ac7524366256d97dc",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "defaultProjectTrust": {
+      "shapeHash": "sha256:5939d264ca2ca3919951801bff759e997eb639fc70a51e6198045ff957798e6c",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "defaultProvider": {
+      "shapeHash": "sha256:cc14cc4994e24cb00364427a1d4bc1e212ee00357d31fa7ac7524366256d97dc",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "defaultThinkingLevel": {
+      "shapeHash": "sha256:1152ca4885520f32756ea31651c868574d353d4f77203e25b65e6216da604de7",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "defaultTools": {
+      "shapeHash": "sha256:0d40c976b2c7fa369588ab89a0b6f0f0761e8597eb5bb0b68b437a83926fbcbd",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "deviceId": {
+      "shapeHash": "sha256:cc14cc4994e24cb00364427a1d4bc1e212ee00357d31fa7ac7524366256d97dc",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "doubleEscapeAction": {
+      "shapeHash": "sha256:ead2ba874aec90b5caa6cdb23f5c776a0b81c4ace943d163bc9ba3894400cddf",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "editorPaddingX": {
+      "shapeHash": "sha256:5106429c95fa1b02a1ca417defcdae781704220d7eb4de84faaff4f748561fcb",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "enableAnalytics": {
+      "shapeHash": "sha256:bc7485750d3ce7facae968659eb44f12b65be6253f1ad85bb8708824618353a8",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "enableSkillCommands": {
+      "shapeHash": "sha256:bc7485750d3ce7facae968659eb44f12b65be6253f1ad85bb8708824618353a8",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "enabledModels": {
+      "shapeHash": "sha256:0d40c976b2c7fa369588ab89a0b6f0f0761e8597eb5bb0b68b437a83926fbcbd",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "extensionChangelogVersions": {
+      "shapeHash": "sha256:d25ac71469595403554a914a864889b0d66bfedf757a64b4be3a6b2d423dbd8f",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "extensions": {
+      "shapeHash": "sha256:0d40c976b2c7fa369588ab89a0b6f0f0761e8597eb5bb0b68b437a83926fbcbd",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "externalEditor": {
+      "shapeHash": "sha256:cc14cc4994e24cb00364427a1d4bc1e212ee00357d31fa7ac7524366256d97dc",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "followUpMode": {
+      "shapeHash": "sha256:1952c41b69cd6f3a55296100af5bad7261c8cb425ca451dd70ab13c298a8191b",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "fullscreenCopyOnSelect": {
+      "shapeHash": "sha256:bc7485750d3ce7facae968659eb44f12b65be6253f1ad85bb8708824618353a8",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "fullscreenExitOutput": {
+      "shapeHash": "sha256:43b0d2878508423920ebe4a372478d331ddc5a8f7f9464aeac2248fede0ad8c1",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "fullscreenScrollbar": {
+      "shapeHash": "sha256:4d31a5c490a583c94b017a67e485fd96cb7fb1a2f96fb6a9349f7622a8fa2da1",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "fullscreenWheelScrollLines": {
+      "shapeHash": "sha256:29daa13ad964673f772f0a315c591e0f5e684d7f423a10fbc21b0f2f90a88546",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "hideThinkingBlock": {
+      "shapeHash": "sha256:bc7485750d3ce7facae968659eb44f12b65be6253f1ad85bb8708824618353a8",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "httpIdleTimeoutMs": {
+      "shapeHash": "sha256:6ad2850dd9f7e1bd437c50ba28d6d0866df6d54d6ce1e76d8783991b2fc4a788",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "httpProxy": {
+      "shapeHash": "sha256:cc14cc4994e24cb00364427a1d4bc1e212ee00357d31fa7ac7524366256d97dc",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "images": {
+      "shapeHash": "sha256:8b42703779dd59293852ec5c0bb7e8a0a1afc97b7fca962f47e377d88def4d98",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "images.autoResize": {
+      "shapeHash": "sha256:bc7485750d3ce7facae968659eb44f12b65be6253f1ad85bb8708824618353a8",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "images.blockImages": {
+      "shapeHash": "sha256:bc7485750d3ce7facae968659eb44f12b65be6253f1ad85bb8708824618353a8",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "lastChangelogVersion": {
+      "shapeHash": "sha256:cc14cc4994e24cb00364427a1d4bc1e212ee00357d31fa7ac7524366256d97dc",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "markdown": {
+      "shapeHash": "sha256:254bd96a770b10a24ff18ddc8cc2e737d4773a63f9e805ee37108266e1b87300",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "markdown.codeBlockIndent": {
+      "shapeHash": "sha256:4af2a807d74466f86d88b402a4692ebf20bc837e08fd32e8290b456c38413d7d",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "markdown.mermaid": {
+      "shapeHash": "sha256:f136f4830fd1d2ed5b3c82c56ef787e91abff92ed24c0c4a68b175de0b97220e",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "modelThinkingLevels": {
+      "shapeHash": "sha256:bc2a7560d1047c45bb77bb57d235c45a395a1172c6b54c7f3eccd1534f997f9f",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "notices": {
+      "shapeHash": "sha256:58a4d52af98ac64c16e4b359b21104c3a9476745a5f8afeef4c25675dae38807",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "notices.cacheMisses": {
+      "shapeHash": "sha256:bc7485750d3ce7facae968659eb44f12b65be6253f1ad85bb8708824618353a8",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "notices.cacheWarming": {
+      "shapeHash": "sha256:bc7485750d3ce7facae968659eb44f12b65be6253f1ad85bb8708824618353a8",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "notices.compactionCosts": {
+      "shapeHash": "sha256:bc7485750d3ce7facae968659eb44f12b65be6253f1ad85bb8708824618353a8",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "notices.reasoningDrops": {
+      "shapeHash": "sha256:bc7485750d3ce7facae968659eb44f12b65be6253f1ad85bb8708824618353a8",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "npmCommand": {
+      "shapeHash": "sha256:0d40c976b2c7fa369588ab89a0b6f0f0761e8597eb5bb0b68b437a83926fbcbd",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "outputPad": {
+      "shapeHash": "sha256:ceabe16ef03ee9af982068a9602ce8b12fae984a5d2ec47603a30c606e0f0204",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "packages": {
+      "shapeHash": "sha256:02d5a0466fc030396e4e8f686837f731f11edf2cb7518d5c0d4b74b800b372e3",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "prompts": {
+      "shapeHash": "sha256:0d40c976b2c7fa369588ab89a0b6f0f0761e8597eb5bb0b68b437a83926fbcbd",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "queueMode": {
+      "shapeHash": "sha256:98a0f1560754f2b30af066efa9d8450c38850bb28d1c8239d84c233b08a21c78",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "quietStartup": {
+      "shapeHash": "sha256:0c2156320daf5fcf1f64d02c5c7f7770d120e88cc2b1547dad9424cc934122f7",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "retry": {
+      "shapeHash": "sha256:2806de355885af79b65db56a5a88c93e23bac2bd1a5b8ca1dfe9180c1ca888ba",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "retry.baseDelayMs": {
+      "shapeHash": "sha256:5106429c95fa1b02a1ca417defcdae781704220d7eb4de84faaff4f748561fcb",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "retry.enabled": {
+      "shapeHash": "sha256:bc7485750d3ce7facae968659eb44f12b65be6253f1ad85bb8708824618353a8",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "retry.maxAgentDelayMs": {
+      "shapeHash": "sha256:5106429c95fa1b02a1ca417defcdae781704220d7eb4de84faaff4f748561fcb",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "retry.maxDelayMs": {
+      "shapeHash": "sha256:f903ac21d58e94257a1b2775ae5093c0d99717d8330cecafbdc8e604ed1a4b28",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "retry.maxRetries": {
+      "shapeHash": "sha256:5106429c95fa1b02a1ca417defcdae781704220d7eb4de84faaff4f748561fcb",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "retry.provider": {
+      "shapeHash": "sha256:e481e86ffa2d6efc5e233023d87c8c6f50668f51cc4cd93edb32b77a1f4cea30",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "retry.provider.maxRetries": {
+      "shapeHash": "sha256:f903ac21d58e94257a1b2775ae5093c0d99717d8330cecafbdc8e604ed1a4b28",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "retry.provider.maxRetryDelayMs": {
+      "shapeHash": "sha256:5106429c95fa1b02a1ca417defcdae781704220d7eb4de84faaff4f748561fcb",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "retry.provider.timeoutMs": {
+      "shapeHash": "sha256:f903ac21d58e94257a1b2775ae5093c0d99717d8330cecafbdc8e604ed1a4b28",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "selfUpdateCommand": {
+      "shapeHash": "sha256:a807cf7a864b41117f946ffed933677a78633d65721b3ee7f8687b534d2b7854",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "sessionDir": {
+      "shapeHash": "sha256:cc14cc4994e24cb00364427a1d4bc1e212ee00357d31fa7ac7524366256d97dc",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "sessionShareDestination": {
+      "shapeHash": "sha256:207088439538d48d3831922a67753ceaee62a886067c23af773ec037f870e3e2",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "shellCommandPrefix": {
+      "shapeHash": "sha256:cc14cc4994e24cb00364427a1d4bc1e212ee00357d31fa7ac7524366256d97dc",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "shellPath": {
+      "shapeHash": "sha256:cc14cc4994e24cb00364427a1d4bc1e212ee00357d31fa7ac7524366256d97dc",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "showCacheMissNotices": {
+      "shapeHash": "sha256:7b5470ec22a36e45835233f161ca6311b3679a35f1c1d90d99ca24cd8935e328",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "showHardwareCursor": {
+      "shapeHash": "sha256:7b5470ec22a36e45835233f161ca6311b3679a35f1c1d90d99ca24cd8935e328",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "skills": {
+      "shapeHash": "sha256:4a535c03fa9486c3a143301d0638d5c82be969d8958a1ede064fa7f290e9f31a",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "steeringMode": {
+      "shapeHash": "sha256:1952c41b69cd6f3a55296100af5bad7261c8cb425ca451dd70ab13c298a8191b",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "terminal": {
+      "shapeHash": "sha256:27746bed36454ddca9c1dde8445750f866d89ce8e9b94ae36df26937d70288ec",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "terminal.clearOnShrink": {
+      "shapeHash": "sha256:bc7485750d3ce7facae968659eb44f12b65be6253f1ad85bb8708824618353a8",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "terminal.hyperlinks": {
+      "shapeHash": "sha256:91eac33cf622aea7a44efd5b17ea958926954562cdcb1fe7b611f045cc067d97",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "terminal.imageWidthCells": {
+      "shapeHash": "sha256:5106429c95fa1b02a1ca417defcdae781704220d7eb4de84faaff4f748561fcb",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "terminal.images": {
+      "shapeHash": "sha256:779e11c702e2442bfa2c1f42eb555185f22a7111d8ffedefd2fa1b65365ddeca",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "terminal.showImages": {
+      "shapeHash": "sha256:bc7485750d3ce7facae968659eb44f12b65be6253f1ad85bb8708824618353a8",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "terminal.showTerminalProgress": {
+      "shapeHash": "sha256:bc7485750d3ce7facae968659eb44f12b65be6253f1ad85bb8708824618353a8",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "terminal.trueColor": {
+      "shapeHash": "sha256:91eac33cf622aea7a44efd5b17ea958926954562cdcb1fe7b611f045cc067d97",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "theme": {
+      "shapeHash": "sha256:cc14cc4994e24cb00364427a1d4bc1e212ee00357d31fa7ac7524366256d97dc",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "themes": {
+      "shapeHash": "sha256:0d40c976b2c7fa369588ab89a0b6f0f0761e8597eb5bb0b68b437a83926fbcbd",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "thinkingBudgets": {
+      "shapeHash": "sha256:0939d280e29ed1f753b997e8bc0a2ab5f56ae490fcc85a778e1d7dd3888a704f",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "thinkingBudgets.high": {
+      "shapeHash": "sha256:f903ac21d58e94257a1b2775ae5093c0d99717d8330cecafbdc8e604ed1a4b28",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "thinkingBudgets.low": {
+      "shapeHash": "sha256:f903ac21d58e94257a1b2775ae5093c0d99717d8330cecafbdc8e604ed1a4b28",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "thinkingBudgets.medium": {
+      "shapeHash": "sha256:f903ac21d58e94257a1b2775ae5093c0d99717d8330cecafbdc8e604ed1a4b28",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "thinkingBudgets.minimal": {
+      "shapeHash": "sha256:f903ac21d58e94257a1b2775ae5093c0d99717d8330cecafbdc8e604ed1a4b28",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "trackingId": {
+      "shapeHash": "sha256:cc14cc4994e24cb00364427a1d4bc1e212ee00357d31fa7ac7524366256d97dc",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "transport": {
+      "shapeHash": "sha256:e6ae7807ce1b3a278d624f60b20a381e8f5bfdd7dfe2b68489753defa82fc474",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot; canonical shape hash"
+    },
+    "treeFilterMode": {
+      "shapeHash": "sha256:9a4e59fa27ff3a795eecb6fba89bec49ee1f2a5164526dff80b947642c9ed5b0",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "tuiMode": {
+      "shapeHash": "sha256:d97cdd9b6d251a0637868fe6fcf616cb09863fc6f4546e98d6443ed384b1d278",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "warnings": {
+      "shapeHash": "sha256:8176b9dd0c61e03e576c1ea85e222a9ec60386fc654c0c635c59fdf0f4e00d0c",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "warnings.anthropicExtraUsage": {
+      "shapeHash": "sha256:bc7485750d3ce7facae968659eb44f12b65be6253f1ad85bb8708824618353a8",
+      "required": false,
+      "hasDefault": true,
+      "reason": "W0 initial settings snapshot"
+    },
+    "websocketConnectTimeoutMs": {
+      "shapeHash": "sha256:6ad2850dd9f7e1bd437c50ba28d6d0866df6d54d6ce1e76d8783991b2fc4a788",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    },
+    "websockets": {
+      "shapeHash": "sha256:7b5470ec22a36e45835233f161ca6311b3679a35f1c1d90d99ca24cd8935e328",
+      "required": false,
+      "hasDefault": false,
+      "reason": "W0 initial settings snapshot"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+	"version": 1,
+	"entries": [
+		{ "from": "queueMode", "to": "steeringMode" },
+		{ "from": "websockets", "to": "transport" },
+		{ "from": "showCacheMissNotices", "to": "notices" },
+		{ "from": "skills", "to": "skills", "typeChange": true },
+		{ "from": "retry.maxDelayMs", "to": "retry.provider.maxRetryDelayMs" }
+	]
+}
