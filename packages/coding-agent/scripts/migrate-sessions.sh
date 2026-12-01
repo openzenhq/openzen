@@ -12,7 +12,24 @@
 
 set -e
 
-AGENT_DIR="${OPENZEN_CODING_AGENT_DIR:-${OPENZEN_CONFIG_DIR:-$HOME/.openzen}/agent}"
+# Expand a leading `~` or `~/` in an explicitly provided path, so OPENZEN_CODING_AGENT_DIR and
+# OPENZEN_CONFIG_DIR accept shell-style home paths the way the CLI does.
+expand_home() {
+    case "$1" in
+        "~") printf '%s\n' "$HOME" ;;
+        "~/"*) printf '%s/%s\n' "$HOME" "${1#"~/"}" ;;
+        *) printf '%s\n' "$1" ;;
+    esac
+}
+
+if [[ -n "${OPENZEN_CODING_AGENT_DIR:-}" ]]; then
+    AGENT_DIR="$(expand_home "$OPENZEN_CODING_AGENT_DIR")"
+elif [[ -n "${OPENZEN_CONFIG_DIR:-}" ]]; then
+    AGENT_DIR="$(expand_home "$OPENZEN_CONFIG_DIR")/agent"
+else
+    AGENT_DIR="$HOME/.openzen/agent"
+fi
+
 DRY_RUN=false
 
 if [[ "$1" == "--dry-run" ]]; then

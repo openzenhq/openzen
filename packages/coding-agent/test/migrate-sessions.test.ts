@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ENV_AGENT_DIR, ENV_CONFIG_DIR } from "../src/config.ts";
 
@@ -62,5 +62,35 @@ describe("migrate-sessions script", () => {
 
 		expect(output).toContain(`No session files found in ${toShellPath(agentDir)}`);
 		expect(output).not.toContain(toShellPath(configDir));
+	});
+
+	it("expands a leading ~/ in OPENZEN_CONFIG_DIR against HOME", () => {
+		const home = createTemporaryDirectory("openzen-migrate-home-");
+
+		const output = runScript({ HOME: home, [ENV_CONFIG_DIR]: "~/migrate-config" });
+
+		expect(output).toContain(basename(home));
+		expect(output).toContain("/migrate-config/agent");
+		expect(output).not.toContain("~");
+	});
+
+	it("expands a bare ~ in OPENZEN_CONFIG_DIR against HOME", () => {
+		const home = createTemporaryDirectory("openzen-migrate-home-");
+
+		const output = runScript({ HOME: home, [ENV_CONFIG_DIR]: "~" });
+
+		expect(output).toContain(basename(home));
+		expect(output).toContain("/agent");
+		expect(output).not.toContain("~");
+	});
+
+	it("expands a leading ~/ in OPENZEN_CODING_AGENT_DIR against HOME", () => {
+		const home = createTemporaryDirectory("openzen-migrate-home-");
+
+		const output = runScript({ HOME: home, [ENV_AGENT_DIR]: "~/agent-dir" });
+
+		expect(output).toContain(basename(home));
+		expect(output).toContain("/agent-dir");
+		expect(output).not.toContain("~");
 	});
 });
