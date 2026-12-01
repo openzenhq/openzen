@@ -25,8 +25,8 @@ export const isBunBinary =
 export const isBunRuntime = !!process.versions.bun;
 
 /** Detect the esbuild-bundled Node.js distribution. */
-declare const PI_BUNDLED_NODE: boolean;
-export const isBundledNode = typeof PI_BUNDLED_NODE !== "undefined" && PI_BUNDLED_NODE;
+declare const OPENZEN_BUNDLED_NODE: boolean;
+export const isBundledNode = typeof OPENZEN_BUNDLED_NODE !== "undefined" && OPENZEN_BUNDLED_NODE;
 
 // =============================================================================
 // Install Method Detection
@@ -334,13 +334,8 @@ export function getSelfUpdateCommand(
 	return command;
 }
 
-/**
- * The self-update command configured by the user: `PI_SELF_UPDATE_COMMAND` (whitespace-separated
- * argv, no quoting), else the global `selfUpdateCommand` setting. Overrides install-method detection.
- */
+/** The self-update command from the global `selfUpdateCommand` setting; overrides install-method detection. */
 export function getConfiguredSelfUpdateArgv(setting: string[] | undefined): string[] | undefined {
-	const fromEnv = process.env.PI_SELF_UPDATE_COMMAND?.trim().split(/\s+/).filter(Boolean);
-	if (fromEnv?.length) return fromEnv;
 	return setting?.length ? setting : undefined;
 }
 
@@ -416,8 +411,8 @@ export function findNodePackageDir(startDir: string): string {
 }
 
 export function getPackageDir(): string {
-	// Allow override via environment variable (useful for Nix/Guix where store paths tokenize poorly)
-	const envDir = process.env.PI_PACKAGE_DIR;
+	// OPENZEN_PACKAGE_DIR keeps the Nix/Guix escape hatch without letting pi's PI_PACKAGE_DIR steer OpenZen.
+	const envDir = process.env.OPENZEN_PACKAGE_DIR;
 	if (envDir) {
 		return normalizePath(envDir);
 	}
@@ -613,9 +608,11 @@ export const VERSION: string = pkg.version || "0.0.0";
  */
 export const SITE_URL = "https://openzen.dev";
 
-// e.g., OPENZEN_CODING_AGENT_DIR or TAU_CODING_AGENT_DIR
+// e.g. OPENZEN_CODING_AGENT_DIR, derived from piConfig.name
 export const ENV_AGENT_DIR = `${APP_NAME.toUpperCase()}_CODING_AGENT_DIR`;
 export const ENV_SESSION_DIR = `${APP_NAME.toUpperCase()}_CODING_AGENT_SESSION_DIR`;
+/** Environment variable that overrides the base config directory. */
+export const ENV_CONFIG_DIR = `${APP_NAME.toUpperCase()}_CONFIG_DIR`;
 
 export function expandTildePath(path: string): string {
 	return normalizePath(path);
@@ -625,17 +622,28 @@ const DEFAULT_SHARE_VIEWER_URL = `${SITE_URL}/session/`;
 
 /** Get the share viewer URL for a gist ID. */
 export function getShareViewerUrl(gistId: string): string {
-	const baseUrl = process.env.PI_SHARE_VIEWER_URL || DEFAULT_SHARE_VIEWER_URL;
-	return `${baseUrl}#${gistId}`;
+	return `${DEFAULT_SHARE_VIEWER_URL}#${gistId}`;
 }
 
 // =============================================================================
 // User Config Paths (~/.openzen/agent/*)
 // Read these when needed, never into a module-level constant. main() applies --agent-dir by setting
 // OPENZEN_CODING_AGENT_DIR after every module has loaded, so a value cached at load silently keeps ~/.openzen/agent with the
-// flag, and pi mixes two profiles (for example credentials from the wrong auth.json). With the variable set before
-// pi starts it works, so tests that only set the variable do not catch it.
+// flag, and OpenZen mixes two profiles (for example credentials from the wrong auth.json). With the variable set before
+// OpenZen starts it works, so tests that only set the variable do not catch it.
 // =============================================================================
+
+/**
+ * Get the base config directory (e.g., ~/.openzen/). OPENZEN_CONFIG_DIR overrides it, so install-level
+ * state such as the future install-id stays under one root. Read per call, like getAgentDir.
+ */
+export function getConfigDir(): string {
+	const envDir = process.env[ENV_CONFIG_DIR];
+	if (envDir) {
+		return expandTildePath(envDir);
+	}
+	return join(homedir(), CONFIG_DIR_NAME);
+}
 
 /**
  * Get the agent config directory (e.g., ~/.openzen/agent/). `--agent-dir` sets OPENZEN_CODING_AGENT_DIR at startup, so this
@@ -649,13 +657,13 @@ export function getAgentDir(): string {
 	return getHomeAgentDir();
 }
 
-/** True unless `--agent-dir` or OPENZEN_CODING_AGENT_DIR moved the agent config directory away from ~/.openzen/agent/ */
+/** True unless `--agent-dir` or OPENZEN_CODING_AGENT_DIR moved the agent config directory away from the default agent dir. */
 export function usesDefaultAgentDir(): boolean {
 	return pathsEqual(getAgentDir(), getHomeAgentDir());
 }
 
 function getHomeAgentDir(): string {
-	return join(homedir(), CONFIG_DIR_NAME, "agent");
+	return join(getConfigDir(), "agent");
 }
 
 /** Get path to user's custom themes directory */

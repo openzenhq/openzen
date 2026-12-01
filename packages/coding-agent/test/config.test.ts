@@ -1,11 +1,16 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "fs";
-import { tmpdir } from "os";
+import { homedir, tmpdir } from "os";
 import { delimiter, join } from "path";
 import { afterEach, describe, expect, test } from "vitest";
 import {
+	CONFIG_DIR_NAME,
 	detectInstallChange,
 	detectInstallMethod,
+	ENV_AGENT_DIR,
+	ENV_CONFIG_DIR,
 	findNodePackageDir,
+	getAgentDir,
+	getConfigDir,
 	getConfiguredSelfUpdateArgv,
 	getSelfUpdateCommand,
 	getSelfUpdateUnavailableInstruction,
@@ -15,7 +20,7 @@ import {
 
 const execPathDescriptor = Object.getOwnPropertyDescriptor(process, "execPath");
 const originalPath = process.env.PATH;
-const originalPiPackageDir = process.env.PI_PACKAGE_DIR;
+const originalPiPackageDir = process.env.OPENZEN_PACKAGE_DIR;
 const originalArgv1 = process.argv[1];
 let tempDir: string | undefined;
 
@@ -36,9 +41,9 @@ afterEach(() => {
 		process.env.PATH = originalPath;
 	}
 	if (originalPiPackageDir === undefined) {
-		delete process.env.PI_PACKAGE_DIR;
+		delete process.env.OPENZEN_PACKAGE_DIR;
 	} else {
-		process.env.PI_PACKAGE_DIR = originalPiPackageDir;
+		process.env.OPENZEN_PACKAGE_DIR = originalPiPackageDir;
 	}
 	if (originalArgv1 === undefined) {
 		process.argv.splice(1, 1);
@@ -59,7 +64,7 @@ function createNpmPrefixInstall(template = "pi-prefix-"): { prefix: string; pack
 	const packageDir = join(scopeDir, "pi-coding-agent");
 	mkdirSync(packageDir, { recursive: true });
 	tempDir = prefix;
-	process.env.PI_PACKAGE_DIR = packageDir;
+	process.env.OPENZEN_PACKAGE_DIR = packageDir;
 	setExecPath(join(packageDir, "dist", "cli.js"));
 	return { prefix, packageDir };
 }
@@ -75,7 +80,7 @@ function createPnpmGlobalInstall(): { root: string; packageDir: string } {
 	chmodSync(join(binDir, process.platform === "win32" ? "pnpm.cmd" : "pnpm"), 0o755);
 	tempDir = temp;
 	process.env.PATH = `${binDir}${delimiter}${originalPath ?? ""}`;
-	process.env.PI_PACKAGE_DIR = packageDir;
+	process.env.OPENZEN_PACKAGE_DIR = packageDir;
 	setExecPath(
 		join(
 			root,
@@ -102,7 +107,7 @@ function createYarnGlobalInstall(): { globalDir: string; packageDir: string } {
 	chmodSync(join(binDir, process.platform === "win32" ? "yarn.cmd" : "yarn"), 0o755);
 	tempDir = temp;
 	process.env.PATH = `${binDir}${delimiter}${originalPath ?? ""}`;
-	process.env.PI_PACKAGE_DIR = packageDir;
+	process.env.OPENZEN_PACKAGE_DIR = packageDir;
 	setExecPath(join(globalDir, ".yarn", "@mariozechner", "pi-coding-agent", "dist", "cli.js"));
 	return { globalDir, packageDir };
 }
@@ -120,7 +125,7 @@ function createBunGlobalInstall(): { packageDir: string } {
 	chmodSync(join(bunBin, process.platform === "win32" ? "bun.cmd" : "bun"), 0o755);
 	tempDir = temp;
 	process.env.PATH = `${bunBin}${delimiter}${originalPath ?? ""}`;
-	process.env.PI_PACKAGE_DIR = packageDir;
+	process.env.OPENZEN_PACKAGE_DIR = packageDir;
 	setExecPath(join(packageDir, "dist", "cli.js"));
 	return { packageDir };
 }
@@ -199,7 +204,7 @@ describe("detectInstallMethod", () => {
 			"pi-coding-agent",
 		);
 		mkdirSync(packageDir, { recursive: true });
-		process.env.PI_PACKAGE_DIR = packageDir;
+		process.env.OPENZEN_PACKAGE_DIR = packageDir;
 		process.env.PATH = "";
 		process.argv[1] = join(packageDir, "dist", "cli.js");
 		setExecPath(join(packageDir, "dist", "cli.js"));
@@ -301,7 +306,7 @@ describe("detectInstallMethod", () => {
 
 	test("does not infer Windows npm custom prefixes from package paths", () => {
 		const packageDir = "C:\\Users\\Admin\\npm prefix\\node_modules\\@earendil-works\\pi-coding-agent";
-		process.env.PI_PACKAGE_DIR = packageDir;
+		process.env.OPENZEN_PACKAGE_DIR = packageDir;
 		setExecPath(`${packageDir}\\dist\\cli.js`);
 
 		expect(detectInstallMethod()).toBe("npm");
@@ -376,7 +381,7 @@ describe("detectInstallMethod", () => {
 		chmodSync(join(binDir, process.platform === "win32" ? "pnpm.cmd" : "pnpm"), 0o755);
 		tempDir = temp;
 		process.env.PATH = `${binDir}${delimiter}${originalPath ?? ""}`;
-		process.env.PI_PACKAGE_DIR = storePackageDir;
+		process.env.OPENZEN_PACKAGE_DIR = storePackageDir;
 		process.argv[1] = join(globalPackageDir, "dist", "cli.js");
 		setExecPath(join(storePackageDir, "dist", "cli.js"));
 
@@ -450,6 +455,51 @@ describe("detectInstallMethod", () => {
 	});
 });
 
+describe("base config directory", () => {
+	const originalConfigDir = process.env[ENV_CONFIG_DIR];
+	const originalAgentDir = process.env[ENV_AGENT_DIR];
+
+	afterEach(() => {
+		if (originalConfigDir === undefined) delete process.env[ENV_CONFIG_DIR];
+		else process.env[ENV_CONFIG_DIR] = originalConfigDir;
+		if (originalAgentDir === undefined) delete process.env[ENV_AGENT_DIR];
+		else process.env[ENV_AGENT_DIR] = originalAgentDir;
+	});
+
+	test("defaults to the home config directory", () => {
+		delete process.env[ENV_CONFIG_DIR];
+		delete process.env[ENV_AGENT_DIR];
+
+		expect(getConfigDir()).toBe(join(homedir(), CONFIG_DIR_NAME));
+		expect(getAgentDir()).toBe(join(homedir(), CONFIG_DIR_NAME, "agent"));
+	});
+
+	test("OPENZEN_CONFIG_DIR overrides the base root and the default agent dir", () => {
+		const base = join(tmpdir(), "openzen config ü");
+		process.env[ENV_CONFIG_DIR] = base;
+		delete process.env[ENV_AGENT_DIR];
+
+		expect(getConfigDir()).toBe(base);
+		expect(getAgentDir()).toBe(join(base, "agent"));
+	});
+
+	test("an explicit agent dir still wins over the base root", () => {
+		const base = join(tmpdir(), "openzen-base");
+		const agent = join(tmpdir(), "openzen-agent-dir");
+		process.env[ENV_CONFIG_DIR] = base;
+		process.env[ENV_AGENT_DIR] = agent;
+
+		expect(getConfigDir()).toBe(base);
+		expect(getAgentDir()).toBe(agent);
+	});
+
+	test("keeps Windows paths intact", () => {
+		process.env[ENV_CONFIG_DIR] = "C:\\Users\\Tester\\OpenZen Data";
+
+		expect(getConfigDir()).toBe("C:\\Users\\Tester\\OpenZen Data");
+	});
+});
+
 describe("detectInstallChange", () => {
 	// Regression test for #10439: a deleted pnpm install must not fall back to a package.json further up.
 	test("reports a removed install instead of reading a package.json further up", () => {
@@ -473,20 +523,13 @@ describe("configured self-update command", () => {
 		}
 	});
 
-	test("prefers PI_SELF_UPDATE_COMMAND over the setting and splits it on whitespace", () => {
+	test("uses the setting and ignores PI_SELF_UPDATE_COMMAND", () => {
 		process.env.PI_SELF_UPDATE_COMMAND = "  nub   upgrade {installSpec} ";
 
-		expect(getConfiguredSelfUpdateArgv(["mise", "upgrade"])).toEqual(["nub", "upgrade", "{installSpec}"]);
+		expect(getConfiguredSelfUpdateArgv(["mise", "upgrade"])).toEqual(["mise", "upgrade"]);
 	});
 
-	test("uses the setting when PI_SELF_UPDATE_COMMAND is unset or blank", () => {
-		process.env.PI_SELF_UPDATE_COMMAND = " ";
-
-		expect(getConfiguredSelfUpdateArgv(["mise", "upgrade", "npm:{packageName}"])).toEqual([
-			"mise",
-			"upgrade",
-			"npm:{packageName}",
-		]);
+	test("returns undefined when the setting is unset or empty", () => {
 		expect(getConfiguredSelfUpdateArgv([])).toBeUndefined();
 		expect(getConfiguredSelfUpdateArgv(undefined)).toBeUndefined();
 	});

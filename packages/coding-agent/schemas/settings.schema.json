@@ -264,7 +264,7 @@
         "type": "string"
       },
       "minItems": 1,
-      "description": "Command `openzen update` runs to update openzen itself, in argv form such as [\"mise\", \"use\", \"-g\", \"npm:{packageName}@{version}\"]. Placeholders: {packageName}, {version}, {installSpec}. PI_SELF_UPDATE_COMMAND takes precedence. Global setting only."
+      "description": "Command `openzen update` runs to update openzen itself, in argv form such as [\"mise\", \"use\", \"-g\", \"npm:{packageName}@{version}\"]. Placeholders: {packageName}, {version}, {installSpec}. Global setting only."
     },
     "collapseChangelog": {
       "type": "boolean",
