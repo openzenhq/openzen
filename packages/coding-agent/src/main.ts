@@ -934,6 +934,7 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 			excludeTools: sessionOptions.excludeTools,
 			noTools: sessionOptions.noTools,
 			customTools: sessionOptions.customTools,
+			onWarning: (message) => diagnostics.push({ type: "warning", message }),
 		});
 		const cliThinkingOverride = parsed.thinking !== undefined || cliThinkingFromModel;
 		if (created.session.model && cliThinkingOverride) {
@@ -944,6 +945,14 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 		// guidance instead: interactive mode shows it at startup, the other modes exit with it below.
 		if (created.modelFallbackMessage && created.session.model) {
 			diagnostics.push({ type: "warning", message: created.modelFallbackMessage });
+		}
+		const malformedRecords = sessionManager.getMalformedRecords();
+		if (malformedRecords > 0) {
+			const sessionFile = sessionManager.getSessionFile() ?? "session";
+			diagnostics.push({
+				type: "warning",
+				message: `${sessionFile} contains ${malformedRecords} malformed record(s). Unparseable tails are copied to .torn-* siblings before truncation.`,
+			});
 		}
 
 		return {
