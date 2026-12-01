@@ -1,4 +1,14 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CredentialStore, createModels, type Provider } from "@openzenhq/pi-ai";
@@ -158,6 +168,7 @@ describe("AuthStorage", () => {
 		expect(release).toHaveBeenCalledTimes(1);
 	});
 
+	// POSIX mode bits; Windows uses ACLs and does not expose this mode.
 	test.skipIf(process.platform === "win32")("creates new auth files with owner-only permissions", () => {
 		AuthStorage.create(authJsonPath);
 
@@ -385,32 +396,52 @@ describe("AuthStorage", () => {
 		expect(existsSync(authJsonPath)).toBe(false);
 	});
 
-	// #11655: aliases of the same auth.json must share one lock.
-	test("a symlinked auth.json path waits for the lock held on the real file", async () => {
+	// Creating symlinks on Windows needs a privilege the test host may not grant; POSIX CI covers it.
+	test.skipIf(process.platform === "win32")("writes through a symlinked auth.json without replacing it", async () => {
 		writeAuthJson({ anthropic: { type: "api_key", key: "stored" } });
 		const aliasPath = join(tempDir, "alias.json");
 		symlinkSync(authJsonPath, aliasPath);
-		const release = await lockfile.lock(authJsonPath, { realpath: false });
-		const backend = new FileAuthStorageBackend(aliasPath);
-		const update = vi.fn(async () => ({ result: undefined, next: JSON.stringify({}) }));
-		const syncUpdate = vi.fn(() => ({ result: undefined, next: JSON.stringify({}) }));
+		const storage = AuthStorage.create(aliasPath);
 
-		try {
-			const controller = new AbortController();
-			const pending = backend.withLockAsync(update, { signal: controller.signal });
-			await new Promise((resolve) => setTimeout(resolve, 200));
-			controller.abort();
-			await expect(pending).rejects.toMatchObject({ name: "AbortError" });
-			expect(() => backend.withLock(syncUpdate)).toThrow(expect.objectContaining({ code: "ELOCKED" }));
-		} finally {
-			await release();
-		}
-		expect(update).not.toHaveBeenCalled();
-		expect(syncUpdate).not.toHaveBeenCalled();
+		await storage.modify("openai", async () => ({ type: "api_key", key: "new" }));
+
+		expect(lstatSync(aliasPath).isSymbolicLink()).toBe(true);
 		expect(JSON.parse(readFileSync(authJsonPath, "utf8"))).toEqual({
 			anthropic: { type: "api_key", key: "stored" },
+			openai: { type: "api_key", key: "new" },
 		});
 	});
+
+	// #11655: aliases of the same auth.json must share one lock.
+	// Creating symlinks on Windows needs a privilege the test host may not grant; POSIX CI covers it.
+	test.skipIf(process.platform === "win32")(
+		"a symlinked auth.json path waits for the lock held on the real file",
+		async () => {
+			writeAuthJson({ anthropic: { type: "api_key", key: "stored" } });
+			const aliasPath = join(tempDir, "alias.json");
+			symlinkSync(authJsonPath, aliasPath);
+			const release = await lockfile.lock(authJsonPath, { realpath: false });
+			const backend = new FileAuthStorageBackend(aliasPath);
+			const update = vi.fn(async () => ({ result: undefined, next: JSON.stringify({}) }));
+			const syncUpdate = vi.fn(() => ({ result: undefined, next: JSON.stringify({}) }));
+
+			try {
+				const controller = new AbortController();
+				const pending = backend.withLockAsync(update, { signal: controller.signal });
+				await new Promise((resolve) => setTimeout(resolve, 200));
+				controller.abort();
+				await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+				expect(() => backend.withLock(syncUpdate)).toThrow(expect.objectContaining({ code: "ELOCKED" }));
+			} finally {
+				await release();
+			}
+			expect(update).not.toHaveBeenCalled();
+			expect(syncUpdate).not.toHaveBeenCalled();
+			expect(JSON.parse(readFileSync(authJsonPath, "utf8"))).toEqual({
+				anthropic: { type: "api_key", key: "stored" },
+			});
+		},
+	);
 
 	test("aborts while waiting for a held file lock without running the mutation later", async () => {
 		writeAuthJson({ anthropic: { type: "api_key", key: "stored" } });
