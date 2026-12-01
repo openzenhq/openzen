@@ -3895,6 +3895,9 @@ export class InteractiveMode {
 				// The session records deferred user bash results when the run settles; show them there too.
 				this.flushPendingBashComponents();
 				this.ui.requestRender();
+				// Runtime warnings and settings conflicts are collected after startup; surface them
+				// at each run boundary instead of waiting for a session replacement.
+				this.showRuntimeDiagnostics(this.runtimeHost.takeUnreportedDiagnostics());
 				await this.checkShutdownRequested();
 				break;
 

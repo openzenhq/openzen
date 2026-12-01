@@ -329,6 +329,9 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 		unsubscribe = session.subscribe((event) => {
 			output(toJsonEvent(event));
 			if (event.type === "agent_settled") {
+				// Runtime warnings and settings errors are collected after startup; stderr is safe,
+				// stdout carries the RPC protocol.
+				writeDiagnosticsToStderr(runtimeHost.takeUnreportedDiagnostics());
 				checkShutdownRequested();
 			}
 		});

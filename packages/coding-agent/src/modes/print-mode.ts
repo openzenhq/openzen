@@ -72,9 +72,13 @@ export async function runPrintMode(runtimeHost: AgentSessionRuntime, options: Pr
 
 	registerSignalHandlers();
 
+	const flushDiagnostics = (): void => {
+		writeDiagnosticsToStderr(runtimeHost.takeUnreportedDiagnostics());
+	};
+
 	runtimeHost.setRebindSession(async () => {
 		await rebindSession();
-		writeDiagnosticsToStderr(runtimeHost.takeUnreportedDiagnostics());
+		flushDiagnostics();
 	});
 
 	const rebindSession = async (): Promise<void> => {
@@ -133,13 +137,16 @@ export async function runPrintMode(runtimeHost: AgentSessionRuntime, options: Pr
 		}
 
 		await rebindSession();
+		flushDiagnostics();
 
 		if (initialMessage) {
 			await session.prompt(initialMessage, { images: initialImages });
+			flushDiagnostics();
 		}
 
 		for (const message of messages) {
 			await session.prompt(message);
+			flushDiagnostics();
 		}
 
 		if (mode === "text") {
@@ -170,6 +177,8 @@ export async function runPrintMode(runtimeHost: AgentSessionRuntime, options: Pr
 		console.error(error instanceof Error ? error.message : String(error));
 		return 1;
 	} finally {
+		// Warnings from the last turn are not in the exit path otherwise; print them before disposal.
+		flushDiagnostics();
 		// Keep the signal handlers until disposal is done: without one, a signal would kill the
 		// process mid-dispose (for example during a pending MCP token refresh).
 		await disposeRuntime();
