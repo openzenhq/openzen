@@ -1,7 +1,6 @@
 import { constants as bufferConstants } from "buffer";
 import {
 	appendFileSync,
-	chmodSync,
 	closeSync,
 	existsSync,
 	mkdirSync,
@@ -476,16 +475,23 @@ describe("SessionManager session file creation", () => {
 
 	// #10166, #10661, #11460: a failed write must not leave later entries pointing to a missing parent
 	it("does not keep an entry in memory when writing it fails", () => {
-		const session = SessionManager.create(tempDir, tempDir);
+		let writes = 0;
+		const session = SessionManager.create(tempDir, tempDir, undefined, {
+			write: (fd, bytes, position) => {
+				writes += 1;
+				if (writes === 2) {
+					throw new Error("disk full");
+				}
+				return writeSync(fd, bytes, 0, bytes.length, position);
+			},
+		});
 		const firstId = session.appendMessage(userMsg("first question"));
 		const file = session.getSessionFile()!;
 
-		chmodSync(file, 0o444);
-		expect(() => session.appendMessage(assistantMsg("lost answer"))).toThrow();
+		expect(() => session.appendMessage(assistantMsg("lost answer"))).toThrow("disk full");
 		expect(session.getLeafId()).toBe(firstId);
 		expect(session.getEntries().map((entry) => entry.id)).toEqual([firstId]);
 
-		chmodSync(file, 0o644);
 		const secondId = session.appendMessage(assistantMsg("second answer"));
 		expect(session.getEntry(secondId)?.parentId).toBe(firstId);
 
@@ -494,17 +500,19 @@ describe("SessionManager session file creation", () => {
 	});
 
 	it("does not keep an entry in memory when creating the file fails", () => {
-		const sessionDir = join(tempDir, "sessions");
-		mkdirSync(sessionDir);
-		const session = SessionManager.create(tempDir, sessionDir);
+		let writes = 0;
+		const session = SessionManager.create(tempDir, tempDir, undefined, {
+			write: (fd, bytes, position) => {
+				writes += 1;
+				if (writes === 1) {
+					throw new Error("disk full");
+				}
+				return writeSync(fd, bytes, 0, bytes.length, position);
+			},
+		});
 		const modelChangeId = session.appendModelChange("anthropic", "claude-sonnet-4-5");
 
-		chmodSync(sessionDir, 0o555);
-		try {
-			expect(() => session.appendMessage(userMsg("first question"))).toThrow();
-		} finally {
-			chmodSync(sessionDir, 0o755);
-		}
+		expect(() => session.appendMessage(userMsg("first question"))).toThrow("disk full");
 		expect(session.getLeafId()).toBe(modelChangeId);
 		expect(session.getEntries().map((entry) => entry.id)).toEqual([modelChangeId]);
 

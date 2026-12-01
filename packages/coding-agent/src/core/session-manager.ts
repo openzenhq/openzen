@@ -38,6 +38,7 @@ import {
 	createCompactionSummaryMessage,
 	createCustomMessage,
 } from "./messages.ts";
+import { SessionStorage, type SessionStorageDeps } from "./session-storage.ts";
 import { CURRENT_SESSION_VERSION } from "./session-versions.ts";
 
 export { CURRENT_SESSION_VERSION };
@@ -1010,6 +1011,9 @@ export class SessionManager {
 	private labelsById: Map<string, string> = new Map();
 	private labelTimestampsById: Map<string, string> = new Map();
 	private leafId: string | null = null;
+	private storage: SessionStorage | undefined;
+	private storageDeps: Partial<SessionStorageDeps>;
+	private loadedFileSize: number | undefined;
 
 	private constructor(
 		cwd: string,
@@ -1018,10 +1022,12 @@ export class SessionManager {
 		persist: boolean,
 		newSessionOptions?: NewSessionOptions,
 		preloadedFileEntries?: FileEntry[],
+		storageDeps?: Partial<SessionStorageDeps>,
 	) {
 		this.cwd = resolvePath(cwd);
 		this.sessionDir = normalizePath(sessionDir);
 		this.persist = persist;
+		this.storageDeps = storageDeps ?? {};
 		if (persist && this.sessionDir && !existsSync(this.sessionDir)) {
 			mkdirSync(this.sessionDir, { recursive: true });
 		}
@@ -1044,6 +1050,7 @@ export class SessionManager {
 		this.sessionFile = resolvePath(sessionFile);
 		if (existsSync(this.sessionFile)) {
 			const entries = preloadedFileEntries ?? loadEntriesFromFile(this.sessionFile);
+			this.loadedFileSize = statSync(this.sessionFile).size;
 
 			// If file was empty, initialize it with a valid session header. If it was
 			// non-empty but did not parse as a pi session, fail without modifying it.
@@ -1065,6 +1072,7 @@ export class SessionManager {
 			const explicitPath = this.sessionFile;
 			this.newSession();
 			this.sessionFile = explicitPath; // preserve explicit path from --session flag
+			this.loadedFileSize = 0;
 		}
 	}
 
@@ -1137,14 +1145,31 @@ export class SessionManager {
 
 	private _rewriteFile(): void {
 		if (!this.persist || !this.sessionFile) return;
-		const fd = openSync(this.sessionFile, "w");
-		try {
-			for (const entry of this.fileEntries) {
-				writeFileSync(fd, `${JSON.stringify(entry)}\n`);
-			}
-		} finally {
-			closeSync(fd);
+		const content = this.fileEntries.map((entry) => `${JSON.stringify(entry)}\n`).join("");
+		this.getStorage().rewrite(content, this.loadedFileSize ?? 0);
+		this.loadedFileSize = Buffer.byteLength(content, "utf8");
+	}
+
+	/** fsync the open session file descriptor at a turn boundary. */
+	flushSync(): void {
+		this.storage?.flushSync();
+	}
+
+	/** fsync and close the open session file descriptor (teardown). */
+	dispose(): void {
+		this.storage?.close();
+		this.storage = undefined;
+	}
+
+	private getStorage(): SessionStorage {
+		if (!this.sessionFile) {
+			throw new Error(`Cannot access session storage before a session file is set`);
 		}
+		if (this.storage === undefined || this.storage.sessionPath !== this.sessionFile) {
+			this.storage?.close();
+			this.storage = new SessionStorage(this.sessionFile, this.storageDeps);
+		}
+		return this.storage;
 	}
 
 	isPersisted(): boolean {
@@ -1188,17 +1213,11 @@ export class SessionManager {
 
 		if (!this.flushed) {
 			if (!this._hasConversation()) return;
-			const fd = openSync(this.sessionFile, "wx");
-			try {
-				for (const e of this.fileEntries) {
-					writeFileSync(fd, `${JSON.stringify(e)}\n`);
-				}
-			} finally {
-				closeSync(fd);
-			}
+			const content = this.fileEntries.map((e) => `${JSON.stringify(e)}\n`).join("");
+			this.getStorage().append(content);
 			this.flushed = true;
 		} else {
-			appendFileSync(this.sessionFile, `${JSON.stringify(entry)}\n`);
+			this.getStorage().append(`${JSON.stringify(entry)}\n`);
 		}
 	}
 
@@ -1736,6 +1755,7 @@ export class SessionManager {
 			this.fileEntries = [header, ...pathWithoutLabels, ...labelEntries];
 			this.sessionId = newSessionId;
 			this.sessionFile = newSessionFile;
+			this.loadedFileSize = 0;
 			this._buildIndex();
 
 			// Use the same rule as _persist(): write now if the branched path already
@@ -1776,9 +1796,14 @@ export class SessionManager {
 	 * @param cwd Working directory (stored in session header)
 	 * @param sessionDir Optional session directory. If omitted, uses default (~/.openzen/agent/sessions/<encoded-cwd>/).
 	 */
-	static create(cwd: string, sessionDir?: string, options?: NewSessionOptions): SessionManager {
+	static create(
+		cwd: string,
+		sessionDir?: string,
+		options?: NewSessionOptions,
+		storageDeps?: Partial<SessionStorageDeps>,
+	): SessionManager {
 		const dir = sessionDir ? normalizePath(sessionDir) : getDefaultSessionDir(cwd);
-		return new SessionManager(cwd, dir, undefined, true, options);
+		return new SessionManager(cwd, dir, undefined, true, options, undefined, storageDeps);
 	}
 
 	/**

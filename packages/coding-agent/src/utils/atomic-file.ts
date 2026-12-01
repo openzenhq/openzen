@@ -276,7 +276,7 @@ async function fsyncParentDirectory(filePath: string): Promise<void> {
 	}
 }
 
-function fsyncParentDirectorySync(filePath: string): void {
+export function fsyncParentDirectorySync(filePath: string): void {
 	if (process.platform === "win32") return;
 	let fd: number | undefined;
 	try {

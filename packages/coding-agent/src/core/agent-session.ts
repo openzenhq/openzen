@@ -1292,6 +1292,9 @@ export class AgentSession {
 		// handlers queued.
 		if (event.type === "turn_end") {
 			this._flushPendingCustomMessages();
+			// A turn's records are complete now, so this is the one boundary that fsyncs the
+			// session file. Per-record appends are not fsynced (see SessionStorage.append).
+			this.sessionManager.flushSync();
 		}
 	};
 
@@ -1527,6 +1530,7 @@ export class AgentSession {
 			this._cacheWarmer.onWarmed = undefined;
 			this._cacheWarmer.cancel();
 		}
+		this.sessionManager.dispose();
 		cleanupSessionResources(this.sessionId);
 	}
 
