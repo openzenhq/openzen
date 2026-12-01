@@ -15,7 +15,7 @@ const srcCliPath = join(packageDir, "src", "cli.ts");
 const defaultNodeProfileDir = join(repoRoot, "profiles-node");
 const defaultBunProfileDir = join(repoRoot, "profiles-bun");
 const agentDirEnvName = AGENT_DIR_ENV;
-const startupBenchmarkEnvName = "PI_STARTUP_BENCHMARK";
+const startupBenchmarkEnvName = "OPENZEN_STARTUP_BENCHMARK";
 
 function printHelp() {
 	console.log(`Usage:
@@ -35,10 +35,10 @@ Options:
                          Default: profiles-node for Node, profiles-bun for Bun
   --label <name>         Profile name prefix (default: <mode>-startup)
   --runtime <name>       node, bun, or auto (default: auto)
-  --agent-dir <dir>      Use a specific PI_CODING_AGENT_DIR for the benchmark run
+  --agent-dir <dir>      Use a specific OPENZEN_CODING_AGENT_DIR for the benchmark run
   --isolated-agent-dir   Use a fresh temporary agent dir instead of the normal one
   --bundle               Build and profile the bundled Node entrypoint instead of dist/cli.js
-  --no-offline           Do not force PI_OFFLINE=1 / PI_SKIP_VERSION_CHECK=1
+  --no-offline           Do not force OPENZEN_OFFLINE=1 / OPENZEN_SKIP_VERSION_CHECK=1
   --skip-build           Reuse the selected build output without rebuilding first (Node only)
   --cpu-profile          Write CPU profiles for benchmark runs
   --help                 Show this help
@@ -378,7 +378,7 @@ function getRuntimeCommand(runtime, mode, profileDir, profileName, cpuProfile, n
 }
 
 function createBenchmarkEnv(options, isolatedAgentDir) {
-	const env = { ...process.env, PI_TIMING: "1" };
+	const env = { ...process.env, OPENZEN_TIMING: "1" };
 	if (options.agentDir) {
 		env[agentDirEnvName] = options.agentDir;
 	} else if (isolatedAgentDir) {
@@ -388,8 +388,8 @@ function createBenchmarkEnv(options, isolatedAgentDir) {
 		env[startupBenchmarkEnvName] = "1";
 	}
 	if (options.offline) {
-		env.PI_OFFLINE = "1";
-		env.PI_SKIP_VERSION_CHECK = "1";
+		env.OPENZEN_OFFLINE = "1";
+		env.OPENZEN_SKIP_VERSION_CHECK = "1";
 	}
 	return env;
 }

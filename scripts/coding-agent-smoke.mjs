@@ -20,7 +20,7 @@ export function smokeTestCodingAgent(directory, runtime = process.execPath) {
 		XDG_CONFIG_HOME: home,
 		XDG_CACHE_HOME: home,
 		[AGENT_DIR_ENV]: join(home, CONFIG_DIR_NAME, "agent"),
-		PI_OFFLINE: "1",
+		OPENZEN_OFFLINE: "1",
 	};
 	for (const name of ["SystemRoot", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT"]) {
 		if (process.env[name]) env[name] = process.env[name];

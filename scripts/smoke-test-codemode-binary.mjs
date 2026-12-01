@@ -135,7 +135,7 @@ async function main() {
 			env: {
 				...process.env,
 				[AGENT_DIR_ENV]: tempDir,
-				PI_OFFLINE: "1",
+				OPENZEN_OFFLINE: "1",
 			},
 			stdio: ["ignore", "pipe", "pipe"],
 		});

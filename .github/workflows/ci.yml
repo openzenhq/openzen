@@ -88,7 +88,7 @@ jobs:
         run: node --test scripts/ts-scan.test.mjs scripts/baseline.test.mjs scripts/coding-agent-identity.test.mjs scripts/check-docs.test.mjs scripts/check-foundation.test.mjs
 
       - name: Coding-agent tests
-        run: npm run test --workspace packages/coding-agent -- test/config-schemas.test.ts test/settings-manager.test.ts test/builtin-tools.test.ts test/session-versions.test.ts
+        run: npm run test --workspace packages/coding-agent -- test/config-schemas.test.ts test/settings-manager.test.ts test/builtin-tools.test.ts test/session-versions.test.ts test/pi-import-notice.test.ts test/migrate-sessions.test.ts test/cli-process-markers.test.ts test/coexistence/identity-isolation.test.ts test/agent-session-dynamic-tools.test.ts
 
   # Tests are split across parallel jobs so the slowest suites do not run back to back.
   test:
