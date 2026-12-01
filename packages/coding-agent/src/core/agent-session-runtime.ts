@@ -13,6 +13,7 @@ import { emitSessionShutdownEvent } from "./extensions/runner.ts";
 import type { CreateAgentSessionResult } from "./sdk.ts";
 import { assertSessionCwdExists } from "./session-cwd.ts";
 import { SessionManager } from "./session-manager.ts";
+import { collectSettingsDiagnostics, settingsErrorToDiagnostic } from "./settings-diagnostics.ts";
 
 /**
  * Result returned by runtime creation.
@@ -94,6 +95,14 @@ export class AgentSessionRuntime {
 		this.createRuntime = createRuntime;
 		this._diagnostics = _diagnostics;
 		this._modelFallbackMessage = _modelFallbackMessage;
+		this.installSettingsErrorHandler();
+	}
+
+	/** Queue settings errors as they happen so a run-boundary drain does not have to poll. */
+	private installSettingsErrorHandler(): void {
+		this._services.settingsManager.setErrorHandler((error) => {
+			this._diagnostics.push(settingsErrorToDiagnostic(error));
+		});
 	}
 
 	get services(): AgentSessionServices {
@@ -125,12 +134,26 @@ export class AgentSessionRuntime {
 	 * on every replacement.
 	 */
 	takeUnreportedDiagnostics(): AgentSessionRuntimeDiagnostic[] {
-		return this._diagnostics.filter((diagnostic) => {
+		// Drain settings errors recorded during the session, then any warnings pushed through
+		// onWarning. Both are runtime events; startup-only sampling loses them.
+		const candidates = [
+			...collectSettingsDiagnostics(this._services.settingsManager),
+			...this.unreportedDiagnostics(this._diagnostics),
+		];
+		const result: AgentSessionRuntimeDiagnostic[] = [];
+		for (const diagnostic of candidates) {
 			const key = `${diagnostic.type}\0${diagnostic.message}`;
-			if (this.reportedDiagnosticKeys.has(key)) return false;
+			if (this.reportedDiagnosticKeys.has(key)) continue;
 			this.reportedDiagnosticKeys.add(key);
-			return true;
-		});
+			result.push(diagnostic);
+		}
+		return result;
+	}
+
+	private unreportedDiagnostics(source: readonly AgentSessionRuntimeDiagnostic[]): AgentSessionRuntimeDiagnostic[] {
+		return source.filter(
+			(diagnostic) => !this.reportedDiagnosticKeys.has(`${diagnostic.type}\0${diagnostic.message}`),
+		);
 	}
 
 	setRebindSession(rebindSession?: (session: AgentSession) => Promise<void>): void {
@@ -197,10 +220,18 @@ export class AgentSessionRuntime {
 	}
 
 	private apply(result: CreateAgentSessionRuntimeResult): void {
+		// Carry warnings the outgoing runtime collected after the last take, and drain its settings
+		// errors before replacing the services. Replacing `_diagnostics` alone would drop them.
+		const carried = [
+			...collectSettingsDiagnostics(this._services.settingsManager),
+			...this.unreportedDiagnostics(this._diagnostics),
+		];
+		this._services.settingsManager.setErrorHandler(undefined);
 		this._session = result.session;
 		this._services = result.services;
-		this._diagnostics = result.diagnostics;
+		this._diagnostics = [...carried, ...result.diagnostics];
 		this._modelFallbackMessage = result.modelFallbackMessage;
+		this.installSettingsErrorHandler();
 	}
 
 	private async finishSessionReplacement(withSession?: (ctx: ReplacedSessionContext) => Promise<void>): Promise<void> {
