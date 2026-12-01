@@ -84,8 +84,8 @@ function collectEnvironment() {
 			ci: Boolean(process.env.CI),
 		},
 		// Names help diagnose configuration; values never leave the machine.
-		piEnvironmentVariables: Object.keys(process.env)
-			.filter((name) => name.startsWith("PI_"))
+		openzenEnvironmentVariables: Object.keys(process.env)
+			.filter((name) => name.startsWith("OPENZEN_"))
 			.sort(),
 	};
 }
