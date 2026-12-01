@@ -46,7 +46,8 @@ User-visible identity comes from `packages/coding-agent/src/config.ts`: `APP_NAM
 
 ## Commands
 
-- After code changes (not docs): `npm run check` (full output, no tail). Fix all errors, warnings, and infos before committing. Does not run tests.
+- After code changes (not docs): `npm run check` (full output, no tail). It is read-only. Fix all errors, warnings, and infos before committing; use `npm run check:fix` for lint and formatting repairs, then rerun `npm run check`. Does not run tests.
+- `check:identity`, `check:docs` and `check:foundation` maintain reviewed baselines. `--update` shrinks only; adding an entry requires `--accept-new --reason <text>`. `npm run check` never passes either flag.
 - Run `npm run build` whenever something needs built output (`dist/`): tests or benchmarks that import built packages. `npm run build` refreshes model data from provider catalogs and needs network access; use `npm run build:offline` when `packages/ai/src/providers/data/` is already present. Never use a build to type check or lint: that is `npm run check`, the preferred check.
 - Never run `npm test` unless requested by the user.
 - Never run the full vitest suite directly: it includes e2e tests that activate when endpoint/auth env vars are present. For all non-e2e tests, run `./test.sh` from the repo root; it runs `packages/*` only and needs a POSIX shell. Without one, run a package's suite from that package's directory. Otherwise run specific tests from the package root:
