@@ -144,7 +144,8 @@ function isWriteTarget(node, parent) {
 
 function addAccess(accesses, sourceFile, name, computed, node, parent) {
 	const { line, column } = nodePosition(sourceFile, node);
-	accesses.push({ name, computed, write: isWriteTarget(node, parent), line, column });
+	const remove = parent !== undefined && isDeleteExpression(parent) && parent.expression === node;
+	accesses.push({ name, computed, write: !remove && isWriteTarget(node, parent), remove, line, column });
 }
 
 function bindingElementName(element) {

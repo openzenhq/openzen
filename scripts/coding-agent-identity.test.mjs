@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { collectIdentityViolations } from "./coding-agent-identity.mjs";
+import { collectIdentityViolations, loadCodingAgentIdentity } from "./coding-agent-identity.mjs";
 
 const identityScript = fileURLToPath(new URL("./coding-agent-identity.mjs", import.meta.url));
 
@@ -63,6 +63,22 @@ test("rejects PI_ namespace reads, writes, dynamic lookups, prefix checks, and b
 	);
 	assert.equal(violations[0].file, "packages/coding-agent/src/a.ts");
 	assert.equal(violations.some((v) => v.token.includes("STARTUP_BENCHMARK")), false);
+});
+
+test("accepts deleting inherited pi markers but not reading or assigning them", async (t) => {
+	const root = await fixture(t, {
+		"packages/coding-agent/src/a.ts": [
+			"delete process.env.PI_CODING_AGENT;",
+			"const env: Record<string, string> = {};",
+			"delete env.PI_SESSION_ID;",
+			"const read = process.env.PI_MODEL;",
+		].join("\n"),
+	});
+
+	assert.deepEqual(
+		collectIdentityViolations({ root }).map(({ kind, token }) => ({ kind, token })),
+		[{ kind: "env-read", token: "PI_MODEL" }],
+	);
 });
 
 test("accepts the permanent PI_ allowlist", async (t) => {
@@ -171,6 +187,69 @@ test("CLI checks and maintains the identity baseline", async (t) => {
 	baseline = JSON.parse(await readFile(baselinePath, "utf8"));
 	assert.equal(baseline.entries[0].count, 1);
 	assert.equal(run().status, 0);
+});
+
+test("validates piConfig name and configDir as required identity inputs", async (t) => {
+	const root = await fixture(t, {
+		"package.json": JSON.stringify({ name: "openzen", piConfig: { name: "OpenZen", configDir: ".openzen" } }),
+	});
+
+	assert.deepEqual(loadCodingAgentIdentity(root), {
+		packageName: "openzen",
+		appName: "OpenZen",
+		configDir: ".openzen",
+		agentDirEnv: "OPENZEN_CODING_AGENT_DIR",
+	});
+});
+
+test("accepts names that form valid environment-variable prefixes", async (t) => {
+	const cases = [
+		["Open_Zen", "OPEN_ZEN_CODING_AGENT_DIR"],
+		["openzen_2", "OPENZEN_2_CODING_AGENT_DIR"],
+		["openzen_", "OPENZEN__CODING_AGENT_DIR"],
+	];
+	for (const [appName, agentDirEnv] of cases) {
+		const root = await fixture(t, {
+			"package.json": JSON.stringify({ name: "openzen", piConfig: { name: appName, configDir: ".openzen" } }),
+		});
+		assert.equal(loadCodingAgentIdentity(root).agentDirEnv, agentDirEnv, appName);
+	}
+});
+
+test("rejects missing or unsafe piConfig values", async (t) => {
+	const cases = [
+		["missing piConfig", { name: "pi" }],
+		["missing name", { name: "pi", piConfig: { configDir: ".openzen" } }],
+		["missing configDir", { name: "pi", piConfig: { name: "openzen" } }],
+		["empty name", { name: "pi", piConfig: { name: "", configDir: ".openzen" } }],
+		["empty configDir", { name: "pi", piConfig: { name: "openzen", configDir: "" } }],
+		["numeric name", { name: "pi", piConfig: { name: 42, configDir: ".openzen" } }],
+		["dot name", { name: "pi", piConfig: { name: ".", configDir: ".openzen" } }],
+		["dot-dot configDir", { name: "pi", piConfig: { name: "openzen", configDir: ".." } }],
+		["separator in name", { name: "pi", piConfig: { name: "open/zen", configDir: ".openzen" } }],
+		["backslash in configDir", { name: "pi", piConfig: { name: "openzen", configDir: "a\\b" } }],
+		["absolute configDir", { name: "pi", piConfig: { name: "openzen", configDir: "/etc/openzen" } }],
+		["windows absolute configDir", { name: "pi", piConfig: { name: "openzen", configDir: "C:\\openzen" } }],
+		["whitespace in name", { name: "pi", piConfig: { name: "open zen", configDir: ".openzen" } }],
+		["reserved character in configDir", { name: "pi", piConfig: { name: "openzen", configDir: "bad*dir" } }],
+		["drive-relative configDir", { name: "pi", piConfig: { name: "openzen", configDir: "C:openzen" } }],
+		["trailing dot", { name: "pi", piConfig: { name: "openzen", configDir: "openzen." } }],
+		["numeric string name", { name: "pi", piConfig: { name: "42", configDir: ".openzen" } }],
+		["leading digit", { name: "pi", piConfig: { name: "42zen", configDir: ".openzen" } }],
+		["hyphen in name", { name: "pi", piConfig: { name: "open-zen", configDir: ".openzen" } }],
+		["leading hyphen", { name: "pi", piConfig: { name: "-openzen", configDir: ".openzen" } }],
+		["trailing hyphen", { name: "pi", piConfig: { name: "openzen-", configDir: ".openzen" } }],
+	];
+	for (const [label, manifest] of cases) {
+		const root = await fixture(t, { "package.json": JSON.stringify(manifest) });
+		assert.throws(() => loadCodingAgentIdentity(root), /piConfig/, label);
+	}
+});
+
+test("fails directly when the package manifest cannot be read", async (t) => {
+	const root = await fixture(t, {});
+
+	assert.throws(() => loadCodingAgentIdentity(root), /cannot read/);
 });
 
 test("rejects PI_BUNDLED_NODE in the bundler script as a standalone word", async (t) => {

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { SyntaxKind } from "typescript/unstable/ast";
@@ -22,15 +22,75 @@ import {
 } from "./lib/ts-scan.mjs";
 
 const packageDir = join(dirname(fileURLToPath(import.meta.url)), "..", "packages", "coding-agent");
-const manifest = JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8"));
-const appName = manifest.piConfig?.name ?? manifest.name;
+
+// Also used as an environment-variable prefix, so the shell name rules apply: a letter first,
+// then letters, digits and '_'. A hyphen would produce an invalid variable name.
+const APP_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]*$/;
+const INVALID_DIRECTORY_CHARACTERS = /[<>:"/\\|?*\u0000-\u001F\u007F]/;
+
+/**
+ * Require a `piConfig` value that is used as a directory or environment-variable component.
+ * Rejects missing, empty, `.`, `..`, any path form, control characters and Windows-reserved characters.
+ */
+function requirePiConfigValue(value, field) {
+	if (typeof value !== "string" || value.length === 0) {
+		throw new Error(`piConfig.${field} is required in packages/coding-agent/package.json`);
+	}
+	if (value !== value.trim()) {
+		throw new Error(`piConfig.${field} must not have leading or trailing whitespace`);
+	}
+	if (value === "." || value === "..") {
+		throw new Error(`piConfig.${field} must not be '.' or '..'`);
+	}
+	if (value.includes("/") || value.includes("\\") || isAbsolute(value)) {
+		throw new Error(`piConfig.${field} must be a plain name, not a path`);
+	}
+	if (INVALID_DIRECTORY_CHARACTERS.test(value)) {
+		throw new Error(`piConfig.${field} contains a character that is not allowed in a directory name`);
+	}
+	if (value.endsWith(".")) {
+		throw new Error(`piConfig.${field} must not end with a dot`);
+	}
+	return value;
+}
+
+/**
+ * Read and validate the identity fields from a coding-agent package.json.
+ *
+ * `piConfig.name` and `piConfig.configDir` are required build inputs: a packaged build fails
+ * instead of silently falling back to the upstream name or writing state outside the home directory.
+ */
+export function loadCodingAgentIdentity(codingAgentPackageDir) {
+	const manifestPath = join(codingAgentPackageDir, "package.json");
+	let manifest;
+	try {
+		manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+	} catch (error) {
+		throw new Error(`cannot read ${manifestPath}: ${error instanceof Error ? error.message : error}`);
+	}
+	const appName = requirePiConfigValue(manifest.piConfig?.name, "name");
+	const configDir = requirePiConfigValue(manifest.piConfig?.configDir, "configDir");
+	if (!APP_NAME_PATTERN.test(appName)) {
+		throw new Error(
+			"piConfig.name must start with a letter and may contain only letters, digits and '_' so it forms a valid environment-variable prefix",
+		);
+	}
+	return {
+		packageName: manifest.name,
+		appName,
+		configDir,
+		agentDirEnv: `${appName.toUpperCase()}_CODING_AGENT_DIR`,
+	};
+}
+
+const identity = loadCodingAgentIdentity(packageDir);
 
 /** The published CLI package name. */
-export const CODING_AGENT_NAME = manifest.name;
+export const CODING_AGENT_NAME = identity.packageName;
 /** Directory name of the per-user config, from the package's `piConfig` (matches `CONFIG_DIR_NAME`). */
-export const CONFIG_DIR_NAME = manifest.piConfig?.configDir ?? ".openzen";
+export const CONFIG_DIR_NAME = identity.configDir;
 /** Environment variable that overrides the agent config directory (matches `ENV_AGENT_DIR`). */
-export const AGENT_DIR_ENV = `${appName.toUpperCase()}_CODING_AGENT_DIR`;
+export const AGENT_DIR_ENV = identity.agentDirEnv;
 
 /** Pi env names that remain valid after the OpenZen rename. */
 export const ALLOWED_PI_TOKENS = new Set(["PI_AI_VERSION", "PI_ATTRIBUTION"]);
@@ -70,6 +130,9 @@ function collectEnvironmentViolations(sourceFile, file) {
 	const violations = [];
 	for (const access of collectEnvAccesses(sourceFile)) {
 		if (!access.name || !access.name.startsWith("PI_") || ALLOWED_PI_TOKENS.has(access.name)) continue;
+		// Deleting an inherited pi marker removes foreign state; it is the isolation action this
+		// guard exists to allow. Reading or assigning the name stays a violation.
+		if (access.remove) continue;
 		violations.push(violation(file, access.line, access.column, access.write ? "env-write" : "env-read", access.name));
 	}
 	return violations;
