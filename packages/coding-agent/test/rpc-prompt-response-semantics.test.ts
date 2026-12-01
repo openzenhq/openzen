@@ -138,6 +138,7 @@ async function createRuntimeHost(options: {
 		sessionManager,
 		settingsManager,
 		cwd: tempDir,
+		agentDir: tempDir,
 		modelRuntime: getModelRuntime(modelRegistry),
 		resourceLoader: createTestResourceLoader({ extensionsResult: options.extensionsResult }),
 	});

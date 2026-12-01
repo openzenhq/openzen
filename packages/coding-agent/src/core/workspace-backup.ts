@@ -37,6 +37,22 @@ function isNoEntry(error: unknown): boolean {
 }
 
 /**
+ * A session id becomes a path component under the agent dir, so it must not traverse out of it.
+ * Allowed characters are letters, digits, `.`, `_`, and `-`; `.` and `..` are never allowed.
+ */
+const SAFE_SESSION_ID = /^[A-Za-z0-9._-]+$/;
+
+/**
+ * Session ids created by SessionManager are already safe, but a loaded session file may carry an
+ * arbitrary header id. Those are replaced by a deterministic hash so the backup stays inside the
+ * agent dir and the session still starts.
+ */
+function sessionBackupDirName(sessionId: string): string {
+	if (sessionId !== "." && sessionId !== ".." && SAFE_SESSION_ID.test(sessionId)) return sessionId;
+	return `unsafe-${createHash("sha256").update(sessionId).digest("hex")}`;
+}
+
+/**
  * A bounded, per-session, hash-deduplicated backup store under the agent dir. It preserves the
  * immediately previous content of a workspace file before an in-place write, so a crash mid-write
  * leaves a recoverable copy. At most one snapshot is taken per file per turn; identical content is
@@ -51,7 +67,7 @@ export class WorkspaceBackupStore {
 	private readonly turnSnapshots = new Map<string, string>();
 
 	constructor(options: WorkspaceBackupStoreOptions) {
-		this.root = join(options.agentDir, "workspace-backups", options.sessionId);
+		this.root = join(options.agentDir, "workspace-backups", sessionBackupDirName(options.sessionId));
 		this.blobsDir = join(this.root, "blobs");
 		this.journalPath = join(this.root, "journal.jsonl");
 		this.maxBytes = options.maxBytes ?? DEFAULT_BACKUP_MAX_BYTES;
@@ -67,14 +83,17 @@ export class WorkspaceBackupStore {
 		}
 
 		const hash = createHash("sha256").update(content).digest("hex");
-		mkdirSync(this.blobsDir, { recursive: true });
+		// Backups can contain user source, so restrict access: dirs 0700, files 0600. Order matters:
+		// blob → journal → target write, so the journal never references a missing blob.
+		mkdirSync(this.blobsDir, { recursive: true, mode: 0o700 });
 		const blobPath = join(this.blobsDir, `${hash}.bak`);
 		if (!existsSync(blobPath)) {
-			writeFileSync(blobPath, content);
+			writeFileSync(blobPath, content, { mode: 0o600 });
 		}
 		appendFileSync(
 			this.journalPath,
 			`${JSON.stringify({ target: targetPath, hash, size: content.length, atMs: Date.now() })}\n`,
+			{ mode: 0o600 },
 		);
 		this.turnSnapshots.set(targetPath, hash);
 	}
@@ -186,4 +205,16 @@ export async function writeFileInPlace(targetPath: string, content: string): Pro
 	} finally {
 		await handle.close();
 	}
+}
+
+/**
+ * A human-readable startup notice for backups that were not applied, or undefined when there are
+ * none. It lists the target, the backup path, and the reason; it never restores anything.
+ */
+export function formatWorkspaceRecoveryNotice(candidates: RecoveryCandidate[]): string | undefined {
+	if (candidates.length === 0) return undefined;
+	const lines = candidates.map(
+		(candidate) => `  - ${candidate.targetPath} (${candidate.reason}): backup at ${candidate.backupPath}`,
+	);
+	return `Workspace backups were not restored automatically:\n${lines.join("\n")}`;
 }

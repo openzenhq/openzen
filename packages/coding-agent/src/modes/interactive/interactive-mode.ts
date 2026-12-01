@@ -469,6 +469,8 @@ export interface InteractiveModeOptions {
 	migratedProviders?: string[];
 	/** One-time notice that pi configuration was not imported. */
 	piImportNotice?: string;
+	/** One-time notice that workspace backups were found but not restored. */
+	workspaceRecoveryNotice?: string;
 	/** Diagnostics collected before the interactive TUI was initialized. */
 	startupDiagnostics?: AgentSessionRuntimeDiagnostic[];
 	/** Warning message if session model couldn't be restored */
@@ -1323,6 +1325,7 @@ export class InteractiveMode {
 		const {
 			migratedProviders,
 			piImportNotice,
+			workspaceRecoveryNotice,
 			startupDiagnostics,
 			modelFallbackMessage,
 			initialMessage,
@@ -1338,6 +1341,10 @@ export class InteractiveMode {
 
 		if (piImportNotice) {
 			this.showWarning(piImportNotice);
+		}
+
+		if (workspaceRecoveryNotice) {
+			this.showWarning(workspaceRecoveryNotice);
 		}
 
 		if (modelFallbackMessage) {

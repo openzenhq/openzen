@@ -160,6 +160,7 @@ import {
 	VIRTUAL_MODEL_STATE_ENTRY,
 	type VirtualModelStateData,
 } from "./virtual-models.ts";
+import { type RecoveryCandidate, WorkspaceBackupStore } from "./workspace-backup.ts";
 
 /**
  * Stream functions that resolve auth through a given ModelRuntime themselves, such as the one
@@ -297,6 +298,8 @@ export interface AgentSessionConfig {
 	sessionManager: SessionManager;
 	settingsManager: SettingsManager;
 	cwd: string;
+	/** Resolved agent config directory; the workspace backup store lives under it, per session. */
+	agentDir: string;
 	/** Models to cycle through with Ctrl+P (from --models flag) */
 	scopedModels?: Array<{ model: Model<any>; thinkingLevel?: ThinkingLevel }>;
 	/** Resource loader for extensions, skills, prompts, themes, context files, and system prompt */
@@ -548,6 +551,10 @@ export class AgentSession {
 	/** Prompt options after before_agent_start mutations for the active run. */
 	private _runSystemPromptOptions?: NormalizedBuildSystemPromptOptions;
 
+	private _agentDir: string;
+	/** Per-session workspace backup store, rebuilt with the tools on each `_buildRuntime`. */
+	private _workspaceBackupStore: WorkspaceBackupStore | undefined;
+
 	constructor(config: AgentSessionConfig) {
 		this.agent = config.agent;
 		this.sessionManager = config.sessionManager;
@@ -556,6 +563,7 @@ export class AgentSession {
 		this._resourceLoader = config.resourceLoader;
 		this._customTools = config.customTools ?? [];
 		this._cwd = config.cwd;
+		this._agentDir = config.agentDir;
 		this._modelRuntime = config.modelRuntime;
 		this._cacheWarmer = config.cacheWarmer;
 		if (this._cacheWarmer) {
@@ -1295,6 +1303,8 @@ export class AgentSession {
 			// A turn's records are complete now, so this is the one boundary that fsyncs the
 			// session file. Per-record appends are not fsynced (see SessionStorage.append).
 			this.sessionManager.flushSync();
+			// A new turn may snapshot the same file again; dedup is per turn, not per session.
+			this._workspaceBackupStore?.resetTurn();
 		}
 	};
 
@@ -1787,6 +1797,14 @@ export class AgentSession {
 	/** Current session display name, if set */
 	get sessionName(): string | undefined {
 		return this.sessionManager.getSessionName();
+	}
+
+	/**
+	 * Workspace backups that look recoverable (target missing, or target older than the backup) for
+	 * the caller to surface at startup. Nothing is restored automatically.
+	 */
+	getWorkspaceRecoveryCandidates(): RecoveryCandidate[] {
+		return this._workspaceBackupStore?.listRecoveryCandidates() ?? [];
 	}
 
 	/** Scoped models for cycling (from --models flag) */
@@ -3830,6 +3848,13 @@ export class AgentSession {
 		const autoResizeImages = this.settingsManager.getImageAutoResize();
 		const shellCommandPrefix = this.settingsManager.getShellCommandPrefix();
 		const shellPath = this.settingsManager.getShellPath();
+		// Rebuilt with the tools: it lives under the session's agent dir so backups never land in the
+		// real home directory during tests, and it is reset per turn from turn_end below.
+		const workspaceBackupStore = new WorkspaceBackupStore({
+			agentDir: this._agentDir,
+			sessionId: this.sessionManager.getSessionId(),
+		});
+		this._workspaceBackupStore = workspaceBackupStore;
 		const baseToolDefinitions = this._baseToolsOverride
 			? Object.fromEntries(
 					Object.entries(this._baseToolsOverride).map(([name, tool]) => [
@@ -3840,6 +3865,8 @@ export class AgentSession {
 			: createAllToolDefinitions(this._cwd, {
 					read: { autoResizeImages },
 					bash: { commandPrefix: shellCommandPrefix, shellPath },
+					write: { backupStore: workspaceBackupStore },
+					edit: { backupStore: workspaceBackupStore },
 				});
 
 		this._baseToolDefinitions = new Map(

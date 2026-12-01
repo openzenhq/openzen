@@ -828,6 +828,7 @@ describe("default model selection", () => {
 				sessionManager: SessionManager.inMemory(tempDir),
 				settingsManager,
 				cwd: tempDir,
+				agentDir: tempDir,
 				modelRuntime,
 				resourceLoader: createTestResourceLoader(),
 				scopedModels: options.scoped ? [{ model: sonnet }] : [],

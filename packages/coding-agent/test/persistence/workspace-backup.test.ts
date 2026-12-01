@@ -13,9 +13,15 @@ import { readFile as fsReadFile, writeFile as fsWriteFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { getAgentDir } from "../../src/config.ts";
 import { createEditTool } from "../../src/core/tools/edit.ts";
 import { createWriteTool } from "../../src/core/tools/write.ts";
-import { WorkspaceBackupStore, writeFileInPlace } from "../../src/core/workspace-backup.ts";
+import {
+	formatWorkspaceRecoveryNotice,
+	WorkspaceBackupStore,
+	writeFileInPlace,
+} from "../../src/core/workspace-backup.ts";
+import { createHarness } from "../test-harness.ts";
 
 const temporaryDirectories: string[] = [];
 
@@ -169,6 +175,51 @@ describe("WorkspaceBackupStore", () => {
 		expect(candidates).toHaveLength(1);
 		expect(readFileSync(candidates[0].backupPath, "utf8")).toBe("v2-latest");
 	});
+
+	test("keeps an unsafe session id inside the agent dir", () => {
+		const agent = createTempDir();
+		const workspace = createTempDir();
+		const store = new WorkspaceBackupStore({ agentDir: agent, sessionId: "../escape" });
+
+		store.snapshot(join(workspace, "f.txt"), Buffer.from("content"));
+
+		// A header id loaded from a session file can be arbitrary, so it is encoded instead of used
+		// as a path component: the backup stays under workspace-backups/.
+		const entries = readdirSync(join(agent, "workspace-backups"));
+		expect(entries).toHaveLength(1);
+		expect(entries[0]).toMatch(/^unsafe-[0-9a-f]{64}$/);
+		expect(existsSync(join(agent, "escape"))).toBe(false);
+		expect(existsSync(join(agent, "..", "escape"))).toBe(false);
+	});
+
+	test.skipIf(process.platform === "win32")("creates backup directories 0700 and files 0600", () => {
+		const agent = createTempDir();
+		const store = new WorkspaceBackupStore({ agentDir: agent, sessionId: "s1" });
+
+		store.snapshot(join(createTempDir(), "f.txt"), Buffer.from("secret"));
+
+		expect(statSync(backupRoot(agent)).mode & 0o777).toBe(0o700);
+		expect(statSync(blobDir(agent)).mode & 0o777).toBe(0o700);
+		expect(statSync(join(backupRoot(agent), "journal.jsonl")).mode & 0o777).toBe(0o600);
+		expect(statSync(join(blobDir(agent), `${hashOf("secret")}.bak`)).mode & 0o777).toBe(0o600);
+	});
+});
+
+describe("formatWorkspaceRecoveryNotice", () => {
+	test("lists each candidate with its target, reason, and backup path", () => {
+		const notice = formatWorkspaceRecoveryNotice([
+			{ targetPath: "/work/f.txt", backupPath: "/agent/blobs/abc.bak", reason: "missing-target" },
+			{ targetPath: "/work/g.txt", backupPath: "/agent/blobs/def.bak", reason: "newer-backup" },
+		]);
+
+		expect(notice).toContain("were not restored automatically");
+		expect(notice).toContain("- /work/f.txt (missing-target): backup at /agent/blobs/abc.bak");
+		expect(notice).toContain("- /work/g.txt (newer-backup): backup at /agent/blobs/def.bak");
+	});
+
+	test("returns undefined when there is nothing to report", () => {
+		expect(formatWorkspaceRecoveryNotice([])).toBeUndefined();
+	});
 });
 
 describe("writeFileInPlace", () => {
@@ -298,5 +349,80 @@ describe("edit tool workspace safety", () => {
 			"Could not back up f.txt before editing",
 		);
 		expect(readFileSync(file, "utf8")).toBe("a\nb\n");
+	});
+});
+
+describe("AgentSession workspace backup wiring", () => {
+	test("writes through the built-in tool back up under the session agent dir", async () => {
+		const harness = await createHarness({
+			responses: [{ toolCalls: [{ name: "write", args: { path: "f.txt", content: "one" } }] }, "done"],
+		});
+		try {
+			const target = join(harness.tempDir, "f.txt");
+			writeFileSync(target, "old");
+
+			await harness.session.prompt("write it");
+
+			const sessionId = harness.sessionManager.getSessionId();
+			expect(readFileSync(target, "utf8")).toBe("one");
+			expect(journalLines(harness.tempDir, sessionId)).toHaveLength(1);
+			expect(readFileSync(join(blobDir(harness.tempDir, sessionId), `${hashOf("old")}.bak`), "utf8")).toBe("old");
+			// The real agent dir is never used when the session has an explicit one.
+			expect(existsSync(join(getAgentDir(), "workspace-backups", sessionId))).toBe(false);
+		} finally {
+			harness.cleanup();
+		}
+	});
+
+	test("resets the per-turn snapshot dedup at turn_end", async () => {
+		const harness = await createHarness({
+			responses: [
+				{
+					toolCalls: [
+						{ name: "write", args: { path: "f.txt", content: "first" } },
+						{ name: "write", args: { path: "f.txt", content: "second" } },
+					],
+				},
+				"done",
+				{ toolCalls: [{ name: "write", args: { path: "f.txt", content: "third" } }] },
+				"done",
+			],
+		});
+		try {
+			const target = join(harness.tempDir, "f.txt");
+			writeFileSync(target, "original");
+			const sessionId = harness.sessionManager.getSessionId();
+
+			await harness.session.prompt("first turn");
+			// Two writes to one file in a single turn share the one pre-turn snapshot.
+			expect(readFileSync(target, "utf8")).toBe("second");
+			expect(journalLines(harness.tempDir, sessionId)).toHaveLength(1);
+
+			await harness.session.prompt("second turn");
+			// turn_end cleared the dedup map, so the next turn snapshots the file again.
+			expect(readFileSync(target, "utf8")).toBe("third");
+			expect(journalLines(harness.tempDir, sessionId)).toHaveLength(2);
+		} finally {
+			harness.cleanup();
+		}
+	});
+
+	test("getWorkspaceRecoveryCandidates reports a backup whose target disappeared", async () => {
+		const harness = await createHarness({
+			responses: [{ toolCalls: [{ name: "write", args: { path: "f.txt", content: "one" } }] }, "done"],
+		});
+		try {
+			const target = join(harness.tempDir, "f.txt");
+			writeFileSync(target, "old");
+			await harness.session.prompt("write it");
+			rmSync(target);
+
+			const candidates = harness.session.getWorkspaceRecoveryCandidates();
+			expect(candidates).toHaveLength(1);
+			expect(candidates[0].targetPath).toBe(target);
+			expect(candidates[0].reason).toBe("missing-target");
+		} finally {
+			harness.cleanup();
+		}
 	});
 });

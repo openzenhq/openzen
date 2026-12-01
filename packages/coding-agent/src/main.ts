@@ -67,6 +67,7 @@ import { collectSettingsDiagnostics, deduplicateDiagnostics } from "./core/setti
 import { SettingsManager } from "./core/settings-manager.ts";
 import { printTimings, resetTimings, time } from "./core/timings.ts";
 import { hasTrustRequiringProjectResources, ProjectTrustStore } from "./core/trust-manager.ts";
+import { formatWorkspaceRecoveryNotice } from "./core/workspace-backup.ts";
 import { builtInExtensions } from "./extensions/index.ts";
 import { loadMcpCommand } from "./extensions/mcp/cli.lazy.ts";
 import { runMigrations, showDeprecationWarnings } from "./migrations.ts";
@@ -960,6 +961,8 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 	time("createAgentSessionRuntime");
 	const { services, session, modelFallbackMessage } = runtime;
 	const { settingsManager, modelRuntime, resourceLoader } = services;
+	// Backups are never restored automatically; collect recoverable ones once for the startup notice.
+	const workspaceRecoveryNotice = formatWorkspaceRecoveryNotice(session.getWorkspaceRecoveryCandidates());
 	setCapabilityOverrides(settingsManager.getTerminalCapabilityOverrides());
 	applyHttpProxySettings(settingsManager.getGlobalSettings().httpProxy);
 	configureHttpDispatcher(settingsManager.getHttpIdleTimeoutMs());
@@ -1011,6 +1014,9 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 	if (appMode !== "interactive" || hasRuntimeErrors) {
 		writeDiagnosticsToStderr(startupDiagnostics);
 	}
+	if (appMode !== "interactive" && workspaceRecoveryNotice) {
+		process.stderr.write(`${chalk.yellow(workspaceRecoveryNotice)}\n`);
+	}
 	if (hasRuntimeErrors) {
 		if (runtime.diagnostics.some((diagnostic) => diagnostic.message.includes("Failed to load extension"))) {
 			console.error(chalk.yellow(EXTENSION_LOAD_FAILURE_HINT));
@@ -1048,6 +1054,7 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 		const interactiveMode = new InteractiveMode(runtime, {
 			migratedProviders,
 			piImportNotice: takePiImportNotice(),
+			workspaceRecoveryNotice,
 			startupDiagnostics,
 			// A fallback to another model is already in startupDiagnostics.
 			modelFallbackMessage: session.model ? undefined : modelFallbackMessage,
