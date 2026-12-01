@@ -1,0 +1,125 @@
+{
+	"version": 1,
+	"names": [
+		"AI_AGENT",
+		"ALACRITTY_WINDOW_ID",
+		"CI",
+		"COLORFGBG",
+		"COLORTERM",
+		"COLUMNS",
+		"DISPLAY",
+		"EDITOR",
+		"GHOSTTY_RESOURCES_DIR",
+		"GIT_SSH_COMMAND",
+		"GOOGLE_APPLICATION_CREDENTIALS",
+		"HF_HOME",
+		"HF_TOKEN",
+		"HF_TOKEN_PATH",
+		"HOME",
+		"HTTPS_PROXY",
+		"HTTP_PROXY",
+		"ITERM_SESSION_ID",
+		"KITTY_WINDOW_ID",
+		"LINES",
+		"LLAMA_BASE_URL",
+		"MOSH_CONNECTION",
+		"ORCA_IMAGE_PROTOCOL",
+		"PNPM_HOME",
+		"ProgramFiles",
+		"ProgramFiles(x86)",
+		"SHELL",
+		"SSH_CLIENT",
+		"SSH_CONNECTION",
+		"SSH_TTY",
+		"STY",
+		"SystemRoot",
+		"TERM",
+		"TERMUX_VERSION",
+		"TERM_PROGRAM",
+		"TERMINAL_EMULATOR",
+		"TMUX",
+		"USERPROFILE",
+		"VISUAL",
+		"WARP_SESSION_ID",
+		"WARP_TERMINAL_SESSION_UUID",
+		"WAYLAND_DISPLAY",
+		"WEZTERM_PANE",
+		"WSLENV",
+		"WSL_DISTRO_NAME",
+		"WSL_INTEROP",
+		"WT_SESSION",
+		"XDG_CACHE_HOME",
+		"XDG_SESSION_TYPE",
+		"ZELLIJ"
+	],
+	"computed": [
+		{
+			"file": "packages/ai/src/auth/resolve.ts",
+			"reason": "provider credential names are runtime data passed into the resolver"
+		},
+		{
+			"file": "packages/ai/src/providers/cloudflare-stream.ts",
+			"reason": "account and gateway placeholders are interpolated into env names at runtime"
+		},
+		{
+			"file": "packages/ai/src/utils/node-http-proxy.ts",
+			"reason": "proxy variable names are derived from the request URL scheme"
+		},
+		{
+			"file": "packages/ai/src/utils/provider-env.ts",
+			"reason": "provider env names are runtime data"
+		},
+		{
+			"file": "packages/coding-agent/src/bun/restore-sandbox-env.ts",
+			"reason": "restores arbitrary sandbox env entries by name"
+		},
+		{
+			"file": "packages/coding-agent/src/cli/agent-dir-arg.ts",
+			"reason": "agent directory env name comes from config"
+		},
+		{
+			"file": "packages/coding-agent/src/cli/startup-ui.ts",
+			"reason": "agent directory env name comes from config"
+		},
+		{
+			"file": "packages/coding-agent/src/config.ts",
+			"reason": "agent directory env name comes from config"
+		},
+		{
+			"file": "packages/coding-agent/src/core/bug-report.ts",
+			"reason": "redacts every env value by runtime name"
+		},
+		{
+			"file": "packages/coding-agent/src/core/package-manager.ts",
+			"reason": "restores arbitrary saved env entries by name"
+		},
+		{
+			"file": "packages/coding-agent/src/core/provider-composer.ts",
+			"reason": "provider-declared env names are runtime data"
+		},
+		{
+			"file": "packages/coding-agent/src/core/resolve-config-value.ts",
+			"reason": "config values reference env names at runtime"
+		},
+		{
+			"file": "packages/coding-agent/src/extensions/mcp/runtime.ts",
+			"reason": "MCP server env keys come from user configuration"
+		},
+		{
+			"file": "packages/coding-agent/src/main.ts",
+			"reason": "session directory env name comes from config"
+		},
+		{
+			"file": "packages/coding-agent/src/package-manager-cli.ts",
+			"reason": "path variable name differs per platform"
+		},
+		{
+			"file": "packages/coding-agent/src/utils/shell.ts",
+			"reason": "path variable name differs per platform"
+		},
+		{
+			"file": "packages/tui/src/program-resume.ts",
+			"reason": "program resume token env name comes from config"
+		}
+	]
+}
