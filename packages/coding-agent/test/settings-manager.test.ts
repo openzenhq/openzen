@@ -1,11 +1,11 @@
 import type * as Fs from "fs";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_HTTP_IDLE_TIMEOUT_MS } from "../src/core/http-dispatcher.ts";
 import { SETTINGS_DEFAULTS } from "../src/core/settings-defaults.ts";
-import { type Settings, SettingsManager } from "../src/core/settings-manager.ts";
+import { type Settings, SettingsManager, type SettingsStorage } from "../src/core/settings-manager.ts";
 
 const renameFailure = vi.hoisted(() => ({ enabled: false }));
 
@@ -174,6 +174,39 @@ describe("SettingsManager", () => {
 			expect(errors[0].error.message).toContain("moved to");
 		});
 
+		it("does not quarantine when another writer replaced the file with valid content", () => {
+			const settingsPath = join(agentDir, "settings.json");
+			const invalid = "{ invalid json";
+			const valid = JSON.stringify({ theme: "dark" });
+			writeFileSync(settingsPath, invalid);
+
+			let reads = 0;
+			const storage: SettingsStorage = {
+				pathFor: () => settingsPath,
+				withLock: (_scope, fn) => {
+					reads += 1;
+					if (reads === 1) {
+						fn(invalid);
+						return;
+					}
+					// A concurrent writer replaces the invalid file after the parse failure but before
+					// the quarantine re-read under the lock.
+					writeFileSync(settingsPath, valid);
+					fn(valid);
+				},
+			};
+
+			const manager = SettingsManager.fromStorage(storage);
+
+			// The valid file is left where the other writer put it; nothing is moved aside.
+			expect(readdirSync(agentDir).filter((name) => name.includes(".broken-"))).toEqual([]);
+			expect(readFileSync(settingsPath, "utf-8")).toBe(valid);
+			const errors = manager.drainErrors();
+			expect(errors).toHaveLength(1);
+			expect(errors[0].error.message).toContain(settingsPath);
+			expect(errors[0].error.message).not.toContain("moved to");
+		});
+
 		it("saves to a new file after an invalid file is quarantined", async () => {
 			const settingsPath = join(agentDir, "settings.json");
 			writeFileSync(settingsPath, "{ invalid json");
@@ -258,6 +291,43 @@ describe("SettingsManager", () => {
 			expect(existsSync(backupPath)).toBe(true);
 			expect(JSON.parse(readFileSync(backupPath, "utf-8"))).toEqual({ queueMode: "all", theme: "dark" });
 		});
+
+		it("aborts the write when the pre-migration backup fails", async () => {
+			const settingsPath = join(agentDir, "settings.json");
+			const original = JSON.stringify({ queueMode: "all", theme: "dark" });
+			writeFileSync(settingsPath, original);
+			// A directory at the backup path makes copyFileSync fail.
+			mkdirSync(`${settingsPath}.bak`);
+
+			const manager = SettingsManager.create(projectDir, agentDir);
+			manager.setTheme("light");
+			await manager.flush();
+
+			// The file was not overwritten without its promised backup.
+			expect(readFileSync(settingsPath, "utf-8")).toBe(original);
+			const errors = manager.drainErrors();
+			expect(errors).toHaveLength(1);
+			expect(errors[0].error.message).toContain("Failed to back up");
+		});
+
+		// Creating symlinks on Windows needs a privilege the test host may not grant; POSIX CI covers it.
+		it.skipIf(process.platform === "win32")(
+			"writes through a symlinked settings file without replacing it",
+			async () => {
+				const settingsPath = join(agentDir, "settings.json");
+				const target = join(agentDir, "real-settings.json");
+				writeFileSync(target, JSON.stringify({ theme: "dark" }));
+				symlinkSync(target, settingsPath);
+
+				const manager = SettingsManager.create(projectDir, agentDir);
+				manager.setTheme("light");
+				await manager.flush();
+
+				expect(lstatSync(settingsPath).isSymbolicLink()).toBe(true);
+				expect(JSON.parse(readFileSync(target, "utf-8")).theme).toBe("light");
+				expect(manager.drainErrors()).toEqual([]);
+			},
+		);
 	});
 
 	describe("deviceId", () => {
@@ -487,6 +557,32 @@ describe("SettingsManager", () => {
 
 			expect(manager.isProjectTrusted()).toBe(true);
 			expect(manager.getTheme()).toBe("project");
+		});
+
+		it("quarantines an invalid project file when trust turns on and then saves", async () => {
+			const projectSettingsPath = join(projectDir, ".openzen", "settings.json");
+			writeFileSync(projectSettingsPath, "{ invalid project json");
+			const manager = SettingsManager.create(projectDir, agentDir, { projectTrusted: false });
+			expect(manager.drainErrors()).toEqual([]);
+
+			manager.setProjectTrusted(true);
+
+			const errors = manager.drainErrors();
+			expect(errors).toHaveLength(1);
+			expect(errors[0].error.message).toContain(projectSettingsPath);
+			expect(errors[0].error.message).toContain(".broken-");
+			const broken = readdirSync(join(projectDir, ".openzen")).find((name) =>
+				name.startsWith("settings.json.broken-"),
+			);
+			expect(broken).toBeDefined();
+			expect(readFileSync(join(projectDir, ".openzen", broken!), "utf-8")).toBe("{ invalid project json");
+
+			manager.setProjectPackages([{ source: "npm:test" }]);
+			await manager.flush();
+
+			expect(JSON.parse(readFileSync(projectSettingsPath, "utf-8"))).toEqual({
+				packages: [{ source: "npm:test" }],
+			});
 		});
 
 		it("should fail project settings writes when project is not trusted", async () => {

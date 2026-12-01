@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { SettingsManager } from "../../src/core/settings-manager.ts";
+import { type SettingsError, SettingsManager } from "../../src/core/settings-manager.ts";
 
 describe("settings generation baseline after a save", () => {
 	let root: string;
@@ -71,6 +71,8 @@ describe("settings generation baseline after a save", () => {
 	it("still keeps the on-disk value for a real external change", async () => {
 		writeFileSync(settingsPath(), JSON.stringify({ theme: "dark" }));
 		const manager = SettingsManager.create(projectDir, agentDir);
+		const notified: SettingsError[] = [];
+		manager.setErrorHandler((error) => notified.push(error));
 
 		// Another process changes the field this session is about to change.
 		writeFileSync(settingsPath(), JSON.stringify({ theme: "external" }));
@@ -81,6 +83,9 @@ describe("settings generation baseline after a save", () => {
 		const errors = manager.drainErrors();
 		expect(errors).toHaveLength(1);
 		expect(errors[0].error.message).toContain('Settings field "theme" changed on disk');
+		// The host is notified at save time, not only when it later drains the queue.
+		expect(notified).toHaveLength(1);
+		expect(notified[0]?.error.message).toContain('Settings field "theme" changed on disk');
 	});
 
 	it("writes the project layer again after a successful project save", async () => {
