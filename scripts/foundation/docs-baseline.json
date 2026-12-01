@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "key": "packages/coding-agent/docs/configuration.md|pi-title|Configure Pi",
+      "count": 1,
+      "reason": "W0 initial docs brand debt; drains in A1.7"
+    },
+    {
+      "key": "packages/coding-agent/docs/index.md|pi-title|Pi",
+      "count": 1,
+      "reason": "W0 initial docs brand debt; drains in A1.7"
+    },
+    {
+      "key": "packages/coding-agent/docs/models.md|schema-pi-dev|pi.dev",
+      "count": 1,
+      "reason": "W0 initial docs brand debt; drains in A1.7"
+    },
+    {
+      "key": "packages/coding-agent/docs/security.md|pi-title|Run Pi Safely",
+      "count": 1,
+      "reason": "W0 initial docs brand debt; drains in A1.7"
+    },
+    {
+      "key": "packages/coding-agent/docs/security.md|pi-title|Run Pi safely",
+      "count": 1,
+      "reason": "W0 initial docs brand debt; drains in A1.7"
+    }
+  ]
+}
