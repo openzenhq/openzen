@@ -191,7 +191,7 @@ describe("approval path identity", () => {
 		});
 		expect(result.isError).toBeUndefined();
 		expect(requests).toEqual(["link/new.txt"]);
-		expect(argsSeen.path).toBe(join(realpathSync(workspace), "real", "new.txt"));
+		expect(argsSeen.path).toBe(join(realpathSync.native(workspace), "real", "new.txt"));
 		expect(readFileSync(join(workspace, "real", "new.txt"), "utf8")).toBe("hello");
 	});
 
@@ -199,7 +199,7 @@ describe("approval path identity", () => {
 		mkdirSync(join(workspace, "real"), { recursive: true });
 		writeFileSync(join(workspace, "real", "visible.txt"), "TOKEN=visible");
 		linkDirectory(join(workspace, "real"), join(workspace, "search-link"));
-		const canonicalRoot = join(realpathSync(workspace), "real");
+		const canonicalRoot = join(realpathSync.native(workspace), "real");
 
 		const grepRun = await runTool(gate(), "grep", { pattern: "TOKEN", path: "search-link" });
 		expect(grepRun.result.isError).toBeUndefined();

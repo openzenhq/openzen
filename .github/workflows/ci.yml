@@ -91,6 +91,9 @@ jobs:
         run: npm run test --workspace packages/coding-agent -- test/config-schemas.test.ts test/config.test.ts test/config-windows.test.ts test/settings-manager.test.ts test/builtin-tools.test.ts test/session-versions.test.ts test/pi-import-notice.test.ts test/migrate-sessions.test.ts test/cli-process-markers.test.ts test/coexistence/identity-isolation.test.ts test/agent-session-dynamic-tools.test.ts test/persistence/atomic-file.test.ts test/persistence/same-file.test.ts test/persistence/session-conflict.test.ts test/persistence/session-loader.test.ts test/persistence/session-storage.test.ts test/persistence/session-linear.test.ts test/persistence/session-concurrency.test.ts test/persistence/session-crash.test.ts test/persistence/workspace-backup.test.ts test/persistence/settings-generation.test.ts test/persistence/settings-concurrency.test.ts test/persistence/session-rewrite-conflict.test.ts test/persistence/session-repair-durability.test.ts test/persistence/private-state-atomic.test.ts test/persistence/agent-session-warning-wiring.test.ts test/persistence/session-publish.test.ts test/persistence/session-append-repair.test.ts test/persistence/auth-first-create.test.ts test/persistence/atomic-file-fsync-order.test.ts test/persistence/private-state-no-move-aside.test.ts test/auth-storage.test.ts test/trust-manager.test.ts
 
       # Windows-only path tests (case folding, trailing dots, 8.3 aliases) must actually run here.
+      - name: Install ripgrep
+        run: choco install ripgrep -y --no-progress
+
       - name: Approval tests
         run: npm run test --workspace packages/coding-agent -- test/approval
 
