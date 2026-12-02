@@ -494,12 +494,14 @@ describe("Coding Agent Tools", () => {
 			writeFileSync(testFile, "hello\n");
 			chmodSync(testFile, 0o444);
 
+			// Windows reports EPERM for a write to a read-only file; POSIX reports EACCES.
+			const expectedCode = process.platform === "win32" ? "EPERM" : "EACCES";
 			await expect(
 				editTool.execute("test-call-14", {
 					path: testFile,
 					edits: [{ oldText: "hello", newText: "world" }],
 				}),
-			).rejects.toThrow(`Could not edit file: ${testFile}. Error code: EACCES.`);
+			).rejects.toThrow(`Could not edit file: ${testFile}. Error code: ${expectedCode}.`);
 		});
 
 		it("should include the original error message for unknown edit access errors", async () => {
@@ -528,15 +530,20 @@ describe("Coding Agent Tools", () => {
 			expect(result).toEqual({ error: `Could not edit file: ${missingFile}. Error code: ENOENT.` });
 		});
 
-		it("should include EACCES in diff preview for unreadable files", async () => {
-			const unreadableFile = join(testDir, "unreadable-preview.txt");
-			writeFileSync(unreadableFile, "hello\n");
-			chmodSync(unreadableFile, 0o222);
+		// Windows mode bits do not deny the owner read access, so this POSIX permission path is not
+		// reproducible there. POSIX CI covers it. Tracking: docs/planning/execution/phase-0-debt.md.
+		it.skipIf(process.platform === "win32")(
+			"should include EACCES in diff preview for unreadable files",
+			async () => {
+				const unreadableFile = join(testDir, "unreadable-preview.txt");
+				writeFileSync(unreadableFile, "hello\n");
+				chmodSync(unreadableFile, 0o222);
 
-			const result = await computeEditsDiff(unreadableFile, [{ oldText: "hello", newText: "world" }], testDir);
+				const result = await computeEditsDiff(unreadableFile, [{ oldText: "hello", newText: "world" }], testDir);
 
-			expect(result).toEqual({ error: `Could not edit file: ${unreadableFile}. Error code: EACCES.` });
-		});
+				expect(result).toEqual({ error: `Could not edit file: ${unreadableFile}. Error code: EACCES.` });
+			},
+		);
 	});
 
 	describe("bash tool", () => {
@@ -1194,7 +1201,8 @@ describe("Coding Agent Tools", () => {
 			writeFileSync(join(repo, "nested", "migrations", "main", "b.js"), "hello\n");
 			// rg canonicalizes its cwd, so a symlinked path must still anchor the glob.
 			const link = join(testDir, "repo-link");
-			symlinkSync(repo, link);
+			// A junction is a directory link and needs no extra privilege on Windows.
+			symlinkSync(repo, link, process.platform === "win32" ? "junction" : "dir");
 
 			for (const searchPath of [repo, link]) {
 				const anchored = await grepTool.execute("test-call-glob-anchored", {
@@ -1243,6 +1251,9 @@ describe("Coding Agent Tools", () => {
 			const result = await grepTool.execute("test-call-grep-injection", {
 				pattern: `--pre=${payload}`,
 				path: testDir,
+				// The payload path contains backslashes on Windows; search it literally so the test
+				// exercises flag separation rather than regex escaping.
+				literal: true,
 			});
 
 			expect(getTextOutput(result)).toContain("No matches found");
@@ -1538,15 +1549,11 @@ describe("tool cwd resolution", () => {
 
 	it("bash uses ctx.cwd when provided", async () => {
 		const tool = createBashToolDefinition("/", { exposeSessionEnvironment: false });
-		const result = await tool.execute(
-			"test-bash-ctx-cwd",
-			{ command: "pwd" },
-			undefined,
-			undefined,
-			fakeCtx(testDir),
-		);
-		const output = getTextOutput(result);
-		expect(output).toContain(testDir);
+		// Git Bash prints MSYS paths for `pwd`; `pwd -W` prints the Windows path.
+		const command = process.platform === "win32" ? "pwd -W" : "pwd";
+		const result = await tool.execute("test-bash-ctx-cwd", { command }, undefined, undefined, fakeCtx(testDir));
+		const output = getTextOutput(result).replace(/\\/g, "/");
+		expect(output).toContain(testDir.replace(/\\/g, "/"));
 	});
 });
 

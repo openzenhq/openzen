@@ -27,9 +27,35 @@
 - Never remove or downgrade code to fix type errors from outdated deps; upgrade the dep instead.
 - Use only erasable TypeScript syntax (Node strip-only mode) in code checked by the root config (`packages/*/src`, `packages/*/test`, `packages/coding-agent/examples`): no parameter properties, `enum`, `namespace`/`module`, `import =`, `export =`, or other constructs needing JS emit. Use explicit fields with constructor assignments.
 - Always ask before removing functionality or code that appears intentional.
-- Do not preserve backward compatibility unless the user asks for it.
+- Do not add compatibility shims for unrequested upstream behavior. Durable OpenZen formats
+  (settings, sessions, JSON events, extension APIs) still follow W4's versioning and migration
+  rules; do not use "no backward compatibility" as a reason to bypass them.
 - Never hardcode key checks (e.g. `matchesKey(keyData, "ctrl+x")`). Add defaults to `TUI_KEYBINDINGS` (`packages/tui`) or `APP_KEYBINDINGS` (`packages/coding-agent`) so they stay configurable.
 - Never modify `packages/ai/src/models.generated.ts` directly; update the catalog definitions in `packages/ai/catalog/` instead (see its README), then regenerate. Including the resulting `models.generated.ts` diff is always OK, even if regeneration includes unrelated upstream model metadata changes. The generated model data in `packages/ai/src/providers/data/` is committed so builds and CI are reproducible: refresh it deliberately with `npm run hydrate:model-data` (or `npm run build`) and commit the result together with the catalog change that needs it.
+
+## Design Log
+
+Notable mechanisms and product decisions are recorded in two local-only files:
+
+- `docs/architecture/design-log.md` — canonical maintainer log.
+- `docs/architecture/design-log.zh-CN.md` — Chinese reading version for people who want to
+  understand a design before opening code.
+
+Update both after a change adds or materially changes a mechanism, behavior, design decision or
+accepted boundary. Do not add entries for trivial fixes or UI iterations with no lasting pattern.
+
+- One entry per mechanism. Keep it short: problem, design, guarantee, boundary, evidence.
+- Chinese entries are written for readers: one-sentence summary, why it exists, how it works, what
+  the user sees, boundary, then evidence/keywords. Keep IDs and code identifiers out of the main
+  prose; put them in the "想深入" section.
+- Gate A entries keep their existing IDs. Later features use `F-<number>`.
+- Both files use the same ID and describe the same current behavior. The English file is canonical;
+  the Chinese file is the reading version.
+- If a design changes materially, add a new entry and link the old one; do not rewrite history.
+- Record accepted limitations explicitly. Never describe a plan as implemented.
+- `docs/` is git-ignored: never commit or publish these files.
+- Before claiming a task complete, either update the log or state why the change has no lasting
+  design consequence.
 
 ## Brand
 
@@ -71,7 +97,9 @@ User-visible identity comes from `packages/coding-agent/src/config.ts`: `APP_NAM
 
 ## Git
 
-Multiple pi sessions may be running in this cwd at the same time, each modifying different files. Git operations that touch unstaged, staged, or untracked files outside your own changes will stomp on other sessions' work. Follow these rules:
+Multiple OpenZen agent sessions may be running in this cwd at the same time, each modifying
+different files. Git operations that touch unstaged, staged, or untracked files outside your own
+changes will stomp on other sessions' work. Follow these rules:
 
 Committing:
 
@@ -93,7 +121,8 @@ If rebase conflicts occur:
 
 ## Issues and PRs
 
-See `CONTRIBUTING.md` for the contributor gate (auto-close workflows, `lgtm`/`lgtmi`, quality bar).
+OpenZen has no automated contributor gate: issues and pull requests are reviewed by maintainers.
+See `CONTRIBUTING.md` for the current policy.
 
 When reviewing PRs:
 
@@ -133,12 +162,17 @@ Rules:
 
 Attribution:
 
-- Internal (from issues): `Fixed foo bar ([#123](https://github.com/earendil-works/pi/issues/123))`
-- External contributions: `Added feature X ([#456](https://github.com/earendil-works/pi/pull/456) by [@username](https://github.com/username))`
+- Internal (from OpenZen issues): `Fixed foo bar ([#123](https://github.com/openzenhq/openzen/issues/123))`
+- External OpenZen contributions: `Added feature X ([#456](https://github.com/openzenhq/openzen/pull/456) by [@username](https://github.com/username))`
+- Upstream pi fix/port: name the upstream source explicitly, for example
+  `Ported fix from [pi#123](https://github.com/earendil-works/pi/issues/123).`
 
 ## Releasing
 
-For release preparation, publishing, verification, or recovery, load and follow [.openzen/skills/release.md](.openzen/skills/release.md).
+OpenZen has no approved release process yet; Gate B is not started. Do not run `npm publish`,
+release scripts, or inherited pi release instructions. If the user asks to prepare a release, stop
+and ask for the OpenZen Gate B release plan. `.openzen/skills/release.md` is an OpenZen Gate B
+placeholder, not a working release skill.
 
 ## User Override
 

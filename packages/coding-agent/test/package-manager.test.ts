@@ -1,11 +1,45 @@
 import { EventEmitter } from "node:events";
-import { chmodSync, existsSync, mkdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	realpathSync,
+	rmSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DefaultPackageManager, type ProgressEvent, type ResolvedResource } from "../src/core/package-manager.ts";
 import { SettingsManager } from "../src/core/settings-manager.ts";
+
+/**
+ * On Windows `tmpdir()` lives under the real user profile; the ancestor walk would then find the
+ * real `~/.agents/skills` after HOME is overridden. Use the Public profile (a sibling of the home)
+ * so the test only sees the home it sets. Mirrors the trust-manager test helper.
+ */
+function createTestRoot(): string {
+	const bases =
+		process.platform === "win32"
+			? [process.env.PUBLIC, join(process.env.SystemDrive ?? "C:", "Users", "Public"), tmpdir()]
+			: [tmpdir()];
+	for (const base of bases) {
+		if (!base) continue;
+		try {
+			return mkdtempSync(join(base, "pm-test-"));
+		} catch {
+			// Try the next writable base.
+		}
+	}
+	throw new Error("Could not create a package-manager test directory outside the real home");
+}
+
+// Directory symlinks are junctions on Windows; junctions need no extra privilege.
+const DIRECTORY_LINK_TYPE = process.platform === "win32" ? "junction" : "dir";
 
 function normalizeForMatch(value: string): string {
 	return value.replace(/\\/g, "/");
@@ -78,7 +112,7 @@ describe("DefaultPackageManager", () => {
 	beforeEach(() => {
 		previousOfflineEnv = process.env.OPENZEN_OFFLINE;
 		delete process.env.OPENZEN_OFFLINE;
-		tempDir = join(tmpdir(), `pm-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+		tempDir = createTestRoot();
 		mkdirSync(tempDir, { recursive: true });
 		agentDir = join(tempDir, "agent");
 		mkdirSync(agentDir, { recursive: true });
@@ -244,14 +278,14 @@ Content`,
 
 				mkdirSync(join(agentDir), { recursive: true });
 				mkdirSync(join(tempDir, ".openzen"), { recursive: true });
-				symlinkSync(sharedExtensionsDir, join(agentDir, "extensions"), "dir");
-				symlinkSync(sharedSkillsDir, join(agentDir, "skills"), "dir");
-				symlinkSync(sharedPromptsDir, join(agentDir, "prompts"), "dir");
-				symlinkSync(sharedThemesDir, join(agentDir, "themes"), "dir");
-				symlinkSync(sharedExtensionsDir, join(tempDir, ".openzen", "extensions"), "dir");
-				symlinkSync(sharedSkillsDir, join(tempDir, ".openzen", "skills"), "dir");
-				symlinkSync(sharedPromptsDir, join(tempDir, ".openzen", "prompts"), "dir");
-				symlinkSync(sharedThemesDir, join(tempDir, ".openzen", "themes"), "dir");
+				symlinkSync(sharedExtensionsDir, join(agentDir, "extensions"), DIRECTORY_LINK_TYPE);
+				symlinkSync(sharedSkillsDir, join(agentDir, "skills"), DIRECTORY_LINK_TYPE);
+				symlinkSync(sharedPromptsDir, join(agentDir, "prompts"), DIRECTORY_LINK_TYPE);
+				symlinkSync(sharedThemesDir, join(agentDir, "themes"), DIRECTORY_LINK_TYPE);
+				symlinkSync(sharedExtensionsDir, join(tempDir, ".openzen", "extensions"), DIRECTORY_LINK_TYPE);
+				symlinkSync(sharedSkillsDir, join(tempDir, ".openzen", "skills"), DIRECTORY_LINK_TYPE);
+				symlinkSync(sharedPromptsDir, join(tempDir, ".openzen", "prompts"), DIRECTORY_LINK_TYPE);
+				symlinkSync(sharedThemesDir, join(tempDir, ".openzen", "themes"), DIRECTORY_LINK_TYPE);
 
 				const result = await packageManager.resolve();
 
@@ -876,7 +910,7 @@ Content`,
 			const realAgentDir = join(tempDir, "dotfiles", "agent");
 			mkdirSync(realAgentDir, { recursive: true });
 			const linkedAgentDir = join(tempDir, "linked-agent");
-			symlinkSync(realAgentDir, linkedAgentDir, "dir");
+			symlinkSync(realAgentDir, linkedAgentDir, DIRECTORY_LINK_TYPE);
 			packageManager = new DefaultPackageManager({
 				cwd: tempDir,
 				agentDir: linkedAgentDir,
@@ -1772,7 +1806,10 @@ Content`,
 		// #10765
 		it("should expand ~ in exclusion and exact patterns", async () => {
 			const previousHome = process.env.HOME;
+			const previousUserProfile = process.env.USERPROFILE;
 			process.env.HOME = tempDir;
+			// `normalizePath` expands `~` through `os.homedir()`, which reads USERPROFILE on Windows.
+			process.env.USERPROFILE = tempDir;
 
 			try {
 				const skillsDir = join(tempDir, "extra", "skills");
@@ -1796,6 +1833,11 @@ Content`,
 					delete process.env.HOME;
 				} else {
 					process.env.HOME = previousHome;
+				}
+				if (previousUserProfile === undefined) {
+					delete process.env.USERPROFILE;
+				} else {
+					process.env.USERPROFILE = previousUserProfile;
 				}
 			}
 		});
