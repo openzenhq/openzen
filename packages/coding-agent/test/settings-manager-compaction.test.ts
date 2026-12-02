@@ -114,7 +114,7 @@ describe("compaction model overrides", () => {
 
 	describe.each(["reserveTokens", "keepRecentTokens"] as const)("model override %s", (field) => {
 		it.each([null, -1, 1.5, "400000", true, {}, [], Number.MAX_SAFE_INTEGER + 1])(
-			"reports invalid token values: %j",
+			"prunes invalid token values: %j",
 			(value) => {
 				const storage = new InMemorySettingsStorage();
 				storage.withLock("global", () =>
@@ -123,9 +123,8 @@ describe("compaction model overrides", () => {
 					}),
 				);
 				const manager = SettingsManager.fromStorage(storage);
-				expect(() => manager.getCompactionSettings(model)).toThrow(
-					`Invalid compaction.modelOverrides["${modelKey}"].${field} setting: ${String(value)}. Expected a non-negative safe integer.`,
-				);
+				// File-loaded invalid values are pruned, so the accessor uses the default instead of throwing.
+				expect(manager.getCompactionSettings(model)).toEqual(defaults);
 				expect(manager.getCompactionSettings()).toEqual(defaults);
 				expect(manager.getCompactionSettings({ provider: "other", id: model.id })).toEqual(defaults);
 			},
@@ -142,7 +141,7 @@ describe("compaction model overrides", () => {
 
 	describe.each(["reserveTokens", "keepRecentTokens"] as const)("ordinary compaction.%s", (field) => {
 		it.each([null, -1, 1.5, "400000", true, {}, [], Number.MAX_SAFE_INTEGER + 1])(
-			"reports invalid values even when a valid model override exists: %j",
+			"prunes the invalid ordinary value and keeps a valid model override: %j",
 			(value) => {
 				const storage = new InMemorySettingsStorage();
 				storage.withLock("global", () =>
@@ -154,9 +153,10 @@ describe("compaction model overrides", () => {
 					}),
 				);
 				const manager = SettingsManager.fromStorage(storage);
-				const error = `Invalid compaction.${field} setting: ${String(value)}. Expected a non-negative safe integer.`;
-				expect(() => manager.getCompactionSettings()).toThrow(error);
-				expect(() => manager.getCompactionSettings(model)).toThrow(error);
+				expect(manager.getSettings().compaction?.[field]).toBeUndefined();
+				expect(manager.getSettings().compaction?.modelOverrides?.[modelKey]?.[field]).toBe(4096);
+				expect(manager.getCompactionSettings()).toEqual(defaults);
+				expect(manager.getCompactionSettings(model)).toEqual({ ...defaults, [field]: 4096 });
 			},
 		);
 
@@ -167,12 +167,12 @@ describe("compaction model overrides", () => {
 		});
 	});
 
-	it.each([null, false, 42, "invalid", []])("reports malformed model entries: %j", (entry) => {
+	it.each([null, false, 42, "invalid", []])("prunes malformed model entries: %j", (entry) => {
 		const storage = new InMemorySettingsStorage();
 		storage.withLock("global", () => JSON.stringify({ compaction: { modelOverrides: { [modelKey]: entry } } }));
-		expect(() => SettingsManager.fromStorage(storage).getCompactionSettings(model)).toThrow(
-			`Invalid compaction.modelOverrides["${modelKey}"] setting: ${String(entry)}. Expected an object.`,
-		);
+		const manager = SettingsManager.fromStorage(storage);
+		expect(manager.getSettings().compaction?.modelOverrides?.[modelKey]).toBeUndefined();
+		expect(manager.getCompactionSettings(model)).toEqual(defaults);
 	});
 
 	it("accepts zero in ordinary settings and model overrides", () => {

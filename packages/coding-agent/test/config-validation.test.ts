@@ -120,6 +120,25 @@ describe("settings validation", () => {
 		).toContain('"tools.approval.bash"');
 	});
 
+	it("prunes invalid leaves inside record maps keyed by provider/model", () => {
+		const result = validateSettingsValues({
+			compaction: {
+				modelOverrides: {
+					"provider/model": { reserveTokens: -1, keepRecentTokens: 5 },
+					"other/model": "bad",
+				},
+			},
+		});
+
+		expect(result.settings).toEqual({
+			compaction: { modelOverrides: { "provider/model": { keepRecentTokens: 5 } } },
+		});
+		expect(result.pruned.sort()).toEqual([
+			"compaction.modelOverrides.other/model",
+			"compaction.modelOverrides.provider/model.reserveTokens",
+		]);
+	});
+
 	it("prunes an invalid array element without shifting the remaining values", () => {
 		const { agentDir, projectDir, settingsPath } = createDirectories();
 		writeFileSync(settingsPath, JSON.stringify({ enabledModels: ["one", 2, "three"] }));

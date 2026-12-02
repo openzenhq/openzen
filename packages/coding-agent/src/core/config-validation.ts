@@ -125,94 +125,138 @@ function collectUnknownKeys(
 	}
 }
 
-function decodePointerSegment(segment: string): string {
-	return segment.replaceAll("~1", "/").replaceAll("~0", "~");
+function unionBranches(schema: JsonSchema): JsonSchema[] | undefined {
+	for (const key of ["anyOf", "oneOf"]) {
+		const branches = schema[key];
+		if (!Array.isArray(branches)) continue;
+		const shapes = branches.filter((branch): branch is JsonSchema => isPlainObject(branch));
+		if (shapes.length > 0) return shapes;
+	}
+	return undefined;
 }
 
-function parsePointer(pointer: string): string[] {
-	if (!pointer.startsWith("/")) return [];
-	return pointer.slice(1).split("/").map(decodePointerSegment);
-}
-
-function isPrefix(prefix: readonly string[], path: readonly string[]): boolean {
-	if (prefix.length >= path.length) return false;
-	return prefix.every((segment, index) => segment === path[index]);
-}
-
-function deleteAtPointer(root: Record<string, unknown>, segments: readonly string[]): boolean {
-	let current: unknown = root;
-	for (let index = 0; index < segments.length - 1; index++) {
-		const segment = segments[index]!;
-		if (Array.isArray(current)) {
-			const arrayIndex = Number(segment);
-			if (!Number.isInteger(arrayIndex)) return false;
-			current = current[arrayIndex];
-		} else if (isPlainObject(current)) {
-			current = current[segment];
-		} else {
-			return false;
+/** The value schema of a `Type.Record` map, if this object schema is one. */
+function recordValueSchema(schema: JsonSchema): JsonSchema | undefined {
+	if (isPlainObject(schema.patternProperties)) {
+		for (const value of Object.values(schema.patternProperties)) {
+			if (isPlainObject(value)) return value;
 		}
 	}
-	if (current === undefined || current === null) return false;
-
-	const last = segments[segments.length - 1]!;
-	if (Array.isArray(current)) {
-		const arrayIndex = Number(last);
-		if (!Number.isInteger(arrayIndex) || arrayIndex < 0 || arrayIndex >= current.length) return false;
-		current.splice(arrayIndex, 1);
-		return true;
-	}
-	if (isPlainObject(current)) {
-		if (!Object.hasOwn(current, last)) return false;
-		delete current[last];
-		return true;
-	}
-	return false;
+	if (isPlainObject(schema.additionalProperties)) return schema.additionalProperties;
+	return undefined;
 }
 
-/** Order deletions so a deleted parent suppresses its children and array splices use descending indices. */
-function compareDeletions(left: readonly string[], right: readonly string[]): number {
-	if (left.length !== right.length) return left.length - right.length;
-	const leftParent = left.slice(0, -1).join("/");
-	const rightParent = right.slice(0, -1).join("/");
-	if (leftParent !== rightParent) return leftParent.localeCompare(rightParent);
-	const leftIndex = Number(left[left.length - 1]);
-	const rightIndex = Number(right[right.length - 1]);
-	if (Number.isInteger(leftIndex) && Number.isInteger(rightIndex)) return rightIndex - leftIndex;
-	return 0;
+function prune(path: string, remove: () => void, pruned: string[], issues: SettingsValidationIssue[]): void {
+	if (path === "") return;
+	remove();
+	if (pruned.includes(path)) return;
+	pruned.push(path);
+	issues.push({ kind: "invalid-value", path });
 }
 
 /**
- * Validate known settings leaves against the runtime schema. Only leaves named by a schema error
- * are removed; unknown keys and valid siblings are untouched. This never throws on user data.
+ * Walk the actual data path, pruning the smallest invalid known value. This deliberately does not
+ * use JSON Pointer error paths: record-map keys such as `provider/modelId` contain slashes, and a
+ * pointer cannot distinguish those separators from structural ones.
+ */
+function visitValue(
+	schema: unknown,
+	value: unknown,
+	path: string,
+	remove: () => void,
+	pruned: string[],
+	issues: SettingsValidationIssue[],
+): void {
+	if (!isPlainObject(schema)) return;
+	const branches = unionBranches(schema);
+	if (branches) {
+		const match = branches.find((branch) => Value.Check(branch, value));
+		if (!match) {
+			prune(path, remove, pruned, issues);
+			return;
+		}
+		visitValue(match, value, path, remove, pruned, issues);
+		return;
+	}
+
+	if (Array.isArray(schema.allOf)) {
+		if (!Value.Check(schema, value)) {
+			prune(path, remove, pruned, issues);
+			return;
+		}
+		if (isPlainObject(value)) {
+			for (const branch of schema.allOf) {
+				if (isPlainObject(branch)) visitValue(branch, value, path, remove, pruned, issues);
+			}
+		}
+		return;
+	}
+
+	if (schema.type === "object") {
+		if (!isPlainObject(value)) {
+			prune(path, remove, pruned, issues);
+			return;
+		}
+		const record = recordValueSchema(schema);
+		if (record) {
+			for (const [key, child] of Object.entries(value)) {
+				visitValue(record, child, joinPath(path, key), () => delete value[key], pruned, issues);
+			}
+			return;
+		}
+		const properties = schema.properties;
+		if (isPlainObject(properties)) {
+			for (const [key, childSchema] of Object.entries(properties)) {
+				if (!Object.hasOwn(value, key) || !isPlainObject(childSchema)) continue;
+				visitValue(childSchema, value[key], joinPath(path, key), () => delete value[key], pruned, issues);
+			}
+			return;
+		}
+		// A schema with no declared shape cannot be pruned leaf by leaf; keep user keys and only
+		// reject the value when the schema itself disagrees with it.
+		if (!Value.Check(schema, value)) prune(path, remove, pruned, issues);
+		return;
+	}
+
+	if (schema.type === "array") {
+		if (!Array.isArray(value)) {
+			prune(path, remove, pruned, issues);
+			return;
+		}
+		const items = schema.items;
+		if (isPlainObject(items)) {
+			// Descending order keeps not-yet-visited indices stable when an invalid element is spliced.
+			for (let index = value.length - 1; index >= 0; index--) {
+				visitValue(
+					items,
+					value[index],
+					joinPath(path, String(index)),
+					() => value.splice(index, 1),
+					pruned,
+					issues,
+				);
+			}
+			return;
+		}
+		if (!Value.Check(schema, value)) prune(path, remove, pruned, issues);
+		return;
+	}
+
+	if (!Value.Check(schema, value)) prune(path, remove, pruned, issues);
+}
+
+/**
+ * Validate known settings leaves against the runtime schema. Only the smallest invalid known value
+ * is removed; unknown keys and valid siblings are untouched. This never throws on user data.
  */
 export function validateSettingsValues(settings: Record<string, unknown>): SettingsValidationResult {
 	const issues: SettingsValidationIssue[] = [];
 	collectUnknownKeys(SettingsSchema, settings, "", issues);
-
-	let errors: Array<{ instancePath?: string }> = [];
+	const pruned: string[] = [];
 	try {
-		errors = Value.Errors(SettingsSchema, settings) as Array<{ instancePath?: string }>;
+		visitValue(SettingsSchema, settings, "", () => {}, pruned, issues);
 	} catch {
 		// Validation is best-effort on damaged user data; the file is left usable.
-		return { settings, issues, pruned: [] };
 	}
-
-	const pointers = new Map<string, string[]>();
-	for (const error of errors) {
-		const pointer = error.instancePath ?? "";
-		if (pointer === "" || pointers.has(pointer)) continue;
-		pointers.set(pointer, parsePointer(pointer));
-	}
-	const deletions = [...pointers.values()].sort(compareDeletions);
-	const deleted: string[][] = [];
-	const pruned: string[] = [];
-	for (const segments of deletions) {
-		if (deleted.some((prefix) => isPrefix(prefix, segments))) continue;
-		if (!deleteAtPointer(settings, segments)) continue;
-		deleted.push(segments);
-		pruned.push(segments.join("."));
-	}
-	for (const path of pruned) issues.push({ kind: "invalid-value", path });
 	return { settings, issues, pruned };
 }
