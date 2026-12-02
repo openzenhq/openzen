@@ -28,6 +28,17 @@ The first JSON-mode record is the current [session header](session-format.md#ses
 
 RPC mode does not emit this record. Use [`get_state`](rpc-commands.md#get_state) for its current session ID and file.
 
+## Versioned wire schema
+
+The JSON-mode stream is contract version 1. The generated schema is published at `https://openzen.dev/schemas/json-events-v1.schema.json` and committed as `packages/coding-agent/schemas/json-events-v1.schema.json`.
+
+- The first record is the session header; every later record is one `AgentSessionEvent` from the tables below.
+- Every record has a stable `type`. Tool events keep `toolCallId`, `toolName` and `isError`; `message_update` keeps `usage` and its delta-only `assistantMessageEvent`.
+- The schema allows additional fields, so a v1 reader can ignore payload details it does not know.
+- A breaking change ships a new `json-events-vN.schema.json` and bumps `JSON_EVENT_SCHEMA_VERSION`. Do not change v1 in place.
+- Golden fixtures live under `packages/coding-agent/test/json-contract/fixtures/`; the contract tests validate every line against the published schema.
+- RPC mode reuses the event shapes but does not emit the session header.
+
 ## Event sequence
 
 A basic run produces records like these:

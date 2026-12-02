@@ -21,22 +21,23 @@ import { readPiManifest } from "../pi-manifest.ts";
 import { createSyntheticSourceInfo, getSyntheticPathSource, isSyntheticPath } from "../source-info.ts";
 import { time } from "../timings.ts";
 import type { ModelRouteRequest, VirtualModelDefinition } from "../virtual-models.ts";
-import type {
-	EntryRenderer,
-	Extension,
-	ExtensionAPI,
-	ExtensionFactory,
-	ExtensionRuntime,
-	ExtensionVirtualModel,
-	LoadExtensionsResult,
-	MarkdownMessageType,
-	MarkdownTransformer,
-	MarkdownTransformerOptions,
-	MessageRenderer,
-	ProviderConfig,
-	RegisteredCommand,
-	ToolDefinition,
-	ToolRendererResolver,
+import {
+	CURRENT_EXTENSION_API_VERSION,
+	type EntryRenderer,
+	type Extension,
+	type ExtensionAPI,
+	type ExtensionFactory,
+	type ExtensionRuntime,
+	type ExtensionVirtualModel,
+	type LoadExtensionsResult,
+	type MarkdownMessageType,
+	type MarkdownTransformer,
+	type MarkdownTransformerOptions,
+	type MessageRenderer,
+	type ProviderConfig,
+	type RegisteredCommand,
+	type ToolDefinition,
+	type ToolRendererResolver,
 } from "./types.ts";
 
 const require = createRequire(import.meta.url);
@@ -142,7 +143,12 @@ type HandlerFn = (...args: unknown[]) => Promise<unknown>;
 
 let extensionCacheCwd: string | undefined;
 let extensionCacheGeneration = 0;
-const extensionCache = new Map<string, ExtensionFactory>();
+interface LoadedExtensionModule {
+	factory: ExtensionFactory;
+	/** Named `apiVersion` export, or undefined for legacy extensions. */
+	apiVersion: unknown;
+}
+const extensionCache = new Map<string, LoadedExtensionModule>();
 
 interface ExtensionCacheToken {
 	cwd: string;
@@ -591,11 +597,14 @@ function isCurrentCacheToken(cacheToken: ExtensionCacheToken | undefined): cache
 	);
 }
 
-async function loadExtensionModule(extensionPath: string, cacheToken?: ExtensionCacheToken) {
+async function loadExtensionModule(
+	extensionPath: string,
+	cacheToken?: ExtensionCacheToken,
+): Promise<LoadedExtensionModule | undefined> {
 	if (isCurrentCacheToken(cacheToken)) {
-		const cachedFactory = extensionCache.get(extensionPath);
-		if (cachedFactory) {
-			return cachedFactory;
+		const cached = extensionCache.get(extensionPath);
+		if (cached) {
+			return cached;
 		}
 	}
 
@@ -613,15 +622,45 @@ async function loadExtensionModule(extensionPath: string, cacheToken?: Extension
 		...resolutionOptions,
 	});
 
-	const module = await jiti.import(canonicalizePath(extensionPath), { default: true });
-	const factory = module as ExtensionFactory;
+	// Import the namespace rather than jiti's `{ default: true }` shortcut so the named
+	// `apiVersion` export is visible. Legacy modules that export only a default function keep
+	// working: the namespace's default is the factory.
+	const imported: unknown = await jiti.import(canonicalizePath(extensionPath));
+	const namespace =
+		typeof imported === "object" && imported !== null ? (imported as Record<string, unknown>) : undefined;
+	const factory = namespace && "default" in namespace ? namespace.default : imported;
 	if (typeof factory !== "function") {
 		return undefined;
 	}
+	const loaded: LoadedExtensionModule = {
+		factory: factory as ExtensionFactory,
+		apiVersion: namespace?.apiVersion,
+	};
 	if (isCurrentCacheToken(cacheToken)) {
-		extensionCache.set(extensionPath, factory);
+		extensionCache.set(extensionPath, loaded);
 	}
-	return factory;
+	return loaded;
+}
+
+/** Missing version means legacy v0 (with a warning); only an explicit incompatible major is refused. */
+function resolveExtensionApiVersion(
+	apiVersion: unknown,
+	extensionPath: string,
+): { warning?: string } | { error: string } {
+	if (apiVersion === undefined) {
+		return {
+			warning: `Extension "${extensionPath}" does not declare apiVersion; loading as legacy v0.`,
+		};
+	}
+	if (typeof apiVersion !== "number" || !Number.isInteger(apiVersion) || apiVersion < 0) {
+		return { error: `Invalid apiVersion ${String(apiVersion)} in "${extensionPath}".` };
+	}
+	if (apiVersion !== 0 && apiVersion !== CURRENT_EXTENSION_API_VERSION) {
+		return {
+			error: `Unsupported apiVersion ${apiVersion} in "${extensionPath}"; this build supports ${CURRENT_EXTENSION_API_VERSION} and legacy v0.`,
+		};
+	}
+	return {};
 }
 
 /**
@@ -672,19 +711,23 @@ async function loadExtension(
 	eventBus: EventBus,
 	runtime: ExtensionRuntime,
 	cacheToken?: ExtensionCacheToken,
-): Promise<{ extension: Extension | null; error: string | null }> {
+): Promise<{ extension: Extension | null; error: string | null; warning?: string }> {
 	const resolvedPath = resolvePath(extensionPath, cwd, { normalizeUnicodeSpaces: true });
 
 	try {
-		const factory = await loadExtensionModule(resolvedPath, cacheToken);
+		const loaded = await loadExtensionModule(resolvedPath, cacheToken);
 		time(`${extensionPath} module import`, "extensions");
-		if (!factory) {
+		if (!loaded) {
 			return { extension: null, error: `Extension does not export a valid factory function: ${extensionPath}` };
 		}
+		const version = resolveExtensionApiVersion(loaded.apiVersion, extensionPath);
+		if ("error" in version) {
+			return { extension: null, error: `Failed to load extension: ${version.error}` };
+		}
 
-		const extension = await initializeExtension(factory, extensionPath, resolvedPath, cwd, eventBus, runtime);
+		const extension = await initializeExtension(loaded.factory, extensionPath, resolvedPath, cwd, eventBus, runtime);
 
-		return { extension, error: null };
+		return { extension, error: null, ...(version.warning ? { warning: version.warning } : {}) };
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
 		return { extension: null, error: `Failed to load extension: ${message}` };
@@ -724,7 +767,7 @@ async function loadExtensionsInternal(
 	const resolvedRuntime = runtime ?? createExtensionRuntime();
 
 	for (const extPath of paths) {
-		const { extension, error } = await loadExtension(
+		const { extension, error, warning } = await loadExtension(
 			extPath,
 			resolvedCwd,
 			resolvedEventBus,
@@ -739,6 +782,7 @@ async function loadExtensionsInternal(
 
 		if (extension) {
 			extensions.push(extension);
+			if (warning) warnings.push({ path: extPath, warning });
 		}
 	}
 

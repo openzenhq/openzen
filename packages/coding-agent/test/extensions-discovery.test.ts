@@ -90,6 +90,7 @@ describe("extensions discovery", () => {
 			path.join(extensionsDir, "compiled-esm-extension.js"),
 			`
 				import { physicalDependency } from "openzen";
+				export const apiVersion = 1;
 				export default function(pi) {
 					if (physicalDependency) pi.registerCommand("physical-dependency", { handler: async () => {} });
 				}

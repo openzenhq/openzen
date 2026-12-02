@@ -40,6 +40,7 @@ describe("generated configuration schemas", () => {
 			"schemas/settings.schema.json",
 			"schemas/keybindings.schema.json",
 			"schemas/theme.schema.json",
+			"schemas/json-events-v1.schema.json",
 		]);
 		for (const [relativePath, expected] of rendered) {
 			expect(

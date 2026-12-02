@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_HTTP_IDLE_TIMEOUT_MS } from "../src/core/http-dispatcher.ts";
 import { SETTINGS_DEFAULTS } from "../src/core/settings-defaults.ts";
 import { type Settings, SettingsManager, type SettingsStorage } from "../src/core/settings-manager.ts";
+import { CURRENT_SETTINGS_VERSION } from "../src/core/settings-schema.ts";
 
 const renameFailure = vi.hoisted(() => ({ enabled: false }));
 
@@ -235,6 +236,7 @@ describe("SettingsManager", () => {
 			await manager.flush();
 
 			expect(JSON.parse(readFileSync(projectSettingsPath, "utf-8"))).toEqual({
+				schemaVersion: CURRENT_SETTINGS_VERSION,
 				packages: [{ source: "npm:test" }],
 			});
 		});
@@ -343,7 +345,11 @@ describe("SettingsManager", () => {
 			expect(deviceId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 			expect(first.getOrCreateDeviceId()).toBe(deviceId);
 			expect(SettingsManager.create(projectDir, agentDir).getOrCreateDeviceId()).toBe(deviceId);
-			expect(JSON.parse(readFileSync(settingsPath, "utf-8"))).toEqual({ theme: "dark", deviceId });
+			expect(JSON.parse(readFileSync(settingsPath, "utf-8"))).toEqual({
+				schemaVersion: CURRENT_SETTINGS_VERSION,
+				theme: "dark",
+				deviceId,
+			});
 		});
 	});
 
@@ -415,6 +421,7 @@ describe("SettingsManager", () => {
 			await manager.flush();
 
 			expect(JSON.parse(readFileSync(settingsPath, "utf-8"))).toEqual({
+				schemaVersion: CURRENT_SETTINGS_VERSION,
 				notices: { cacheMisses: false, cacheWarming: false, compactionCosts: false, reasoningDrops: true },
 			});
 		});
@@ -431,7 +438,10 @@ describe("SettingsManager", () => {
 			await manager.flush();
 
 			// Neither the project value nor the defaults of the other notices end up in global settings.
-			expect(JSON.parse(readFileSync(settingsPath, "utf-8"))).toEqual({ notices: { cacheWarming: false } });
+			expect(JSON.parse(readFileSync(settingsPath, "utf-8"))).toEqual({
+				schemaVersion: CURRENT_SETTINGS_VERSION,
+				notices: { cacheWarming: false },
+			});
 			expect(manager.getNotices()).toEqual({
 				...SETTINGS_DEFAULTS.notices,
 				cacheMisses: false,
@@ -581,6 +591,7 @@ describe("SettingsManager", () => {
 			await manager.flush();
 
 			expect(JSON.parse(readFileSync(projectSettingsPath, "utf-8"))).toEqual({
+				schemaVersion: CURRENT_SETTINGS_VERSION,
 				packages: [{ source: "npm:test" }],
 			});
 		});
@@ -711,11 +722,24 @@ describe("SettingsManager", () => {
 			expect(manager.getHttpIdleTimeoutMs()).toBe(0);
 		});
 
-		it("should reject invalid timeout values", () => {
+		it("prunes an invalid timeout value from a file and uses the default", () => {
 			writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ httpIdleTimeoutMs: -1 }));
 			const manager = SettingsManager.create(projectDir, agentDir);
 
-			expect(() => manager.getHttpIdleTimeoutMs()).toThrow("Invalid httpIdleTimeoutMs setting");
+			expect(manager.getSettings().httpIdleTimeoutMs).toBeUndefined();
+			expect(manager.getHttpIdleTimeoutMs()).toBe(DEFAULT_HTTP_IDLE_TIMEOUT_MS);
+			expect(
+				manager
+					.drainWarnings()
+					.map((warning) => warning.message)
+					.join("\n"),
+			).toContain("httpIdleTimeoutMs");
+		});
+
+		it("still rejects programmatic invalid timeout values", () => {
+			const manager = SettingsManager.create(projectDir, agentDir);
+
+			expect(() => manager.setHttpIdleTimeoutMs(-1)).toThrow("Invalid httpIdleTimeoutMs setting");
 		});
 	});
 
@@ -739,7 +763,10 @@ describe("SettingsManager", () => {
 			await manager.flush();
 
 			expect(SettingsManager.create(projectDir, agentDir).getCacheWarmingMode()).toBe("off");
-			expect(JSON.parse(readFileSync(join(agentDir, "settings.json"), "utf8"))).toEqual({ cacheWarming: "off" });
+			expect(JSON.parse(readFileSync(join(agentDir, "settings.json"), "utf8"))).toEqual({
+				schemaVersion: CURRENT_SETTINGS_VERSION,
+				cacheWarming: "off",
+			});
 		});
 	});
 

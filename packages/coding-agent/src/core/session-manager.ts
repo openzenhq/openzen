@@ -350,6 +350,17 @@ function migrateV2ToV3(entries: FileEntry[]): void {
 }
 
 /**
+ * A current-version header does not guarantee the tree index was written: a build can create the
+ * header with the current version and then append entries without ids. Detect that state so the
+ * v1 -> v2 indexer can repair it.
+ */
+function hasUnindexedEntries(entries: FileEntry[]): boolean {
+	return entries.some(
+		(entry) => entry.type !== "session" && (typeof (entry as { id?: unknown }).id !== "string" || entry.id === ""),
+	);
+}
+
+/**
  * Run all necessary migrations to bring entries to current version.
  * Mutates entries in place. Returns true if any migration was applied.
  */
@@ -357,12 +368,21 @@ function migrateToCurrentVersion(entries: FileEntry[]): boolean {
 	const header = entries.find((e) => e.type === "session") as SessionHeader | undefined;
 	const version = header?.version ?? 1;
 
-	if (version >= CURRENT_SESSION_VERSION) return false;
+	if (version < CURRENT_SESSION_VERSION) {
+		if (version < 2) migrateV1ToV2(entries);
+		if (version < 3) migrateV2ToV3(entries);
+		return true;
+	}
 
-	if (version < 2) migrateV1ToV2(entries);
-	if (version < 3) migrateV2ToV3(entries);
+	// A file can claim the current version while its entries predate the tree index. Re-run the
+	// indexer, then the v2 -> v3 role rename, and mark the file for a clean rewrite.
+	if (hasUnindexedEntries(entries)) {
+		migrateV1ToV2(entries);
+		migrateV2ToV3(entries);
+		return true;
+	}
 
-	return true;
+	return false;
 }
 
 /** Exported for testing */

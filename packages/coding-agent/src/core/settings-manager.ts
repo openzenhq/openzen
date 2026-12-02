@@ -8,27 +8,34 @@ import { isDeepStrictEqual } from "util";
 import { CONFIG_DIR_NAME, getAgentDir } from "../config.ts";
 import { workspaceFileMode, writeFileAtomicallySync } from "../utils/atomic-file.ts";
 import { normalizePath, resolvePath } from "../utils/paths.ts";
-import { stripBom } from "../utils/text.ts";
+import {
+	formatSettingsIssue,
+	type ParsedSettingsFile,
+	parseSettingsFile,
+	serializeSettingsFile,
+	validateSettingsValues,
+} from "./config-validation.ts";
 import { DEFAULT_HTTP_IDLE_TIMEOUT_MS, parseHttpIdleTimeoutMs } from "./http-dispatcher.ts";
 import { withSessionLockSync } from "./session-lock.ts";
 import { SETTINGS_DEFAULTS } from "./settings-defaults.ts";
-import type {
-	ApprovalMode,
-	ApprovalRule,
-	CacheWarmingMode,
-	CompactionModelOverride,
-	DefaultProjectTrust,
-	FullscreenExitOutput,
-	MermaidRenderingMode,
-	NoticeSettings,
-	PackageSource,
-	QuietStartup,
-	SessionShareDestination,
-	Settings,
-	ThinkingBudgetsSettings,
-	TransportSetting,
-	TuiMode,
-	WarningSettings,
+import {
+	type ApprovalMode,
+	type ApprovalRule,
+	type CacheWarmingMode,
+	type CompactionModelOverride,
+	CURRENT_SETTINGS_VERSION,
+	type DefaultProjectTrust,
+	type FullscreenExitOutput,
+	type MermaidRenderingMode,
+	type NoticeSettings,
+	type PackageSource,
+	type QuietStartup,
+	type SessionShareDestination,
+	type Settings,
+	type ThinkingBudgetsSettings,
+	type TransportSetting,
+	type TuiMode,
+	type WarningSettings,
 } from "./settings-schema.ts";
 
 export type {
@@ -202,6 +209,13 @@ export interface SettingsError {
 	error: Error;
 }
 
+/** A non-fatal settings condition: unknown keys, pruned leaves, read-only newer files, failed migration. */
+export interface SettingsWarning {
+	scope: SettingsScope;
+	path?: string;
+	message: string;
+}
+
 type SettingsPaths = Partial<Record<SettingsScope, string>>;
 
 function toSettingsError(scope: SettingsScope, error: unknown, path?: string): SettingsError {
@@ -225,6 +239,18 @@ interface FileGeneration {
 function computeGeneration(content: string | undefined): FileGeneration | undefined {
 	if (content === undefined) return undefined;
 	return { hash: createHash("sha256").update(content).digest("hex") };
+}
+
+interface SettingsLoadResult {
+	settings: Settings;
+	content: string | undefined;
+	/** True when the file is newer than this build and must not be written. */
+	readOnly: boolean;
+	warnings: string[];
+}
+
+function formatSettingsIssues(issues: ReturnType<typeof parseSettingsFile>["issues"], filePath: string): string[] {
+	return issues.map((issue) => formatSettingsIssue(issue, filePath));
 }
 
 /**
@@ -346,7 +372,11 @@ export class SettingsManager {
 	private projectSettingsLoadFailed = false;
 	private writeQueue: Promise<void> = Promise.resolve();
 	private errors: SettingsError[];
+	private warnings: SettingsWarning[] = [];
 	private errorHandler: ((error: SettingsError) => void) | undefined;
+	/** A file with a newer schemaVersion is read but never written by this build. */
+	private globalSettingsReadOnly = false;
+	private projectSettingsReadOnly = false;
 	private settingsPaths: SettingsPaths;
 	// Snapshots of each layer as loaded, before in-memory mutation, for per-field conflict detection.
 	private loadedGlobalSettings: Settings;
@@ -430,6 +460,10 @@ export class SettingsManager {
 		);
 		manager.globalGeneration = computeGeneration(globalLoad.content);
 		manager.projectGeneration = computeGeneration(projectLoad.content);
+		manager.globalSettingsReadOnly = globalLoad.readOnly;
+		manager.projectSettingsReadOnly = projectLoad.readOnly;
+		for (const message of globalLoad.warnings) manager.recordWarning("global", message);
+		for (const message of projectLoad.warnings) manager.recordWarning("project", message);
 		return manager;
 	}
 
@@ -439,7 +473,9 @@ export class SettingsManager {
 		const initialSettings = SettingsManager.migrateSettings(
 			structuredClone(settings) as Record<string, unknown>,
 		).settings;
-		storage.withLock("global", () => JSON.stringify(initialSettings, null, 2));
+		storage.withLock("global", () =>
+			serializeSettingsFile(initialSettings as Record<string, unknown>, CURRENT_SETTINGS_VERSION),
+		);
 		return SettingsManager.fromStorage(storage, options);
 	}
 
@@ -448,9 +484,9 @@ export class SettingsManager {
 		scope: SettingsScope,
 		projectTrusted = true,
 		path?: string,
-	): { settings: Settings; content: string | undefined } {
+	): SettingsLoadResult {
 		if (scope === "project" && !projectTrusted) {
-			return { settings: {}, content: undefined };
+			return { settings: {}, content: undefined, readOnly: false, warnings: [] };
 		}
 
 		let content: string | undefined;
@@ -460,11 +496,47 @@ export class SettingsManager {
 		});
 
 		if (!content) {
-			return { settings: {}, content: undefined };
+			return { settings: {}, content: undefined, readOnly: false, warnings: [] };
 		}
 		try {
-			const settings = JSON.parse(stripBom(content));
-			return { settings: SettingsManager.migrateSettings(settings).settings, content };
+			const parsedFile = parseSettingsFile(content);
+			const version = parsedFile.schemaVersion;
+			const filePath = path ?? storage.pathFor?.(scope);
+			const displayPath = filePath ?? scope;
+			const parsedWarnings = formatSettingsIssues(parsedFile.issues, displayPath);
+
+			// A newer file is owned by a newer build. Read its values, but never migrate, prune or
+			// overwrite it; unknown keys from that format must survive round trips through this process.
+			if (version !== undefined && version > CURRENT_SETTINGS_VERSION) {
+				return {
+					settings: parsedFile.settings as Settings,
+					content,
+					readOnly: true,
+					warnings: [
+						...parsedWarnings,
+						`Settings file ${displayPath} has schemaVersion ${version}, newer than ${CURRENT_SETTINGS_VERSION}; leaving it read-only.`,
+					],
+				};
+			}
+
+			const { settings: migratedSettings, migrated } = SettingsManager.migrateSettings(parsedFile.settings);
+			const validation = validateSettingsValues(migratedSettings as Record<string, unknown>);
+			const warnings = [...parsedWarnings, ...formatSettingsIssues(validation.issues, displayPath)];
+			let finalContent = content;
+			let readOnly = false;
+			let settings = validation.settings as Settings;
+			if (version !== CURRENT_SETTINGS_VERSION || migrated) {
+				const migration = SettingsManager.writeMigratedSettings(storage, scope, filePath, content);
+				for (const message of migration.warnings) {
+					if (!warnings.includes(message)) warnings.push(message);
+				}
+				if (migration.content !== undefined) finalContent = migration.content;
+				readOnly = migration.readOnly;
+				// The lock re-read may have seen a different file than the initial read. Its parsed
+				// settings are authoritative, so memory and the generation baseline describe the same bytes.
+				settings = migration.settings ?? settings;
+			}
+			return { settings, content: finalContent, readOnly, warnings };
 		} catch (error) {
 			const filePath = path ?? storage.pathFor?.(scope);
 			if (filePath) {
@@ -475,6 +547,76 @@ export class SettingsManager {
 			}
 			throw error;
 		}
+	}
+
+	/**
+	 * Rewrite one legacy settings file in place after taking its `.bak`. The lock re-reads the file, so
+	 * a concurrent migration wins without being overwritten. A failed backup or write leaves the file
+	 * unchanged, writes no marker and is reported as a warning; the next load or save retries.
+	 */
+	private static writeMigratedSettings(
+		storage: SettingsStorage,
+		scope: SettingsScope,
+		path: string | undefined,
+		loadedContent: string,
+	): { content?: string; readOnly: boolean; settings?: Settings; warnings: string[] } {
+		let written: string | undefined;
+		let latest: string | undefined;
+		let latestSettings: Settings | undefined;
+		let readOnly = false;
+		const warnings: string[] = [];
+		try {
+			storage.withLock(
+				scope,
+				(current) => {
+					latest = current;
+					if (current === undefined) return undefined;
+					const parsedFile = parseSettingsFile(current);
+					const displayPath = path ?? scope;
+					if (parsedFile.schemaVersion !== undefined && parsedFile.schemaVersion > CURRENT_SETTINGS_VERSION) {
+						readOnly = true;
+						latestSettings = parsedFile.settings as Settings;
+						warnings.push(
+							`Settings file ${displayPath} has schemaVersion ${parsedFile.schemaVersion}, newer than ${CURRENT_SETTINGS_VERSION}; leaving it read-only.`,
+						);
+						return undefined;
+					}
+					const { settings: migratedSettings, migrated } = SettingsManager.migrateSettings(parsedFile.settings);
+					const validation = validateSettingsValues(migratedSettings as Record<string, unknown>);
+					latestSettings = validation.settings as Settings;
+					warnings.push(...formatSettingsIssues([...parsedFile.issues, ...validation.issues], displayPath));
+					if (parsedFile.schemaVersion === CURRENT_SETTINGS_VERSION && !migrated) return undefined;
+
+					const targetPath = storage.pathFor?.(scope) ?? path;
+					if (targetPath) {
+						try {
+							copyFileSync(targetPath, `${targetPath}.bak`);
+						} catch (error) {
+							throw new Error(
+								`Failed to back up ${targetPath} before migration: ${
+									error instanceof Error ? error.message : String(error)
+								}`,
+							);
+						}
+					}
+					written = serializeSettingsFile(validation.settings, CURRENT_SETTINGS_VERSION);
+					return written;
+				},
+				{ write: true },
+			);
+		} catch (error) {
+			const message = `Failed to migrate ${path ?? scope}: ${
+				error instanceof Error ? error.message : String(error)
+			}`;
+			if (!warnings.includes(message)) warnings.push(message);
+			return {
+				content: latest ?? loadedContent,
+				readOnly,
+				settings: latestSettings,
+				warnings,
+			};
+		}
+		return { content: written ?? latest ?? loadedContent, readOnly, settings: latestSettings, warnings };
 	}
 
 	/**
@@ -507,14 +649,16 @@ export class SettingsManager {
 		scope: SettingsScope,
 		projectTrusted = true,
 		path?: string,
-	): { settings: Settings; content: string | undefined; error: Error | null; quarantined: boolean } {
+	): SettingsLoadResult & { error: Error | null; quarantined: boolean } {
 		try {
-			const { settings, content } = SettingsManager.loadFromStorage(storage, scope, projectTrusted, path);
-			return { settings, content, error: null, quarantined: false };
+			const loaded = SettingsManager.loadFromStorage(storage, scope, projectTrusted, path);
+			return { ...loaded, error: null, quarantined: false };
 		} catch (error) {
 			return {
 				settings: {},
 				content: undefined,
+				readOnly: false,
+				warnings: [],
 				error: error as Error,
 				quarantined: error instanceof SettingsParseError && error.quarantined,
 			};
@@ -664,6 +808,7 @@ export class SettingsManager {
 			this.projectGeneration = undefined;
 			this.projectSettingsLoadError = null;
 			this.projectSettingsLoadFailed = false;
+			this.projectSettingsReadOnly = false;
 			this.settings = deepMergeSettings(this.globalSettings, this.projectSettings);
 			return;
 		}
@@ -679,6 +824,8 @@ export class SettingsManager {
 		this.projectGeneration = computeGeneration(projectLoad.content);
 		this.projectSettingsLoadFailed = projectLoad.error !== null;
 		this.projectSettingsLoadError = projectLoad.quarantined ? null : projectLoad.error;
+		this.projectSettingsReadOnly = projectLoad.readOnly;
+		for (const message of projectLoad.warnings) this.recordWarning("project", message);
 		if (projectLoad.error) {
 			this.recordError("project", projectLoad.error);
 		}
@@ -689,6 +836,8 @@ export class SettingsManager {
 		await this.writeQueue;
 		const globalLoad = SettingsManager.tryLoadFromStorage(this.storage, "global", true, this.settingsPaths.global);
 		this.globalSettingsLoadFailed = globalLoad.error !== null;
+		this.globalSettingsReadOnly = globalLoad.readOnly;
+		for (const message of globalLoad.warnings) this.recordWarning("global", message);
 		if (!globalLoad.error) {
 			this.globalSettings = globalLoad.settings;
 			this.loadedGlobalSettings = structuredClone(globalLoad.settings);
@@ -716,6 +865,8 @@ export class SettingsManager {
 			this.settingsPaths.project,
 		);
 		this.projectSettingsLoadFailed = projectLoad.error !== null;
+		this.projectSettingsReadOnly = projectLoad.readOnly;
+		for (const message of projectLoad.warnings) this.recordWarning("project", message);
 		if (!projectLoad.error) {
 			this.projectSettings = projectLoad.settings;
 			this.loadedProjectSettings = structuredClone(projectLoad.settings);
@@ -773,6 +924,14 @@ export class SettingsManager {
 		this.errorHandler?.(settingsError);
 	}
 
+	private recordWarning(scope: SettingsScope, message: string): void {
+		this.warnings.push({
+			scope,
+			...(this.settingsPaths[scope] ? { path: this.settingsPaths[scope] } : {}),
+			message,
+		});
+	}
+
 	private clearModifiedScope(scope: SettingsScope): void {
 		if (scope === "global") {
 			this.modifiedFields.clear();
@@ -816,8 +975,16 @@ export class SettingsManager {
 		this.storage.withLock(
 			scope,
 			(current) => {
-				const parsed = current ? (JSON.parse(stripBom(current)) as Record<string, unknown>) : {};
-				const { settings: currentFileSettings, migrated } = SettingsManager.migrateSettings(parsed);
+				const parsedFile: ParsedSettingsFile = current ? parseSettingsFile(current) : { settings: {}, issues: [] };
+				if (parsedFile.schemaVersion !== undefined && parsedFile.schemaVersion > CURRENT_SETTINGS_VERSION) {
+					const path = this.settingsPaths[scope] ?? this.storage.pathFor?.(scope) ?? scope;
+					throw new Error(
+						`Settings file ${path} has schemaVersion ${parsedFile.schemaVersion}, newer than ${CURRENT_SETTINGS_VERSION}; refusing to write.`,
+					);
+				}
+				const { settings: migratedFileSettings, migrated } = SettingsManager.migrateSettings(parsedFile.settings);
+				const validation = validateSettingsValues(migratedFileSettings as Record<string, unknown>);
+				const currentFileSettings = validation.settings as Settings;
 				const mergedSettings: Settings = { ...currentFileSettings };
 
 				const loadedSnapshot = scope === "global" ? this.loadedGlobalSettings : this.loadedProjectSettings;
@@ -869,7 +1036,7 @@ export class SettingsManager {
 					}
 				}
 
-				written = JSON.stringify(mergedSettings, null, 2);
+				written = serializeSettingsFile(mergedSettings as Record<string, unknown>, CURRENT_SETTINGS_VERSION);
 				return written;
 			},
 			{ write: true },
@@ -878,7 +1045,7 @@ export class SettingsManager {
 		// After the lock is released the file holds exactly `written`. Recording that as this
 		// session's baseline keeps the next save from mistaking our own write for an external change.
 		if (written === undefined) return;
-		const writtenSettings = JSON.parse(written) as Settings;
+		const writtenSettings = parseSettingsFile(written).settings as Settings;
 		if (scope === "global") {
 			this.loadedGlobalSettings = writtenSettings;
 			this.globalGeneration = computeGeneration(written);
@@ -904,7 +1071,7 @@ export class SettingsManager {
 	private save(): void {
 		this.settings = deepMergeSettings(this.globalSettings, this.projectSettings);
 
-		if (this.globalSettingsLoadError) {
+		if (this.globalSettingsLoadError || this.globalSettingsReadOnly) {
 			return;
 		}
 
@@ -922,7 +1089,7 @@ export class SettingsManager {
 		this.projectSettings = structuredClone(settings);
 		this.settings = deepMergeSettings(this.globalSettings, this.projectSettings);
 
-		if (this.projectSettingsLoadError) {
+		if (this.projectSettingsLoadError || this.projectSettingsReadOnly) {
 			return;
 		}
 
@@ -949,6 +1116,12 @@ export class SettingsManager {
 	drainErrors(): SettingsError[] {
 		const drained = [...this.errors];
 		this.errors = [];
+		return drained;
+	}
+
+	drainWarnings(): SettingsWarning[] {
+		const drained = [...this.warnings];
+		this.warnings = [];
 		return drained;
 	}
 

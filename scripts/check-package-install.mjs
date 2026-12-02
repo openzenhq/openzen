@@ -1,5 +1,13 @@
 #!/usr/bin/env node
 
+// The consumer installs only from tarballs already produced by `npm pack` and uses the npm cache
+// populated by the repository install. Fail instead of reaching the registry if a dependency is
+// missing from the cache.
+process.env.npm_config_offline = "true";
+process.env.npm_config_audit = "false";
+process.env.npm_config_fund = "false";
+process.env.npm_config_update_notifier = "false";
+
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

@@ -141,6 +141,10 @@
           "path": "cli.md"
         },
         {
+          "title": "Doctor",
+          "path": "doctor.md"
+        },
+        {
           "title": "Codemode",
           "path": "codemode.md"
         },

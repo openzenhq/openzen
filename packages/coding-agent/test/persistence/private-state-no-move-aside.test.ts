@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { AuthStorage, FileAuthStorageBackend } from "../../src/core/auth-storage.ts";
 import { SettingsManager } from "../../src/core/settings-manager.ts";
+import { CURRENT_SETTINGS_VERSION } from "../../src/core/settings-schema.ts";
 import { ProjectTrustStore } from "../../src/core/trust-manager.ts";
 import { WorkspaceBackupStore } from "../../src/core/workspace-backup.ts";
 
@@ -36,7 +37,9 @@ describe.skipIf(process.platform !== "win32")("private-state publish without mov
 		mkdirSync(agentDir, { recursive: true });
 		mkdirSync(projectDir, { recursive: true });
 		const settingsPath = join(agentDir, "settings.json");
-		const original = JSON.stringify({ theme: "dark" });
+		// Start at the current format so the load-time migration does not rewrite the file before
+		// the simulated publish failure; this test isolates the failed-save behavior.
+		const original = JSON.stringify({ schemaVersion: CURRENT_SETTINGS_VERSION, theme: "dark" });
 		writeFileSync(settingsPath, original);
 		const manager = SettingsManager.create(projectDir, agentDir);
 		const holder = openSync(settingsPath, "r");

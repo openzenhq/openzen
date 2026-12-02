@@ -4,6 +4,12 @@
   "$comment": "This file is generated from TypeScript source. Do not edit it manually; run npm run generate:schemas.",
   "type": "object",
   "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1,
+      "description": "Settings file format version written by OpenZen. Not part of the runtime settings."
+    },
     "$schema": {
       "type": "string",
       "description": "JSON Schema reference."
