@@ -1,6 +1,7 @@
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { type Component, truncateToWidth, visibleWidth } from "@openzenhq/pi-tui";
 import type { AgentSession } from "../../../core/agent-session.ts";
+import type { ApprovalModeState } from "../../../core/approval-mode.ts";
 import { areExperimentalFeaturesEnabled } from "../../../core/experimental.ts";
 import type { ContextUsage } from "../../../core/extensions/types.ts";
 import type { ReadonlyFooterDataProvider } from "../../../core/footer-data-provider.ts";
@@ -61,6 +62,7 @@ interface SessionStats {
  */
 export class FooterComponent implements Component {
 	private autoCompactEnabled = true;
+	private approvalModeState: ApprovalModeState | undefined;
 	private session: AgentSession;
 	private footerData: ReadonlyFooterDataProvider;
 	private sessionStats?: SessionStats;
@@ -76,6 +78,10 @@ export class FooterComponent implements Component {
 
 	setAutoCompactEnabled(enabled: boolean): void {
 		this.autoCompactEnabled = enabled;
+	}
+
+	setApprovalMode(state: ApprovalModeState): void {
+		this.approvalModeState = state;
 	}
 
 	/**
@@ -176,8 +182,12 @@ export class FooterComponent implements Component {
 			pwd = `${pwd} • ${sessionName}`;
 		}
 
-		// Build stats line
+		// Build stats line. The default mode stays hidden on narrow terminals so it does not crowd
+		// out the fixed input dock; a non-default mode is always visible.
 		const statsParts = [];
+		if (this.approvalModeState && (this.approvalModeState.source !== "default" || width >= 100)) {
+			statsParts.push(`approval: ${this.approvalModeState.mode}`);
+		}
 		if (usageTotals.input) statsParts.push(`↑${formatTokens(usageTotals.input)}`);
 		if (usageTotals.output) statsParts.push(`↓${formatTokens(usageTotals.output)}`);
 		if (usageTotals.cacheRead) statsParts.push(`R${formatTokens(usageTotals.cacheRead)}`);

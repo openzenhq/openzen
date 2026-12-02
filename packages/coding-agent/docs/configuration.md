@@ -2,7 +2,9 @@
 
 OpenZen supports user-level and project configuration. User-level configuration lives in the agent directory, which defaults to `~/.openzen/agent`. Project configuration lives in `.openzen` under the working directory and loads after [project trust](security.md#understand-project-trust) is granted. The only exception is `sessionDir`, which OpenZen reads before resolving trust so it can locate sessions.
 
-In interactive mode, use `/settings` to change common preferences. For other options, ask OpenZen to update the configuration or edit the relevant files directly. Run `/reload` after manually changing settings, keybindings, instructions, or resources.
+In interactive mode, use `/settings` to change common preferences. The settings menu shows the effective approval mode and its source read-only; run `/approval` to change it. For other options, ask OpenZen to update the configuration or edit the relevant files directly. Run `/reload` after manually changing settings, keybindings, instructions, or resources.
+
+`/approval` writes the selected mode to the global settings file and waits for the write. A trusted project settings file can still override it, and `--approval-mode <mode>` overrides both for one process without writing a file. The selector reports which source is effective. If the global file is read-only or a concurrent write wins, `/approval` reports the change as a `session` mode that applies only to this process and remains unsaved instead of claiming success. See [Approve tool calls](security.md#approve-tool-calls) for the mode table and the `yolo` risk.
 
 ## Agent directory
 

@@ -441,6 +441,8 @@ export {
 } from "./modes/index.ts";
 // UI components for extensions
 export {
+	ApprovalSelectorComponent,
+	type ApprovalSelectorOptions,
 	ArminComponent,
 	AssistantMessageComponent,
 	BashExecutionComponent,

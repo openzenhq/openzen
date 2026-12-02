@@ -51,7 +51,9 @@ See [Choose a model and provider](models.md) for supported providers, environmen
 
 ## 4. Give OpenZen a task
 
-OpenZen shows each file read, search, command, and edit it performs. It does not ask before every tool call.
+OpenZen shows each file read, search, command, and edit it performs. By default, it allows reads inside the working folder without a prompt, and asks before file writes, command execution, and reads outside the folder or of sensitive paths.
+
+To change the policy, run `/approval` in the terminal. It shows the effective mode and where it came from. Use `--approval-mode <mode>` to set the mode for one process without saving it. The `yolo` mode runs writes and commands without approval prompts; use it only in a workspace you trust. See [Approve tool calls](security.md#approve-tool-calls).
 
 Enter a task that matches your work, for example:
 

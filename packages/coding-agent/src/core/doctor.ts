@@ -9,8 +9,15 @@ import { accessSync, constants, existsSync, readdirSync, readFileSync, statSync 
 import { delimiter, dirname, join, resolve } from "node:path";
 import { gte, valid } from "semver";
 import { APP_NAME, CONFIG_DIR_NAME, detectInstallMethod, getAgentDir, getPackageJsonPath, VERSION } from "../config.ts";
+import {
+	APPROVAL_MODE_SOURCE_LABELS,
+	type ApprovalMode,
+	type ApprovalModeState,
+	isApprovalMode,
+} from "./approval-mode.ts";
 import { formatSettingsIssue, parseSettingsFile, validateSettingsValues } from "./config-validation.ts";
 import { readCrashLog } from "./crash-log.ts";
+import { SETTINGS_DEFAULTS } from "./settings-defaults.ts";
 import { CURRENT_SETTINGS_VERSION } from "./settings-schema.ts";
 
 export type DoctorStatus = "ok" | "warning" | "error";
@@ -40,6 +47,10 @@ export interface DoctorOptions {
 	canWrite?: (path: string) => boolean;
 	nodeVersion?: string;
 	isTTY?: boolean;
+	/** Process-level `--approval-mode` override. */
+	approvalModeOverride?: ApprovalMode;
+	/** Whether project settings are active. The CLI resolves saved/default trust before calling. */
+	projectTrusted?: boolean;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -272,6 +283,71 @@ function checkSettings(cwd: string, agentDir: string): DoctorCheck {
 	};
 }
 
+interface ApprovalModeLayer {
+	mode?: ApprovalMode;
+	readOnly: boolean;
+}
+
+/** Read one settings layer without migrating, pruning the file, or writing anything. */
+function readApprovalModeLayer(path: string): ApprovalModeLayer | undefined {
+	if (!existsSync(path)) return undefined;
+	try {
+		const parsed = parseSettingsFile(readFileSync(path, "utf-8"));
+		const validation = validateSettingsValues(parsed.settings);
+		const mode = validation.settings.approvalMode;
+		return {
+			...(isApprovalMode(mode) ? { mode } : {}),
+			readOnly: parsed.schemaVersion !== undefined && parsed.schemaVersion > CURRENT_SETTINGS_VERSION,
+		};
+	} catch {
+		return undefined;
+	}
+}
+
+/** Effective approval mode for diagnostics, including the layer that wins. */
+function checkApprovalMode(
+	cwd: string,
+	agentDir: string,
+	approvalModeOverride: ApprovalMode | undefined,
+	projectTrusted: boolean,
+): DoctorCheck {
+	const globalLayer = readApprovalModeLayer(join(agentDir, "settings.json"));
+	const projectLayer = projectTrusted ? readApprovalModeLayer(join(cwd, CONFIG_DIR_NAME, "settings.json")) : undefined;
+
+	let state: ApprovalModeState;
+	if (approvalModeOverride !== undefined) {
+		state = { mode: approvalModeOverride, source: "cli" };
+	} else if (projectLayer?.mode !== undefined) {
+		state = { mode: projectLayer.mode, source: "project" };
+	} else if (globalLayer?.mode !== undefined) {
+		state = { mode: globalLayer.mode, source: "global" };
+	} else {
+		state = { mode: SETTINGS_DEFAULTS.approvalMode, source: "default" };
+	}
+
+	const messages = [`Effective approval mode: ${state.mode} (${APPROVAL_MODE_SOURCE_LABELS[state.source]}).`];
+	let status: DoctorStatus = "ok";
+	const readOnlyLayers: string[] = [];
+	if (globalLayer?.readOnly) readOnlyLayers.push("global");
+	if (projectLayer?.readOnly) readOnlyLayers.push("project");
+	if (readOnlyLayers.length > 0) {
+		status = "warning";
+		messages.push(
+			`${readOnlyLayers.join(" and ")} settings are read-only because their schemaVersion is newer; mode changes will not persist.`,
+		);
+	}
+	return {
+		id: "approval-mode",
+		status,
+		message: messages.join(" "),
+		details: {
+			mode: state.mode,
+			source: state.source,
+			...(readOnlyLayers.length > 0 ? { readOnly: true } : {}),
+		},
+	};
+}
+
 /** Report settings files a previous load quarantined, with their recovery path. */
 function checkSettingsQuarantine(cwd: string, agentDir: string): DoctorCheck {
 	const files: string[] = [];
@@ -324,6 +400,7 @@ export function collectDoctorReport(options: DoctorOptions): DoctorReport {
 			checkInstallMethod(),
 			checkLastCrash(agentDir),
 			checkSettings(options.cwd, agentDir),
+			checkApprovalMode(options.cwd, agentDir, options.approvalModeOverride, options.projectTrusted ?? true),
 			checkSettingsQuarantine(options.cwd, agentDir),
 		],
 	};

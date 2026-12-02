@@ -834,6 +834,9 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 			? false
 			: (cachedProjectTrust ?? parsed.projectTrustOverride ?? trustStore.get(cwd) ?? !hasTrustRequiringResources);
 		const runtimeSettingsManager = SettingsManager.create(cwd, agentDir, { projectTrusted });
+		if (parsed.approvalMode !== undefined) {
+			runtimeSettingsManager.setApprovalModeOverride(parsed.approvalMode);
+		}
 		const services = await createAgentSessionServices({
 			cwd,
 			agentDir,

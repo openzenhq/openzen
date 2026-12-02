@@ -79,4 +79,32 @@ describe("settings first-write race", () => {
 			expect(saved.defaultModel).toBe("claude-sonnet-5-5");
 		}
 	}, 120_000);
+
+	test("approval mode and theme writes from two processes both survive", async () => {
+		for (let round = 0; round < 3; round++) {
+			const dir = createTempDir();
+			const agentDir = join(dir, "agent");
+			const projectDir = join(dir, "project");
+			const barrierDir = join(dir, "barrier");
+			mkdirSync(barrierDir, { recursive: true });
+
+			const approvalWriter = runWriter([projectDir, agentDir, "approvalMode", "yolo", barrierDir]);
+			const themeWriter = runWriter([projectDir, agentDir, "theme", "dark", barrierDir]);
+
+			await Promise.all([
+				waitForFile(join(barrierDir, "ready-approvalMode")),
+				waitForFile(join(barrierDir, "ready-theme")),
+			]);
+			writeFileSync(join(barrierDir, "go"), "");
+
+			const results = await Promise.all([approvalWriter, themeWriter]);
+			for (const result of results) {
+				expect(result.code, result.stderr).toBe(0);
+			}
+
+			const saved = JSON.parse(readFileSync(join(agentDir, "settings.json"), "utf8"));
+			expect(saved.approvalMode).toBe("yolo");
+			expect(saved.theme).toBe("dark");
+		}
+	}, 120_000);
 });

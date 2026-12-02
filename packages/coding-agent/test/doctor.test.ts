@@ -61,6 +61,7 @@ describe("doctor report", () => {
 			"install-method",
 			"last-crash",
 			"settings",
+			"approval-mode",
 			"settings-quarantine",
 		]);
 		expect(check(report, "node").status).toBe("ok");
@@ -71,8 +72,68 @@ describe("doctor report", () => {
 		expect(check(report, "auth").status).toBe("warning");
 		expect(check(report, "last-crash").status).toBe("ok");
 		expect(check(report, "settings").status).toBe("ok");
+		expect(check(report, "approval-mode").status).toBe("ok");
+		expect(check(report, "approval-mode").details).toEqual({ mode: "always-ask", source: "default" });
 		expect(check(report, "settings-quarantine").status).toBe("ok");
 		expect(doctorExitCode(report)).toBe(0);
+	});
+
+	it("reports global, project and CLI approval modes and their sources", () => {
+		const { agentDir, projectDir, settingsPath } = createDirectories();
+		writeFileSync(settingsPath, JSON.stringify({ approvalMode: "write" }));
+
+		let report = collectDoctorReport(baseOptions(agentDir, projectDir));
+		expect(check(report, "approval-mode")).toMatchObject({
+			status: "ok",
+			message: "Effective approval mode: write (global).",
+			details: { mode: "write", source: "global" },
+		});
+
+		mkdirSync(join(projectDir, ".openzen"), { recursive: true });
+		writeFileSync(join(projectDir, ".openzen", "settings.json"), JSON.stringify({ approvalMode: "yolo" }));
+		report = collectDoctorReport({ ...baseOptions(agentDir, projectDir), projectTrusted: true });
+		expect(check(report, "approval-mode")).toMatchObject({
+			message: "Effective approval mode: yolo (project).",
+			details: { mode: "yolo", source: "project" },
+		});
+
+		report = collectDoctorReport({
+			...baseOptions(agentDir, projectDir),
+			projectTrusted: true,
+			approvalModeOverride: "always-ask",
+		});
+		expect(check(report, "approval-mode")).toMatchObject({
+			message: "Effective approval mode: always-ask (CLI).",
+			details: { mode: "always-ask", source: "cli" },
+		});
+	});
+
+	it("does not apply an untrusted project approval mode", () => {
+		const { agentDir, projectDir } = createDirectories();
+		mkdirSync(join(projectDir, ".openzen"), { recursive: true });
+		writeFileSync(join(projectDir, ".openzen", "settings.json"), JSON.stringify({ approvalMode: "yolo" }));
+
+		const report = collectDoctorReport({ ...baseOptions(agentDir, projectDir), projectTrusted: false });
+
+		expect(check(report, "approval-mode")).toMatchObject({
+			message: "Effective approval mode: always-ask (default).",
+			details: { mode: "always-ask", source: "default" },
+		});
+	});
+
+	it("warns about a newer read-only settings file while reporting its approval mode", () => {
+		const { agentDir, projectDir, settingsPath } = createDirectories();
+		const content = JSON.stringify({ schemaVersion: 2, approvalMode: "yolo" });
+		writeFileSync(settingsPath, content);
+
+		const report = collectDoctorReport(baseOptions(agentDir, projectDir));
+		const approval = check(report, "approval-mode");
+
+		expect(approval.status).toBe("warning");
+		expect(approval.message).toContain("Effective approval mode: yolo (global).");
+		expect(approval.message).toContain("read-only");
+		expect(approval.details).toEqual({ mode: "yolo", source: "global", readOnly: true });
+		expect(readFileSync(settingsPath, "utf-8")).toBe(content);
 	});
 
 	it("exits 1 when Node is older than the engine requirement", () => {
@@ -201,13 +262,21 @@ describe("doctor CLI", () => {
 	const cliPath = resolve(__dirname, "../src/cli.ts");
 	const sourceResolverUrl = pathToFileURL(resolve(__dirname, "../src/experimental/source-resolver.ts")).href;
 
-	function runDoctor(agentDir: string, projectDir: string): { code: number | null; stdout: string; stderr: string } {
-		const result = spawnSync(process.execPath, ["--import", sourceResolverUrl, cliPath, "doctor", "--json"], {
-			cwd: projectDir,
-			env: { ...process.env, [ENV_AGENT_DIR]: agentDir, OPENZEN_OFFLINE: "1" },
-			encoding: "utf8",
-			timeout: 60_000,
-		});
+	function runDoctor(
+		agentDir: string,
+		projectDir: string,
+		extraArgs: string[] = [],
+	): { code: number | null; stdout: string; stderr: string } {
+		const result = spawnSync(
+			process.execPath,
+			["--import", sourceResolverUrl, cliPath, "doctor", "--json", ...extraArgs],
+			{
+				cwd: projectDir,
+				env: { ...process.env, [ENV_AGENT_DIR]: agentDir, OPENZEN_OFFLINE: "1" },
+				encoding: "utf8",
+				timeout: 60_000,
+			},
+		);
 		return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 	}
 
@@ -220,6 +289,45 @@ describe("doctor CLI", () => {
 		const report = JSON.parse(result.stdout) as ReturnType<typeof collectDoctorReport>;
 		expect(report.version).toBe(1);
 		expect(report.checks.some((entry) => entry.id === "node")).toBe(true);
+	});
+
+	it("reports a CLI approval-mode override in JSON", () => {
+		const { agentDir, projectDir } = createDirectories();
+
+		const result = runDoctor(agentDir, projectDir, ["--approval-mode", "yolo"]);
+
+		expect(result.code).toBe(0);
+		const report = JSON.parse(result.stdout) as ReturnType<typeof collectDoctorReport>;
+		expect(check(report, "approval-mode")).toMatchObject({
+			status: "ok",
+			message: "Effective approval mode: yolo (CLI).",
+			details: { mode: "yolo", source: "cli" },
+		});
+	});
+
+	it("accepts the equals form for a CLI approval-mode override", () => {
+		const { agentDir, projectDir } = createDirectories();
+
+		const result = runDoctor(agentDir, projectDir, ["--approval-mode=yolo"]);
+
+		expect(result.code).toBe(0);
+		const report = JSON.parse(result.stdout) as ReturnType<typeof collectDoctorReport>;
+		expect(check(report, "approval-mode")).toMatchObject({
+			message: "Effective approval mode: yolo (CLI).",
+			details: { mode: "yolo", source: "cli" },
+		});
+	});
+
+	it("does not apply project approval settings without a trust decision", () => {
+		const { agentDir, projectDir } = createDirectories();
+		mkdirSync(join(projectDir, ".openzen"), { recursive: true });
+		writeFileSync(join(projectDir, ".openzen", "settings.json"), JSON.stringify({ approvalMode: "yolo" }));
+
+		const result = runDoctor(agentDir, projectDir);
+
+		expect(result.code).toBe(0);
+		const report = JSON.parse(result.stdout) as ReturnType<typeof collectDoctorReport>;
+		expect(check(report, "approval-mode").details).toEqual({ mode: "always-ask", source: "default" });
 	});
 
 	it("exits 1 on damaged settings while still printing JSON", () => {

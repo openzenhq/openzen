@@ -26,6 +26,15 @@ describe("builtin slash commands", () => {
 			expect.objectContaining({ name: "skills", argumentHint: "[query]" }),
 		);
 	});
+
+	it("registers /approval", () => {
+		expect(BUILTIN_SLASH_COMMANDS).toContainEqual(
+			expect.objectContaining({
+				name: "approval",
+				description: "Set the tool approval mode for this session",
+			}),
+		);
+	});
 });
 
 describe("splitLeadingSkillCommands", () => {

@@ -7,9 +7,58 @@ import {
 	SettingsSelectorComponent,
 } from "../src/modes/interactive/components/settings-selector.ts";
 import { SelectSubmenu } from "../src/modes/interactive/components/settings-submenu.ts";
+import type { TerminalTheme } from "../src/modes/interactive/theme/theme.ts";
 import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 import { stripAnsi } from "../src/utils/ansi.ts";
 import { createHarness, type Harness } from "./suite/harness.ts";
+
+function createSettingsConfig(overrides: Partial<SettingsConfig> = {}): SettingsConfig {
+	const config: SettingsConfig = {
+		autoCompact: false,
+		approvalMode: "always-ask",
+		approvalModeSource: "default",
+		defaultModel: "not set",
+		availableDefaultModels: [],
+		showImages: true,
+		imageWidthCells: 60,
+		autoResizeImages: true,
+		blockImages: false,
+		enableSkillCommands: false,
+		steeringMode: "one-at-a-time",
+		followUpMode: "one-at-a-time",
+		transport: "auto",
+		sessionShareDestination: "auto",
+		httpIdleTimeoutMs: 300_000,
+		cacheWarmingMode: "idle",
+		thinkingLevel: "off",
+		availableThinkingLevels: [],
+		modelThinkingLevels: {},
+		currentTheme: "dark",
+		terminalTheme: "dark" as TerminalTheme,
+		availableThemes: [],
+		hideThinkingBlock: false,
+		mermaidRenderingMode: "streaming",
+		collapseChangelog: false,
+		doubleEscapeAction: "tree",
+		treeFilterMode: "default",
+		showHardwareCursor: false,
+		editorPaddingX: 0,
+		outputPad: 1,
+		autocompleteMaxVisible: 5,
+		quietStartup: false,
+		defaultProjectTrust: "ask",
+		clearOnShrink: false,
+		showTerminalProgress: false,
+		tuiMode: "fullscreen",
+		fullscreenExitOutput: "transcript",
+		fullscreenScrollbar: "auto",
+		fullscreenCopyOnSelect: true,
+		fullscreenWheelScrollLines: "auto",
+		warnings: {},
+		notices: {},
+	};
+	return { ...config, ...overrides };
+}
 
 describe("SettingsSelectorComponent", () => {
 	let harness: Harness | undefined;
@@ -62,6 +111,30 @@ describe("SettingsSelectorComponent", () => {
 		// #9758: custom values from settings.json stay in the cycle.
 		cycle("Fullscreen wheel scrolling", 3);
 		expect(onWheelScrollLinesChange.mock.calls.flat()).toEqual([10, "auto", 1]);
+	});
+
+	it("shows the effective approval mode and source as read-only information", () => {
+		const config = createSettingsConfig({ approvalMode: "write", approvalModeSource: "project" });
+		const callbacks = { onCancel: () => {} } as unknown as SettingsCallbacks;
+		const list = new SettingsSelectorComponent(config, callbacks).getSettingsList();
+
+		list.selectItem("approval-mode");
+		const output = stripAnsi(list.render(120).join("\n"));
+
+		expect(output).toContain("Approval mode");
+		expect(output).toContain("write (project)");
+		expect(output).toContain("use /approval to change it");
+	});
+
+	it("shows a process-only approval mode as session", () => {
+		const config = createSettingsConfig({ approvalMode: "write", approvalModeSource: "session" });
+		const callbacks = { onCancel: () => {} } as unknown as SettingsCallbacks;
+		const list = new SettingsSelectorComponent(config, callbacks).getSettingsList();
+
+		list.selectItem("approval-mode");
+		const output = stripAnsi(list.render(120).join("\n"));
+
+		expect(output).toContain("write (session)");
 	});
 
 	it("cycles through share destinations", () => {

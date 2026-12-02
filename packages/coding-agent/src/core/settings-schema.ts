@@ -1,5 +1,6 @@
 import { type Static, type TSchemaOptions, Type } from "typebox";
 import { APP_NAME } from "../config.ts";
+import { APPROVAL_MODES } from "./approval-mode.ts";
 import { ModelThinkingLevelSchema } from "./pi-ai-schemas.ts";
 import { SETTINGS_DEFAULTS } from "./settings-defaults.ts";
 
@@ -16,11 +17,15 @@ const CompactionModelOverrideSchema = Type.Object({
 	keepRecentTokens: Type.Optional(nonNegativeSafeInteger()),
 });
 
-const ApprovalModeSchema = Type.Union([Type.Literal("always-ask"), Type.Literal("write"), Type.Literal("yolo")], {
-	description:
-		"Tool approval policy. always-ask prompts for writes and commands; write allows file writes and prompts for commands; yolo allows everything. Headless runs deny any call that would need a prompt.",
-	default: SETTINGS_DEFAULTS.approvalMode,
-});
+const [ALWAYS_ASK_MODE, WRITE_MODE, YOLO_MODE] = APPROVAL_MODES;
+const ApprovalModeSchema = Type.Union(
+	[Type.Literal(ALWAYS_ASK_MODE), Type.Literal(WRITE_MODE), Type.Literal(YOLO_MODE)],
+	{
+		description:
+			"Tool approval policy. always-ask prompts for writes and commands; write allows file writes and prompts for commands; yolo allows everything. Headless runs deny any call that would need a prompt.",
+		default: SETTINGS_DEFAULTS.approvalMode,
+	},
+);
 
 const ApprovalRuleSchema = Type.Union([Type.Literal("allow"), Type.Literal("prompt"), Type.Literal("deny")]);
 
@@ -521,7 +526,7 @@ export const SettingsFileSchema = Type.Object(
 
 type SettingsInput = Static<typeof SettingsSchema>;
 
-export type ApprovalMode = NonNullable<SettingsInput["approvalMode"]>;
+export type { ApprovalMode } from "./approval-mode.ts";
 export type ApprovalRule = Static<typeof ApprovalRuleSchema>;
 export interface ToolApprovalSettings extends Static<typeof ToolApprovalSettingsSchema> {}
 export interface CompactionModelOverride extends Static<typeof CompactionModelOverrideSchema> {}

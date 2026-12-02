@@ -76,6 +76,15 @@ See [Choose a Model](models.md) for model selection and thinking controls.
 | `treeFilterMode` | `"default" \| "no-tools" \| "user-only" \| "labeled-only" \| "all"` | `"default"` | Initial filter used by `/tree`. |
 | `defaultProjectTrust` | `"ask" \| "always" \| "never"` | `"ask"` | Fallback project-trust behavior. **Can only be set in agent-directory settings.** |
 
+## Approval
+
+| Setting | Type | Default | Description |
+|---|---|---|---|
+| `approvalMode` | `"always-ask" \| "write" \| "yolo"` | `"always-ask"` | Effective tool approval policy unless a trusted project file or `--approval-mode` overrides it. `/approval` writes this value to global settings, applies it immediately, and reports success only after the on-disk value matches. |
+| `tools.approval` | object | None | Per-tool `allow`, `prompt`, or `deny` rules keyed by tool name or policy key. A `deny` in any settings layer is absolute. There is no rule editor in the terminal UI yet; edit settings directly and run `/reload`. |
+
+`/settings` shows the effective mode and source read-only. A process-only unsaved selection is reported as `session`; a later successful save clears it. `--approval-mode <mode>` overrides both settings layers for the current process without writing a file. See [Approve tool calls](security.md#approve-tool-calls) for the mode table, grant behavior, and the `yolo` risk.
+
 ## Tools
 
 | Setting | Type | Default | Description |

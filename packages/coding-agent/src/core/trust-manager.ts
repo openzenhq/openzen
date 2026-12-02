@@ -222,6 +222,20 @@ export function hasTrustRequiringProjectResources(cwd: string): boolean {
 	}
 }
 
+/**
+ * Read the closest saved trust decision without creating or locking the trust store.
+ * Diagnostics must not mutate trust state; an unreadable store is reported as no decision.
+ */
+export function readSavedProjectTrust(cwd: string, agentDir: string): ProjectTrustDecision {
+	try {
+		const trustPath = join(resolvePath(agentDir), "trust.json");
+		if (!existsSync(trustPath)) return null;
+		return findNearestTrustEntry(readTrustFile(trustPath), cwd)?.decision ?? null;
+	} catch {
+		return null;
+	}
+}
+
 export class ProjectTrustStore {
 	private trustPath: string;
 

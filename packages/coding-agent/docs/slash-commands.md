@@ -9,6 +9,7 @@ Extensions, prompt templates, and skills can add commands. The command menu in P
 | Command | Description |
 |---|---|
 | `/settings` | Open settings |
+| `/approval` | Set the tool approval mode for this session |
 | `/skills [query]` | Browse skills and add them to the editor, optionally pre-filtered |
 | `/model [provider/model]` | Select a model |
 | `/thinking [level]` | Set the thinking level |
