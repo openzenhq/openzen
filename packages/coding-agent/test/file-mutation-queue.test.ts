@@ -74,7 +74,9 @@ describe("withFileMutationQueue", () => {
 		expect(order.indexOf("b:start")).toBeLessThan(order.indexOf("a:end"));
 	});
 
-	it("uses the same queue for symlink aliases", async () => {
+	// Windows requires SeCreateSymbolicLinkPrivilege for file symlinks; the test host may not grant
+	// it. POSIX CI covers the alias semantics. Tracking: docs/planning/execution/phase-0-debt.md.
+	it.skipIf(process.platform === "win32")("uses the same queue for symlink aliases", async () => {
 		const dir = await createTempDir();
 		const targetPath = join(dir, "target.txt");
 		const symlinkPath = join(dir, "alias.txt");

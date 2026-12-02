@@ -96,7 +96,10 @@ describe("canonicalizePath", () => {
 		expect(canonicalizePath(file)).toBe(realpathSync(file));
 	});
 
-	it("resolves symlinks to their targets", () => {
+	// Windows requires SeCreateSymbolicLinkPrivilege for file symlinks; the test host may not grant
+	// it. POSIX CI covers the file-symlink semantics. Tracking:
+	// docs/planning/execution/phase-0-debt.md.
+	it.skipIf(process.platform === "win32")("resolves symlinks to their targets", () => {
 		const dir = createTempDir();
 		const target = join(dir, "target.txt");
 		const link = join(dir, "link.txt");
@@ -110,7 +113,8 @@ describe("canonicalizePath", () => {
 		const targetDir = join(dir, "target-dir");
 		const linkDir = join(dir, "link-dir");
 		mkdirSync(targetDir);
-		symlinkSync(targetDir, linkDir, "dir");
+		// Junctions are directory links and need no extra privilege on Windows.
+		symlinkSync(targetDir, linkDir, process.platform === "win32" ? "junction" : "dir");
 		expect(canonicalizePath(linkDir)).toBe(realpathSync(targetDir));
 	});
 
@@ -120,7 +124,9 @@ describe("canonicalizePath", () => {
 		expect(canonicalizePath(nonexistent)).toBe(nonexistent);
 	});
 
-	it("falls back to the raw path for a dangling symlink", () => {
+	// File symlinks need a privilege the Windows test host may not grant; POSIX CI covers this.
+	// Tracking: docs/planning/execution/phase-0-debt.md.
+	it.skipIf(process.platform === "win32")("falls back to the raw path for a dangling symlink", () => {
 		const dir = createTempDir();
 		const target = join(dir, "target.txt");
 		const link = join(dir, "link.txt");

@@ -345,8 +345,10 @@ Project skill`,
 
 			mkdirSync(agentDir, { recursive: true });
 			mkdirSync(join(cwd, ".openzen"), { recursive: true });
-			symlinkSync(sharedExtDir, join(agentDir, "extensions"), "dir");
-			symlinkSync(sharedExtDir, join(cwd, ".openzen", "extensions"), "dir");
+			// Junctions are directory links and need no extra privilege on Windows.
+			const directoryLinkType = process.platform === "win32" ? "junction" : "dir";
+			symlinkSync(sharedExtDir, join(agentDir, "extensions"), directoryLinkType);
+			symlinkSync(sharedExtDir, join(cwd, ".openzen", "extensions"), directoryLinkType);
 
 			const loader = new DefaultResourceLoader({ cwd, agentDir });
 			await loader.reload();
@@ -1334,27 +1336,38 @@ export default function(pi: ExtensionAPI) {
 		});
 
 		// https://github.com/earendil-works/pi/issues/10681
-		it("should load the worktree's context once when it symlinks to the main repo's file", () => {
-			const { main, worktree, worktreeSrc } = setupNestedWorktree();
-			writeFileSync(join(main, "AGENTS.md"), "main repo instructions");
-			symlinkSync(join(main, "AGENTS.md"), join(worktree, "AGENTS.md"));
+		// Windows requires SeCreateSymbolicLinkPrivilege for file symlinks; the test host may not
+		// grant it. POSIX CI covers the dedup semantics. Tracking:
+		// docs/planning/execution/phase-0-debt.md.
+		it.skipIf(process.platform === "win32")(
+			"should load the worktree's context once when it symlinks to the main repo's file",
+			() => {
+				const { main, worktree, worktreeSrc } = setupNestedWorktree();
+				writeFileSync(join(main, "AGENTS.md"), "main repo instructions");
+				symlinkSync(join(main, "AGENTS.md"), join(worktree, "AGENTS.md"));
 
-			const files = loadProjectContextFiles({ cwd: worktreeSrc, agentDir });
+				const files = loadProjectContextFiles({ cwd: worktreeSrc, agentDir });
 
-			expect(files.map((f) => f.path)).toEqual([join(worktree, "AGENTS.md")]);
-		});
+				expect(files.map((f) => f.path)).toEqual([join(worktree, "AGENTS.md")]);
+			},
+		);
 
-		it("should skip the main repo's duplicate when the main repo's file is a symlink", () => {
-			const { outer, main, worktree, worktreeSrc } = setupNestedWorktree();
-			const shared = join(outer, "shared-agents.md");
-			writeFileSync(shared, "shared instructions");
-			symlinkSync(shared, join(main, "AGENTS.md"));
-			symlinkSync(shared, join(worktree, "AGENTS.md"));
+		// File symlinks need a privilege the Windows test host may not grant; POSIX CI covers this.
+		// Tracking: docs/planning/execution/phase-0-debt.md.
+		it.skipIf(process.platform === "win32")(
+			"should skip the main repo's duplicate when the main repo's file is a symlink",
+			() => {
+				const { outer, main, worktree, worktreeSrc } = setupNestedWorktree();
+				const shared = join(outer, "shared-agents.md");
+				writeFileSync(shared, "shared instructions");
+				symlinkSync(shared, join(main, "AGENTS.md"));
+				symlinkSync(shared, join(worktree, "AGENTS.md"));
 
-			const files = loadProjectContextFiles({ cwd: worktreeSrc, agentDir });
+				const files = loadProjectContextFiles({ cwd: worktreeSrc, agentDir });
 
-			expect(files.map((f) => f.path)).toEqual([join(worktree, "AGENTS.md")]);
-		});
+				expect(files.map((f) => f.path)).toEqual([join(worktree, "AGENTS.md")]);
+			},
+		);
 
 		it("should still inherit the main repo's context when the worktree root has none", () => {
 			const { main, worktreeSrc } = setupNestedWorktree();
