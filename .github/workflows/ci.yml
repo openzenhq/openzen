@@ -98,9 +98,10 @@ jobs:
         run: npm run test --workspace packages/coding-agent -- test/approval
 
   # Packs the public package and installs it into isolated consumers from the tarballs on both
-  # platforms. The install runs offline against the npm cache populated by `npm ci`; the Windows
-  # leg is the pack smoke with USERPROFILE/HOME/LOCALAPPDATA redirected, --version, --help and the
-  # SDK import smoke.
+  # platforms. Installation is cache-first and may resolve missing packuments from the registry;
+  # the installed CLI itself runs with OPENZEN_OFFLINE=1 and a redirected home. The Windows leg is
+  # the pack smoke with USERPROFILE/HOME/LOCALAPPDATA redirected, --version, --help and the SDK
+  # import smoke.
   package-install:
     name: package-install (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -146,8 +147,14 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
+      # Use the committed model data so the dry-run tarballs match the reviewed checkout. The
+      # package's `publish:dry` script runs an online build and `check`; that refreshes the model
+      # catalog and breaks committed test type expectations. `build-check` covers the check.
+      - name: Build (offline model data)
+        run: npm run build:offline
+
       - name: Publish dry run
-        run: npm run publish:dry
+        run: npm exec -- node scripts/publish.mjs --dry-run
 
   # Tests are split across parallel jobs so the slowest suites do not run back to back.
   test:

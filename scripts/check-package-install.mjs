@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
-// The consumer installs only from tarballs already produced by `npm pack` and uses the npm cache
-// populated by the repository install. Fail instead of reaching the registry if a dependency is
-// missing from the cache.
-process.env.npm_config_offline = "true";
+// The consumer installs only from tarballs already produced by `npm pack` and prefers the npm cache
+// populated by the repository install. A missing packument may still be fetched from the registry;
+// the installed CLI itself runs with OPENZEN_OFFLINE=1 and a redirected home.
+process.env.npm_config_prefer_offline = "true";
 process.env.npm_config_audit = "false";
 process.env.npm_config_fund = "false";
 process.env.npm_config_update_notifier = "false";
