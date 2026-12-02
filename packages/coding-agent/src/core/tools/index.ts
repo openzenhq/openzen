@@ -12,7 +12,9 @@ export {
 export {
 	allToolNames,
 	BUILTIN_TOOL_APPROVALS,
+	BUILTIN_TOOL_TARGETS,
 	type BuiltinToolApproval,
+	type BuiltinToolTarget,
 	type ToolName,
 } from "./builtin-tools.ts";
 export {

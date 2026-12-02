@@ -61,6 +61,9 @@ describe("AgentSession dynamic tool registration", () => {
 			],
 		});
 		await resourceLoader.reload();
+		// This test executes extension bash tools directly; opt in to exec after the loader's
+		// settings reload, which replaces in-memory overrides with the file-backed settings.
+		settingsManager.applyOverrides({ approvalMode: "yolo" });
 
 		const model = getModel("anthropic", "claude-sonnet-4-5")!;
 		const { session } = await createAgentSession({
@@ -84,7 +87,8 @@ describe("AgentSession dynamic tool registration", () => {
 		vi.stubEnv("PI_PROVIDER", "pi-provider");
 		vi.stubEnv("PI_MODEL", "pi-model");
 		vi.stubEnv("PI_REASONING_LEVEL", "pi-level");
-		await bashTool.execute("bash-env", { command: "printf ok" });
+		const bashResult = await bashTool.execute("bash-env", { command: "printf ok" });
+		expect(bashResult.isError).toBeUndefined();
 		expect(sessionEnv).toMatchObject({
 			OPENZEN_SESSION_ID: session.sessionId,
 			OPENZEN_SESSION_FILE: session.sessionFile,

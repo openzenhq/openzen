@@ -254,6 +254,15 @@ export class RpcClient {
 	}
 
 	/**
+	 * Declare that this client can answer approval prompts. Without this call, every call that
+	 * would need approval is denied even though the RPC UI channel can display dialogs.
+	 */
+	async setApprovalSupport(supported = true): Promise<{ available: boolean }> {
+		const response = await this.send({ type: "set_approval_support", supported });
+		return this.getData<{ available: boolean }>(response);
+	}
+
+	/**
 	 * Set model by provider and ID.
 	 */
 	async setModel(provider: string, modelId: string): Promise<{ provider: string; id: string }> {

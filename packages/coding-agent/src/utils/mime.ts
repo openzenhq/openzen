@@ -1,6 +1,24 @@
+import { constants, lstatSync } from "node:fs";
 import { open } from "node:fs/promises";
 
 const IMAGE_TYPE_SNIFF_BYTES = 4100;
+
+class SymlinkSniffError extends Error {
+	readonly code = "ELOOP";
+
+	constructor(filePath: string) {
+		super(`refusing to sniff a symlink: ${filePath}`);
+		this.name = "SymlinkSniffError";
+	}
+}
+
+function isMissing(error: unknown): boolean {
+	return (
+		typeof error === "object" &&
+		error !== null &&
+		((error as { code?: unknown }).code === "ENOENT" || (error as { code?: unknown }).code === "ENOTDIR")
+	);
+}
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 export function detectSupportedImageMimeType(buffer: Uint8Array): string | null {
@@ -24,6 +42,26 @@ export function detectSupportedImageMimeType(buffer: Uint8Array): string | null 
 
 export async function detectSupportedImageMimeTypeFromFile(filePath: string): Promise<string | null> {
 	const fileHandle = await open(filePath, "r");
+	try {
+		const buffer = Buffer.alloc(IMAGE_TYPE_SNIFF_BYTES);
+		const { bytesRead } = await fileHandle.read(buffer, 0, IMAGE_TYPE_SNIFF_BYTES, 0);
+		return detectSupportedImageMimeType(buffer.subarray(0, bytesRead));
+	} finally {
+		await fileHandle.close();
+	}
+}
+
+/** Sniff an image without following a final-component symlink. */
+export async function detectSupportedImageMimeTypeFromFileNoFollow(filePath: string): Promise<string | null> {
+	if (process.platform === "win32") {
+		try {
+			if (lstatSync(filePath).isSymbolicLink()) throw new SymlinkSniffError(filePath);
+		} catch (error) {
+			if (!isMissing(error)) throw error;
+		}
+	}
+	const flags = process.platform === "win32" ? constants.O_RDONLY : constants.O_RDONLY | constants.O_NOFOLLOW;
+	const fileHandle = await open(filePath, flags);
 	try {
 		const buffer = Buffer.alloc(IMAGE_TYPE_SNIFF_BYTES);
 		const { bytesRead } = await fileHandle.read(buffer, 0, IMAGE_TYPE_SNIFF_BYTES, 0);

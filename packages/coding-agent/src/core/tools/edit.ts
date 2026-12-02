@@ -12,9 +12,10 @@ import {
 	normalizeToLF,
 } from "./edit-diff.ts";
 import { withFileMutationQueue } from "./file-mutation-queue.ts";
-import { resolveToCwd } from "./path-utils.ts";
+import { assertSafeFinalPath, resolveToCwd, toSafePathError } from "./path-utils.ts";
 import { type EditRenderState, editRenderers } from "./renderers/edit.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
+import { createToolError } from "./tool-errors.ts";
 
 const replaceEditSchema = Type.Object(
 	{
@@ -87,7 +88,7 @@ export interface EditOperations {
 
 const defaultEditOperations: EditOperations = {
 	readFile: (path) => fsReadFile(path),
-	writeFile: (path, content) => writeFileInPlace(path, content),
+	writeFile: (path, content) => writeFileInPlace(path, content, {}, { noFollow: true }),
 	access: (path) => fsAccess(path, constants.R_OK | constants.W_OK),
 };
 
@@ -153,6 +154,10 @@ export function createEditToolDefinition(
 		promptGuidelines: [...editToolSystemPromptContribution.guidelines],
 		parameters: editSchema,
 		constrainedSampling: { type: "json_schema", strict: "prefer" },
+		approval: "write",
+		target: "path",
+		formatApprovalDetails: ({ path }) => path,
+		approvalCacheTargets: ({ path }) => [{ kind: "path", path, scope: "file" }],
 		renderShell: "self",
 		prepareArguments: prepareEditArguments,
 		async execute(_toolCallId, input: EditToolInput, signal?: AbortSignal, _onUpdate?, ctx?: ExtensionContext) {
@@ -165,10 +170,13 @@ export function createEditToolDefinition(
 				// Checking signal.aborted after each await observes the same aborts while
 				// keeping the queue locked until the current operation has settled.
 				const throwIfAborted = (): void => {
-					if (signal?.aborted) throw new Error("Operation aborted");
+					if (signal?.aborted) throw createToolError("tool_cancelled", "Operation aborted");
 				};
 
 				throwIfAborted();
+
+				// A canonical path from the approval gate must not become a symlink before editing.
+				assertSafeFinalPath(absolutePath, "edit", "builtin:edit");
 
 				// Check if file exists.
 				try {
@@ -209,7 +217,8 @@ export function createEditToolDefinition(
 
 				// Reject when the file changed since it was read, so an external edit is not overwritten.
 				if (isStale(readTimeSignature, statSignature(absolutePath))) {
-					throw new Error(
+					throw createToolError(
+						"stale_file",
 						`File ${path} was modified since it was read; aborting the edit to avoid overwriting external changes.`,
 					);
 				}
@@ -226,7 +235,11 @@ export function createEditToolDefinition(
 					}
 				}
 
-				await ops.writeFile(absolutePath, finalContent);
+				try {
+					await ops.writeFile(absolutePath, finalContent);
+				} catch (error) {
+					throw toSafePathError(error, "edit", "builtin:edit");
+				}
 				// Only a successful write marks the turn's backup complete. The call swallows its own
 				// journal failure, so it never turns a successful edit into a tool error.
 				backupStore?.markComplete(absolutePath);

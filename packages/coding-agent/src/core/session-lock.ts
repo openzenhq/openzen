@@ -6,6 +6,9 @@ const LOCK_RETRY_DELAY_MS = 20;
 const LOCK_STALE_MS = 10_000;
 const DEFAULT_LOCK_WAIT_MS = LOCK_ATTEMPTS * LOCK_RETRY_DELAY_MS;
 
+/** Windows scanners and antivirus can surface transient permission errors while creating the lock. */
+const RETRYABLE_LOCK_ERRORS: ReadonlySet<string> = new Set(["ELOCKED", "EPERM", "EACCES", "EBUSY"]);
+
 /**
  * Session append/rewrite wait longer than the default so an append can outlast a publish critical
  * section. The session publish retry budget is 500 ms; 1.5 s leaves margin for lock acquisition.
@@ -58,7 +61,7 @@ export function withSessionLockSync<T>(path: string, fn: () => T, options: Sessi
 		try {
 			release = lockfile.lockSync(lockPath, { realpath: false, stale: LOCK_STALE_MS });
 		} catch (error) {
-			if (errnoCode(error) !== "ELOCKED") {
+			if (!RETRYABLE_LOCK_ERRORS.has(errnoCode(error) ?? "")) {
 				throw new SessionLockError(path, error);
 			}
 			const remaining = deadline - Date.now();

@@ -72,6 +72,7 @@ import {
 import { type AgentSession, type AgentSessionEvent, parseSkillBlocks } from "../../core/agent-session.ts";
 import { type AgentSessionRuntime, SessionImportFileNotFoundError } from "../../core/agent-session-runtime.ts";
 import type { AgentSessionRuntimeDiagnostic } from "../../core/agent-session-services.ts";
+import type { ApprovalChoice, ApprovalPrompt } from "../../core/approval.ts";
 import {
 	CACHE_TTL_MS,
 	type CacheMiss,
@@ -2172,6 +2173,7 @@ export class InteractiveMode {
 		await this.session.bindExtensions({
 			uiContext,
 			mode: "tui",
+			approvalPrompt: this.createApprovalPrompt(),
 			abortHandler: () => {
 				this.restoreQueuedMessagesToEditor({ abort: true });
 			},
@@ -2855,6 +2857,27 @@ export class InteractiveMode {
 				confirm: ui.confirm,
 				input: ui.input,
 				notify: ui.notify,
+			},
+		};
+	}
+
+	/** The TUI can always answer approval prompts; a timeout still resolves to deny. */
+	private createApprovalPrompt(): ApprovalPrompt {
+		return {
+			isAvailable: () => true,
+			request: async (request, options): Promise<ApprovalChoice> => {
+				const choices = request.canRemember
+					? ["Approve once", "Approve for session", "Deny"]
+					: ["Approve once", "Deny"];
+				const reason = request.reason ? `\n${request.reason}` : "";
+				const title = `Approve ${request.toolName} (${request.tier})?\n${request.details}${reason}\nPolicy: ${request.policyKey}`;
+				const choice = await this.showExtensionSelector(title, choices, {
+					timeout: options.timeoutMs,
+					blockedKind: "permission",
+				});
+				if (choice === "Approve once") return "once";
+				if (choice === "Approve for session") return "session";
+				return "deny";
 			},
 		};
 	}

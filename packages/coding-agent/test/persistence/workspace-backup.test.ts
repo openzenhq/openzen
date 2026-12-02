@@ -679,6 +679,7 @@ describe("AgentSession workspace backup wiring", () => {
 	test("writes through the built-in tool back up under the session agent dir", async () => {
 		const harness = await createHarness({
 			responses: [{ toolCalls: [{ name: "write", args: { path: "f.txt", content: "one" } }] }, "done"],
+			settings: { approvalMode: "yolo" },
 		});
 		try {
 			const target = join(harness.tempDir, "f.txt");
@@ -713,6 +714,7 @@ describe("AgentSession workspace backup wiring", () => {
 				{ toolCalls: [{ name: "write", args: { path: "f.txt", content: "third" } }] },
 				"done",
 			],
+			settings: { approvalMode: "yolo" },
 		});
 		try {
 			const target = join(harness.tempDir, "f.txt");
@@ -746,6 +748,7 @@ describe("AgentSession workspace backup wiring", () => {
 		const harness = await createHarness({
 			onWarning: (message) => warnings.push(message),
 			responses: [{ toolCalls: [{ name: "write", args: { path: "big.txt", content: "new" } }] }, "done"],
+			settings: { approvalMode: "yolo" },
 		});
 		try {
 			const target = join(harness.tempDir, "big.txt");
@@ -762,6 +765,7 @@ describe("AgentSession workspace backup wiring", () => {
 	test("getWorkspaceRecoveryCandidates reports a backup whose target disappeared", async () => {
 		const harness = await createHarness({
 			responses: [{ toolCalls: [{ name: "write", args: { path: "f.txt", content: "one" } }] }, "done"],
+			settings: { approvalMode: "yolo" },
 		});
 		try {
 			const target = join(harness.tempDir, "f.txt");

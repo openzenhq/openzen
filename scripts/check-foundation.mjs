@@ -500,6 +500,33 @@ export function checkToolApprovals({ names, approvals }) {
 	return problems;
 }
 
+/**
+ * Every builtin tool needs exactly one target derivation, and a read/write tool whose target is
+ * `none` cannot be checked against the path boundary. The runtime treats such a tool as `exec`;
+ * this guard rejects it at review time instead.
+ */
+export function checkToolTargets({ names, approvals, targets }) {
+	const problems = [];
+	const knownNames = new Set(names);
+	for (const name of names) {
+		if (!Object.hasOwn(targets, name)) {
+			problems.push({ kind: "tool-target-missing", detail: name });
+			continue;
+		}
+		if (!["path", "command", "none"].includes(targets[name])) {
+			problems.push({ kind: "tool-target-invalid", detail: `${name}: ${targets[name]}` });
+			continue;
+		}
+		if ((approvals[name] === "read" || approvals[name] === "write") && targets[name] === "none") {
+			problems.push({ kind: "tool-target-not-derivable", detail: `${name}: ${approvals[name]}` });
+		}
+	}
+	for (const name of Object.keys(targets)) {
+		if (!knownNames.has(name)) problems.push({ kind: "tool-target-unknown", detail: name });
+	}
+	return problems;
+}
+
 /** Collect every name mentioned inside `migrateSettings`; null means the method is missing. */
 export function extractMigrateSettingsNames(sourceFile) {
 	let method;
@@ -574,10 +601,11 @@ async function loadToolRegistry(root) {
 	const module = await import(pathToFileURL(file).href);
 	const names = module.allToolNames;
 	const approvals = module.BUILTIN_TOOL_APPROVALS;
-	if (!names || approvals === null || typeof approvals !== "object") {
+	const targets = module.BUILTIN_TOOL_TARGETS;
+	if (!names || approvals === null || typeof approvals !== "object" || targets === null || typeof targets !== "object") {
 		throw new Error(`invalid builtin tool registry: ${file}`);
 	}
-	return { names, approvals };
+	return { names, approvals, targets };
 }
 
 function relativePath(root, file) {
@@ -692,8 +720,11 @@ async function runCli(args) {
 					allowlist: envAllowlist,
 				});
 	const identityProblems = collectIdentityEnvProblems(root);
-	const { names: toolNames, approvals: toolApprovals } = await loadToolRegistry(root);
-	const toolProblems = checkToolApprovals({ names: toolNames, approvals: toolApprovals });
+	const { names: toolNames, approvals: toolApprovals, targets: toolTargets } = await loadToolRegistry(root);
+	const toolProblems = [
+		...checkToolApprovals({ names: toolNames, approvals: toolApprovals }),
+		...checkToolTargets({ names: toolNames, approvals: toolApprovals, targets: toolTargets }),
+	];
 
 	const settingsInput = {
 		schema,

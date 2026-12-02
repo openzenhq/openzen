@@ -1,6 +1,12 @@
 {
   "version": 1,
   "keys": {
+    "approvalMode": {
+      "shapeHash": "sha256:7939b3495cee4602c73c88c3ce69409af81f12b6cf3d3757e68d2764ca2eaf7b",
+      "required": false,
+      "hasDefault": true,
+      "reason": "ADR-0003 W3 approval mode and per-tool rules"
+    },
     "autocompleteMaxVisible": {
       "shapeHash": "sha256:5106429c95fa1b02a1ca417defcdae781704220d7eb4de84faaff4f748561fcb",
       "required": false,
@@ -534,6 +540,18 @@
       "required": false,
       "hasDefault": false,
       "reason": "W0 initial settings snapshot"
+    },
+    "tools": {
+      "shapeHash": "sha256:caa804c96791f93f6264ee8dfb21dc2d1049145b2bc3459fdec3c6e4c59c14fe",
+      "required": false,
+      "hasDefault": false,
+      "reason": "ADR-0003 W3 approval mode and per-tool rules"
+    },
+    "tools.approval": {
+      "shapeHash": "sha256:f7c0b937a2eb1068eaa4df63a174c4cbd4d895dc0072fdfa3c4288c7001983e9",
+      "required": false,
+      "hasDefault": false,
+      "reason": "ADR-0003 W3 approval mode and per-tool rules"
     },
     "trackingId": {
       "shapeHash": "sha256:cc14cc4994e24cb00364427a1d4bc1e212ee00357d31fa7ac7524366256d97dc",

@@ -399,7 +399,10 @@ describe("subagent example extension", () => {
 
 	describe("runtime integration", () => {
 		it("marks a failed subagent invocation as an error tool result while preserving details", async () => {
-			const harness = await createHarness({ extensionFactories: [subagentExtension] });
+			const harness = await createHarness({
+				extensionFactories: [subagentExtension],
+				settings: { approvalMode: "yolo" },
+			});
 			harnesses.push(harness);
 			createProjectAgent(harness.tempDir);
 			harness.setResponses([
@@ -430,7 +433,10 @@ describe("subagent example extension", () => {
 		});
 
 		it("marks invalid mode combinations as error tool results", async () => {
-			const harness = await createHarness({ extensionFactories: [subagentExtension] });
+			const harness = await createHarness({
+				extensionFactories: [subagentExtension],
+				settings: { approvalMode: "yolo" },
+			});
 			harnesses.push(harness);
 			harness.setResponses([
 				fauxAssistantMessage(

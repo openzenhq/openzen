@@ -4,9 +4,10 @@ import { type Static, Type } from "typebox";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
 import { type WorkspaceBackupStore, writeFileInPlace } from "../workspace-backup.ts";
 import { withFileMutationQueue } from "./file-mutation-queue.ts";
-import { resolveToCwd } from "./path-utils.ts";
+import { assertSafeFinalPath, resolveToCwd, toSafePathError } from "./path-utils.ts";
 import { writeRenderers } from "./renderers/write.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
+import { createToolError } from "./tool-errors.ts";
 
 const writeSchema = Type.Object({
 	path: Type.String({ description: "Path to the file to write (relative or absolute)" }),
@@ -32,7 +33,7 @@ export interface WriteOperations {
 }
 
 const defaultWriteOperations: WriteOperations = {
-	writeFile: (path, content) => writeFileInPlace(path, content),
+	writeFile: (path, content) => writeFileInPlace(path, content, {}, { noFollow: true }),
 	mkdir: (dir) => fsMkdir(dir, { recursive: true }).then(() => {}),
 };
 
@@ -58,6 +59,10 @@ export function createWriteToolDefinition(
 		promptGuidelines: [...writeToolSystemPromptContribution.guidelines],
 		parameters: writeSchema,
 		constrainedSampling: { type: "json_schema", strict: "prefer" },
+		approval: "write",
+		target: "path",
+		formatApprovalDetails: ({ path }) => path,
+		approvalCacheTargets: ({ path }) => [{ kind: "path", path, scope: "file" }],
 		async execute(
 			_toolCallId,
 			{ path, content }: { path: string; content: string },
@@ -73,10 +78,12 @@ export function createWriteToolDefinition(
 				// Checking signal.aborted after each await observes the same aborts while
 				// keeping the queue locked until the current operation has settled.
 				const throwIfAborted = (): void => {
-					if (signal?.aborted) throw new Error("Operation aborted");
+					if (signal?.aborted) throw createToolError("tool_cancelled", "Operation aborted");
 				};
 
 				throwIfAborted();
+				// A canonical path from the approval gate must not become a symlink before writing.
+				assertSafeFinalPath(absolutePath, "write", "builtin:write");
 				// Create parent directories if needed.
 				await ops.mkdir(dir);
 				throwIfAborted();
@@ -93,8 +100,13 @@ export function createWriteToolDefinition(
 					}
 				}
 
-				// Write the file contents.
-				await ops.writeFile(absolutePath, content);
+				// Write the file contents. The local in-place writer rejects a final symlink; custom
+				// operations still get the final-path check above.
+				try {
+					await ops.writeFile(absolutePath, content);
+				} catch (error) {
+					throw toSafePathError(error, "write", "builtin:write");
+				}
 				// Only a successful write marks the turn's backup complete. The call swallows its own
 				// journal failure, so it never turns a successful write into a tool error.
 				backupStore?.markComplete(absolutePath);

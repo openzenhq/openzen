@@ -556,6 +556,39 @@ export interface ToolAnnotations {
 	openWorldHint?: boolean;
 }
 
+/**
+ * Capability tier declared by a tool. Built-in tools are authoritative; for extension, SDK and
+ * remote tools the declaration is only a hint and the effective tier is resolved from the tool's
+ * source (see `resolveToolApprovalTier`).
+ */
+export type ApprovalTier = "read" | "write" | "exec";
+
+/** Declarative approval metadata of a tool. */
+export interface ApprovalDeclaration {
+	tier: ApprovalTier;
+	/** Human-readable reason shown with an approval prompt and in audit metadata. */
+	reason?: string;
+	/** Stable policy key for user rules, prompts and audit records. */
+	policyKey?: string;
+}
+
+/** How far a path target reaches: one file, one directory level, or a whole subtree. */
+export type ApprovalTargetScope = "file" | "folder" | "tree";
+
+/**
+ * A canonical target of a tool call. Paths are resolved against the session working directory by
+ * the approval gate; commands are matched exactly and never by prefix.
+ */
+export type ApprovalTarget =
+	| { kind: "path"; path: string; scope: ApprovalTargetScope }
+	| { kind: "command"; command: string };
+
+/**
+ * How a tool derives its target. A `read` or `write` tool that declares neither a target kind nor
+ * target hooks cannot be checked against the path boundary and is treated as `exec`.
+ */
+export type ApprovalTargetKind = "path" | "command" | "none";
+
 /** A group of related tools, such as the tools of one MCP server. Codemode tools list them together. */
 export interface ToolNamespace {
 	/** For example `mcp__docs`. */
@@ -648,6 +681,36 @@ export interface ToolDefinition<TParams extends TSchema = TSchema, TDetails = un
 
 	/** Hints about what the tool does, for example from an MCP server. */
 	annotations?: ToolAnnotations;
+
+	/**
+	 * Declarative approval tier. Built-in tools are authoritative; extension, SDK and remote tools
+	 * are treated as `exec` regardless of this value until trust is established.
+	 */
+	approval?: ApprovalTier | ApprovalDeclaration;
+
+	/**
+	 * How the tool derives its target. Required for built-in `read` and `write` tools; a tool that
+	 * declares no derivation is treated as `exec`.
+	 */
+	target?: ApprovalTargetKind;
+
+	/**
+	 * Local-only formatter for approval prompts and audit detail. It must not return file content.
+	 * Remote descriptors omit it; the gate then falls back to the policy key.
+	 */
+	formatApprovalDetails?(args: Static<TParams>): string;
+
+	/**
+	 * Local-only target derivation for session grants and the path boundary. Returns targets in the
+	 * session's path namespace; the gate resolves them against the working directory.
+	 */
+	approvalCacheTargets?(args: Static<TParams>): readonly ApprovalTarget[] | undefined;
+
+	/**
+	 * Local-only paths a read may expose besides its primary target, for example a search root.
+	 * The gate checks every returned path against the workspace and sensitive-path boundary.
+	 */
+	approvalRestrictionPaths?(args: Static<TParams>): readonly string[] | undefined;
 
 	/**
 	 * Whether registering the tool activates it. Default: `true` for `direct` and `model-only` tools;
