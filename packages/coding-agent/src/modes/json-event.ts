@@ -1,5 +1,98 @@
 import type { Usage } from "@openzenhq/pi-ai";
+import { type TSchema, Type } from "typebox";
 import type { AgentSessionEvent } from "../core/agent-session.ts";
+
+/** Version of the `--mode json` wire contract. Bump only with a generated vN schema artifact. */
+export const JSON_EVENT_SCHEMA_VERSION = 1;
+
+const reasonSchema = Type.Union([Type.Literal("manual"), Type.Literal("threshold"), Type.Literal("overflow")]);
+
+function eventSchema(type: string, properties: Record<string, TSchema> = {}): TSchema {
+	return Type.Object({ type: Type.Literal(type), ...properties }, { additionalProperties: true });
+}
+
+/** Versioned wire schema for `--mode json`: the session header line followed by session events. */
+export const JsonEventSchema = Type.Union([
+	Type.Object(
+		{
+			type: Type.Literal("session"),
+			version: Type.Optional(Type.Integer({ minimum: 1 })),
+			id: Type.String(),
+			timestamp: Type.String(),
+			cwd: Type.String(),
+			parentSession: Type.Optional(Type.String()),
+			continuationOf: Type.Optional(Type.String()),
+		},
+		{ additionalProperties: true },
+	),
+	eventSchema("agent_start"),
+	eventSchema("agent_end", { messages: Type.Unknown(), willRetry: Type.Boolean() }),
+	eventSchema("agent_settled", { aborted: Type.Boolean() }),
+	eventSchema("turn_start"),
+	eventSchema("turn_end", { message: Type.Unknown(), toolResults: Type.Unknown() }),
+	eventSchema("message_start", { message: Type.Unknown() }),
+	eventSchema("message_update", { usage: Type.Unknown(), assistantMessageEvent: Type.Unknown() }),
+	eventSchema("message_end", { message: Type.Unknown() }),
+	eventSchema("tool_execution_start", {
+		toolCallId: Type.String(),
+		toolName: Type.String(),
+		args: Type.Unknown(),
+		parentToolCallId: Type.Optional(Type.String()),
+	}),
+	eventSchema("tool_execution_update", {
+		toolCallId: Type.String(),
+		toolName: Type.String(),
+		args: Type.Unknown(),
+		partialResult: Type.Unknown(),
+		parentToolCallId: Type.Optional(Type.String()),
+	}),
+	eventSchema("tool_execution_end", {
+		toolCallId: Type.String(),
+		toolName: Type.String(),
+		result: Type.Unknown(),
+		isError: Type.Boolean(),
+		durationMs: Type.Optional(Type.Number()),
+		parentToolCallId: Type.Optional(Type.String()),
+	}),
+	eventSchema("queue_update", {
+		steering: Type.Array(Type.String()),
+		followUp: Type.Array(Type.String()),
+	}),
+	eventSchema("compaction_start", { reason: reasonSchema }),
+	eventSchema("compaction_end", {
+		reason: reasonSchema,
+		result: Type.Unknown(),
+		aborted: Type.Boolean(),
+		willRetry: Type.Boolean(),
+		errorMessage: Type.Optional(Type.String()),
+	}),
+	eventSchema("entry_appended", { entry: Type.Unknown() }),
+	eventSchema("session_info_changed", { name: Type.Optional(Type.String()) }),
+	eventSchema("thinking_level_changed", { level: Type.String() }),
+	eventSchema("auto_retry_start", {
+		attempt: Type.Number(),
+		maxAttempts: Type.Number(),
+		delayMs: Type.Number(),
+		errorMessage: Type.String(),
+	}),
+	eventSchema("auto_retry_end", {
+		success: Type.Boolean(),
+		attempt: Type.Number(),
+		finalError: Type.Optional(Type.String()),
+	}),
+	eventSchema("summarization_retry_scheduled", {
+		attempt: Type.Number(),
+		maxAttempts: Type.Number(),
+		delayMs: Type.Number(),
+		errorMessage: Type.String(),
+	}),
+	eventSchema("summarization_retry_attempt_start", {
+		source: Type.String(),
+		reason: Type.Optional(reasonSchema),
+	}),
+	eventSchema("summarization_retry_finished"),
+	eventSchema("bash_execution_update", { id: Type.Optional(Type.String()), delta: Type.String() }),
+]);
 
 type WithoutPartial<T> = T extends { partial: unknown } ? Omit<T, "partial"> : T;
 

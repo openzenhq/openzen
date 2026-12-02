@@ -80,6 +80,27 @@ if [[ "$NO_ENV" == "true" ]]; then
   echo "Running without API keys..."
 fi
 
+# Build, check and the targeted W4/W5 tests run from the repository root. The source launch below
+# runs from the caller's directory so the agent operates where the developer invoked it.
+ORIGINAL_PWD="$PWD"
+cd "$SCRIPT_DIR"
+echo "==> Build"
+npm run build:offline
+echo "==> Check"
+npm run check
+echo "==> Targeted tests"
+npm run test --workspace packages/coding-agent -- \
+  test/settings-file-envelope.test.ts \
+  test/settings-file-migration.test.ts \
+  test/config-validation.test.ts \
+  test/session-repair-versions.test.ts \
+  test/migration-ledger.test.ts \
+  test/json-contract/json-event-contract.test.ts \
+  test/extensions-api-version.test.ts \
+  test/doctor.test.ts \
+  test/smoke
+cd "$ORIGINAL_PWD"
+
 # --import takes a module specifier, so pass the resolver as a file URL (raw paths break on #, ?, %).
 RESOLVER_URL="$(node -p 'require("node:url").pathToFileURL(process.argv[1]).href' "$SCRIPT_DIR/packages/coding-agent/src/experimental/source-resolver.ts")"
 node --import "$RESOLVER_URL" "$SCRIPT_DIR/packages/coding-agent/src/cli.ts" ${ARGS[@]+"${ARGS[@]}"}

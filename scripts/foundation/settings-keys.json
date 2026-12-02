@@ -397,6 +397,12 @@
       "hasDefault": false,
       "reason": "W0 initial settings snapshot"
     },
+    "schemaVersion": {
+      "shapeHash": "sha256:7af1603c101413052f47ba350df24e2c635bdf8e3aad650b121caa1622169c24",
+      "required": false,
+      "hasDefault": true,
+      "reason": "A4.1 settings file envelope schemaVersion"
+    },
     "selfUpdateCommand": {
       "shapeHash": "sha256:a807cf7a864b41117f946ffed933677a78633d65721b3ee7f8687b534d2b7854",
       "required": false,

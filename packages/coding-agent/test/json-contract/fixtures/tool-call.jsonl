@@ -1,0 +1,2 @@
+{"type":"tool_execution_start","toolCallId":"call-1","toolName":"read","args":{"path":"README.md"}}
+{"type":"tool_execution_end","toolCallId":"call-1","toolName":"read","result":{"content":[{"type":"text","text":"hello"}],"details":{}},"isError":false,"durationMs":3}

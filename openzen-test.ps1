@@ -58,6 +58,44 @@ if ($noEnv) {
 	Write-Host "Running without API keys..."
 }
 
+# Build, check and the targeted W4/W5 tests run from the repository root. The source launch below
+# runs from the caller's directory so the agent operates where the developer invoked it.
+$originalLocation = Get-Location
+$failureCode = 0
+Set-Location $scriptDir
+try {
+	Write-Host "==> Build"
+	& npm run build:offline
+	$failureCode = $LASTEXITCODE
+
+	if ($failureCode -eq 0) {
+		Write-Host "==> Check"
+		& npm run check
+		$failureCode = $LASTEXITCODE
+	}
+
+	if ($failureCode -eq 0) {
+		Write-Host "==> Targeted tests"
+		& npm run test --workspace packages/coding-agent -- `
+			test/settings-file-envelope.test.ts `
+			test/settings-file-migration.test.ts `
+			test/config-validation.test.ts `
+			test/session-repair-versions.test.ts `
+			test/migration-ledger.test.ts `
+			test/json-contract/json-event-contract.test.ts `
+			test/extensions-api-version.test.ts `
+			test/doctor.test.ts `
+			test/smoke
+		$failureCode = $LASTEXITCODE
+	}
+} finally {
+	Set-Location $originalLocation
+}
+
+if ($failureCode -ne 0) {
+	exit $failureCode
+}
+
 # --import takes a module specifier, so pass the resolver as a file URL (Windows paths are not specifiers).
 $resolverUrl = ([System.Uri](Join-Path $scriptDir "packages/coding-agent/src/experimental/source-resolver.ts")).AbsoluteUri
 $cliPath = Join-Path $scriptDir "packages/coding-agent/src/cli.ts"

@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import lockfile from "proper-lockfile";
 import { afterEach, describe, expect, test } from "vitest";
 import { loadSessionFile } from "../../src/core/session-loader.ts";
 import { SessionManager } from "../../src/core/session-manager.ts";
@@ -78,11 +79,49 @@ describe("session crash recovery", () => {
 		// The seed survived; any additional entries are complete records, never a parsed partial line.
 		expect(messageContents).toContain("seed");
 		expect(messageContents.every((content) => content === "seed" || content.startsWith("w-"))).toBe(true);
-		expect(readFileSync(file, "utf8").endsWith("\n")).toBe(true);
-		if (result.needsRewrite) {
-			expect(readdirSync(sessionDir).filter((name) => name.includes(".torn-"))).toHaveLength(1);
+		const tornFiles = (): string[] => readdirSync(sessionDir).filter((name) => name.includes(".torn-"));
+		if (readFileSync(file, "utf8").endsWith("\n")) {
+			expect(result.deferredTornRepair).toBe(false);
+			if (result.needsRewrite) expect(tornFiles()).toHaveLength(1);
+			return;
 		}
+		// The killed child can still hold a fresh lock. The loader defers the repair by contract;
+		// drop the dead holder's lock and prove the next load repairs the tail without losing records.
+		expect(result.deferredTornRepair).toBe(true);
+		expect(result.needsRewrite).toBe(false);
+		rmSync(`${file}.lock`, { recursive: true, force: true });
+		const repaired = loadSessionFile(file);
+		expect(repaired.deferredTornRepair).toBe(false);
+		expect(readFileSync(file, "utf8").endsWith("\n")).toBe(true);
+		if (repaired.needsRewrite) expect(tornFiles()).toHaveLength(1);
+		const repairedContents = repaired.entries
+			.filter(
+				(entry) =>
+					entry.type === "message" && entry.message.role === "user" && typeof entry.message.content === "string",
+			)
+			.map((entry) => (entry as unknown as { message: { content: string } }).message.content);
+		expect(repairedContents).toContain("seed");
+		expect(repairedContents.every((content) => content === "seed" || content.startsWith("w-"))).toBe(true);
 	}, 30_000);
+
+	test("defers a torn-tail repair while the session lock is held, then repairs", () => {
+		const dir = createTempDir();
+		const file = join(dir, "session.jsonl");
+		writeFileSync(file, `${HEADER}${messageLine("kept")}{"type":"message","id":"torn`);
+		const release = lockfile.lockSync(file, { realpath: false });
+		try {
+			const deferred = loadSessionFile(file);
+			expect(deferred.deferredTornRepair).toBe(true);
+			expect(readFileSync(file, "utf8").endsWith("\n")).toBe(false);
+		} finally {
+			release();
+		}
+
+		const repaired = loadSessionFile(file);
+		expect(repaired.deferredTornRepair).toBe(false);
+		expect(readFileSync(file, "utf8").endsWith("\n")).toBe(true);
+		expect(repaired.entries.filter((entry) => entry.type === "message")).toHaveLength(1);
+	});
 
 	test("leaves a valid session after SIGKILL during rewrites", async () => {
 		const dir = createTempDir();

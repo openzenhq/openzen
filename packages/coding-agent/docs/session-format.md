@@ -27,7 +27,11 @@ Sessions have a version field in the header:
 - **Version 2**: Tree structure with `id`/`parentId` linking
 - **Version 3**: Renamed `hookMessage` role to `custom` (extensions unification)
 
-Existing sessions are automatically migrated to the current version (v3) when loaded.
+Existing sessions are automatically migrated to the current version (v3) when loaded. A header that claims v3 but whose entries lack `id`/`parentId` is repaired by re-running the v1 -> v2 indexer and rewriting the file once.
+
+Every new session entry type must bump `CURRENT_SESSION_VERSION`, add a migration for older files, record the type in `SESSION_ENTRY_INTRODUCED_IN`, and add an old-fixture test. The foundation check rejects a new entry type that stays at the current version.
+
+`type: "custom"` entries are extension state, not new entry types. Use `customType` to distinguish them; `pi.appendEntry(customType, data)` writes one. `custom` and `custom_message` entries do not bump the session version.
 
 ## Crash Recovery
 

@@ -108,6 +108,9 @@ export type { BuildSystemPromptOptions, NormalizedBuildSystemPromptOptions } fro
 export type { AgentToolResult, AgentToolUpdateCallback, ToolExecutionMode };
 export type { AppKeybinding, KeybindingsManager } from "../keybindings.ts";
 
+/** Extension API major version implemented by this build. Named exports use this number. */
+export const CURRENT_EXTENSION_API_VERSION = 1;
+
 // ============================================================================
 // UI Context
 // ============================================================================

@@ -76,6 +76,9 @@ export interface EditToolDetails {
 /**
  * Pluggable operations for the edit tool.
  * Override these to delegate file editing to remote systems (for example SSH).
+ *
+ * Custom operations are responsible for their own symlink safety. The default local operations use
+ * readFileNoFollow and writeFileInPlace(noFollow).
  */
 export interface EditOperations {
 	/** Read file contents as a Buffer */

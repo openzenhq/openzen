@@ -183,6 +183,24 @@ Validation errors the model sees use pi-schema's messages, such as `- path: miss
 
 Node.js built-ins (`node:fs`, `node:path`, etc.) are also available.
 
+## Extension API Version
+
+An extension declares the API major it targets with a named export:
+
+```typescript
+export const apiVersion = 1;
+
+export default function (pi) {
+  // ...
+}
+```
+
+- A missing `apiVersion` loads as legacy v0 with a warning. Existing extensions keep working.
+- An explicit incompatible major, such as `2`, is refused before the factory runs. The load error names the file and the supported version.
+- An explicit `0` loads as legacy v0 without a warning.
+- Built-in and inline extensions do not declare a version; they run with the host build.
+- This is a major-only gate, not full negotiation. Compatibility matrices, marketplace metadata and per-feature negotiation are not part of this contract.
+
 ## Writing an Extension
 
 An extension exports a default factory function that receives `ExtensionAPI`. The factory can be synchronous or asynchronous:

@@ -1,0 +1,2 @@
+{"type":"tool_execution_start","toolCallId":"call-2","toolName":"write","args":{"path":"blocked.txt","content":"x"}}
+{"type":"tool_execution_end","toolCallId":"call-2","toolName":"write","result":{"content":[{"type":"text","text":"[permission_denied] no approval-capable UI is available\nDecision source: default\nPolicy: write"}],"details":{"toolError":{"code":"permission_denied","source":"default","policyKey":"write"}},"isError":true},"isError":true,"durationMs":0}

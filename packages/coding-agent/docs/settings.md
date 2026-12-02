@@ -2,7 +2,7 @@
 
 This reference lists user-configurable settings, their types, defaults, and purposes. Project settings override agent-directory settings. Resource lists are combined. See [Configuration](configuration.md) for file locations and trust behavior.
 
-Add `"$schema": "https://pi.dev/schemas/settings.schema.json"` to `settings.json` for editor validation and completion.
+Add `"$schema": "https://openzen.dev/schemas/settings.schema.json"` to `settings.json` for editor validation and completion.
 
 ## Storage and recovery
 
@@ -23,6 +23,24 @@ The workspace backup store is `<agent-dir>/workspace-backups/<session>/` (blobs 
 Limits: session appends are fsynced at turn boundaries, not per record; the workspace backup journal is not fsynced; and Windows cannot open a directory for fsync. These writes survive a process crash but are not power-loss safe on Windows. Session rewrites do not move the target aside; if an external process holds the session file open on Windows, the rewrite reports an error and leaves the old file intact instead of temporarily removing the path.
 
 See [Session Format](session-format.md#crash-recovery) for the session record and torn-tail rules.
+
+## File versions and validation
+
+`settings.json` is a versioned file. OpenZen writes a `schemaVersion` envelope field next to the settings:
+
+```json
+{"schemaVersion": 1, "theme": "dark"}
+```
+
+Each global and project file is parsed, migrated and versioned independently; a project file's version never changes the global file's version. The runtime settings object never carries `schemaVersion`.
+
+- A file without `schemaVersion`, or with an older one, is migrated once before use. One `<file>.bak` is kept before the first envelope migration; the startup legacy-key migration records its own `<file>.bak-<migration-id>` backup. A failed backup aborts the write and leaves the original file unchanged.
+- A file with a newer `schemaVersion` is read-only. Its values load and unknown keys survive, but OpenZen refuses to write it until a newer build owns it.
+- Unknown settings keys are kept and reported with the file and dotted path. Keys inside array element objects are user-defined and are not scanned for unknown keys. Only the smallest invalid known leaf is pruned; valid siblings stay.
+- An unparseable file is quarantined as `<file>.broken-<timestamp>-<pid>-<uuid>`. The error names the backup, and no save overwrites it.
+- `openzen doctor` reports unknown keys, pruned leaves, read-only files and quarantine recovery without changing any file. See [Doctor](doctor.md).
+
+The generated schema includes both the envelope and the current runtime settings. Add `"$schema": "https://openzen.dev/schemas/settings.schema.json"` for editor validation.
 
 ## Model and thinking
 

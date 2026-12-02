@@ -1,5 +1,5 @@
 import type { AgentSessionRuntimeDiagnostic } from "./agent-session-services.ts";
-import type { SettingsError, SettingsManager } from "./settings-manager.ts";
+import type { SettingsError, SettingsManager, SettingsWarning } from "./settings-manager.ts";
 
 export function settingsErrorToDiagnostic({ scope, path, error }: SettingsError): AgentSessionRuntimeDiagnostic {
 	return {
@@ -8,8 +8,15 @@ export function settingsErrorToDiagnostic({ scope, path, error }: SettingsError)
 	};
 }
 
+export function settingsWarningToDiagnostic({ message }: SettingsWarning): AgentSessionRuntimeDiagnostic {
+	return { type: "warning", message };
+}
+
 export function collectSettingsDiagnostics(settingsManager: SettingsManager): AgentSessionRuntimeDiagnostic[] {
-	return settingsManager.drainErrors().map(settingsErrorToDiagnostic);
+	return [
+		...settingsManager.drainErrors().map(settingsErrorToDiagnostic),
+		...settingsManager.drainWarnings().map(settingsWarningToDiagnostic),
+	];
 }
 
 /**
