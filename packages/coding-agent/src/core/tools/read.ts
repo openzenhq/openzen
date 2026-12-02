@@ -1,14 +1,21 @@
 import type { ImageContent, ModelImageResizeOptions, TextContent } from "@openzenhq/pi-ai";
 import { constants } from "fs";
-import { access as fsAccess, open as fsOpen, readFile as fsReadFile } from "fs/promises";
+import { access as fsAccess } from "fs/promises";
 import { type Static, Type } from "typebox";
 import { TextDecoder } from "util";
 import { processImage } from "../../utils/image-process.ts";
-import { detectSupportedImageMimeTypeFromFile } from "../../utils/mime.ts";
+import { detectSupportedImageMimeTypeFromFileNoFollow } from "../../utils/mime.ts";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
-import { resolveReadPathAsync } from "./path-utils.ts";
+import {
+	assertSafeFinalPath,
+	openReadHandleNoFollow,
+	readFileNoFollow,
+	resolveReadPathAsync,
+	toSafePathError,
+} from "./path-utils.ts";
 import { readRenderers } from "./renderers/read.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
+import { createToolError } from "./tool-errors.ts";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatSize, type TruncationResult, truncateHead } from "./truncate.ts";
 
 const readSchema = Type.Object({
@@ -66,10 +73,10 @@ export interface ReadOperations {
 }
 
 const defaultReadOperations: ReadOperations = {
-	readFile: (path) => fsReadFile(path),
+	readFile: (path) => readFileNoFollow(path, "read"),
 	createReadStream: readLocalFileChunks,
 	access: (path) => fsAccess(path, constants.R_OK),
-	detectImageMimeType: detectSupportedImageMimeTypeFromFile,
+	detectImageMimeType: detectSupportedImageMimeTypeFromFileNoFollow,
 };
 
 /**
@@ -79,7 +86,8 @@ const defaultReadOperations: ReadOperations = {
  * the stream when its signal aborts; leaving its loop closes the stream.
  */
 async function* readLocalFileChunks(path: string): AsyncIterable<Uint8Array> {
-	const handle = await fsOpen(path, "r");
+	// The same no-follow handle is used by every default read path.
+	const handle = await openReadHandleNoFollow(path, "read");
 	try {
 		const stats = await handle.stat();
 		const end = stats.isFile() && stats.size > 0 ? stats.size - 1 : undefined;
@@ -212,7 +220,7 @@ async function selectLinesFromStream(
 
 	for await (const chunk of chunks) {
 		// Leaving the loop closes the stream.
-		if (signal?.aborted) throw new Error("Operation aborted");
+		if (signal?.aborted) throw createToolError("tool_cancelled", "Operation aborted");
 		select(decoder.decode(chunk, { stream: true }));
 	}
 	select(decoder.decode());
@@ -242,6 +250,10 @@ export function createReadToolDefinition(
 		parameters: readSchema,
 		outputSchema: readOutputSchema,
 		constrainedSampling: { type: "json_schema", strict: "prefer" },
+		approval: "read",
+		target: "path",
+		formatApprovalDetails: ({ path }) => path,
+		approvalCacheTargets: ({ path }) => [{ kind: "path", path, scope: "file" }],
 		async execute(
 			_toolCallId,
 			{ path, offset, limit }: { path: string; offset?: number; limit?: number },
@@ -252,13 +264,13 @@ export function createReadToolDefinition(
 			return new Promise<{ content: (TextContent | ImageContent)[]; details: ReadToolDetails | undefined }>(
 				(resolve, reject) => {
 					if (signal?.aborted) {
-						reject(new Error("Operation aborted"));
+						reject(createToolError("tool_cancelled", "Operation aborted"));
 						return;
 					}
 					let aborted = false;
 					const onAbort = () => {
 						aborted = true;
-						reject(new Error("Operation aborted"));
+						reject(createToolError("tool_cancelled", "Operation aborted"));
 					};
 					signal?.addEventListener("abort", onAbort, { once: true });
 
@@ -266,6 +278,8 @@ export function createReadToolDefinition(
 						try {
 							const absolutePath = await resolveReadPathAsync(path, ctx?.cwd || cwd);
 							if (aborted) return;
+							// A canonical path from the approval gate must not become a symlink before opening.
+							assertSafeFinalPath(absolutePath, "read", "builtin:read");
 							// Check if file exists and is readable.
 							await ops.access(absolutePath);
 							if (aborted) return;
@@ -346,9 +360,9 @@ export function createReadToolDefinition(
 							if (aborted) return;
 							signal?.removeEventListener("abort", onAbort);
 							resolve({ content, details });
-						} catch (error: any) {
+						} catch (error: unknown) {
 							signal?.removeEventListener("abort", onAbort);
-							if (!aborted) reject(error);
+							if (!aborted) reject(toSafePathError(error, "read", "builtin:read"));
 						}
 					})();
 				},

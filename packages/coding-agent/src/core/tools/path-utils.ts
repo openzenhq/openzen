@@ -1,6 +1,44 @@
 import { accessSync, constants } from "node:fs";
-import { access } from "node:fs/promises";
+import { access, type FileHandle, open } from "node:fs/promises";
 import { normalizePath, resolvePath } from "../../utils/paths.ts";
+import { assertNotSymlinkSync, UnsafePathError } from "../path-boundary.ts";
+import { createToolError } from "./tool-errors.ts";
+
+function errnoCode(error: unknown): string | undefined {
+	if (typeof error !== "object" || error === null) return undefined;
+	const code = (error as { code?: unknown }).code;
+	return typeof code === "string" ? code : undefined;
+}
+
+/** Convert a final-component symlink/open failure into the stable safety denial. */
+export function toSafePathError(error: unknown, label: string, policyKey: string): Error {
+	if (error instanceof UnsafePathError || errnoCode(error) === "ELOOP") {
+		return createToolError("permission_denied", `${label} path is a symlink or was replaced by one`, {
+			source: "safety",
+			policyKey,
+		});
+	}
+	return error instanceof Error ? error : new Error(String(error));
+}
+
+/** Open a file for reading without following a final-component symlink. */
+export async function openReadHandleNoFollow(filePath: string, label: string): Promise<FileHandle> {
+	if (process.platform === "win32") {
+		// Windows has no O_NOFOLLOW here; reject the link immediately before opening.
+		assertNotSymlinkSync(filePath, label);
+	}
+	const flags = process.platform === "win32" ? constants.O_RDONLY : constants.O_RDONLY | constants.O_NOFOLLOW;
+	return await open(filePath, flags);
+}
+
+export async function readFileNoFollow(filePath: string, label: string): Promise<Buffer> {
+	const handle = await openReadHandleNoFollow(filePath, label);
+	try {
+		return await handle.readFile();
+	} finally {
+		await handle.close();
+	}
+}
 
 const NARROW_NO_BREAK_SPACE = "\u202F";
 
@@ -47,6 +85,18 @@ export function expandPath(filePath: string): string {
  */
 export function resolveToCwd(filePath: string, cwd: string): string {
 	return resolvePath(filePath, cwd, { normalizeUnicodeSpaces: true, stripAtPrefix: true });
+}
+
+/**
+ * Reject a final path component that is a symlink immediately before a tool opens it. The approval
+ * gate canonicalizes paths, so a symlink here means the target changed after approval.
+ */
+export function assertSafeFinalPath(filePath: string, label: string, policyKey: string): void {
+	try {
+		assertNotSymlinkSync(filePath, label);
+	} catch (error) {
+		throw toSafePathError(error, label, policyKey);
+	}
 }
 
 export function resolveReadPath(filePath: string, cwd: string): string {

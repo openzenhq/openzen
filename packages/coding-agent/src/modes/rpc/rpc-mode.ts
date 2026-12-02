@@ -14,6 +14,12 @@
 import * as crypto from "node:crypto";
 import type { AgentSessionRuntime } from "../../core/agent-session-runtime.ts";
 import type {
+	ApprovalChoice,
+	ApprovalPrompt,
+	ApprovalPromptOptions,
+	ApprovalPromptRequest,
+} from "../../core/approval.ts";
+import type {
 	ExtensionUIContext,
 	ExtensionUIDialogOptions,
 	ExtensionWidgetOptions,
@@ -47,6 +53,35 @@ export type {
 	RpcResponse,
 	RpcSessionState,
 } from "./rpc-types.ts";
+
+/**
+ * Explicit RPC approval support. `hasUI` is true in RPC mode, but the client must declare that it
+ * will answer approval prompts before the gate offers one.
+ */
+export class RpcApprovalCapability {
+	private declared = false;
+
+	isAvailable(): boolean {
+		return this.declared;
+	}
+
+	setDeclared(supported: boolean): void {
+		this.declared = supported;
+	}
+}
+
+export type RpcApprovalDialog = (
+	request: ApprovalPromptRequest,
+	options: ApprovalPromptOptions,
+) => Promise<ApprovalChoice>;
+
+/** Build the RPC approval prompt on top of a dialog channel and the client's declaration. */
+export function createRpcApprovalPrompt(capability: RpcApprovalCapability, dialog: RpcApprovalDialog): ApprovalPrompt {
+	return {
+		isAvailable: () => capability.isAvailable(),
+		request: (request, options) => dialog(request, options),
+	};
+}
 
 /**
  * Run in RPC mode.
@@ -89,6 +124,8 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 	let shuttingDown = false;
 	let inputReady = false;
 	let activeCommands = 0;
+	/** An RPC client must opt in before approval prompts may be shown. */
+	const approvalCapability = new RpcApprovalCapability();
 	// SIGTERM/SIGHUP received so far. Only a repeated signal forces exit during shutdown.
 	let signalCount = 0;
 
@@ -134,6 +171,34 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 			output({ type: "extension_ui_request", id, ...request } as RpcExtensionUIRequest);
 		});
 	}
+
+	const APPROVAL_ONCE = "Approve once";
+	const APPROVAL_SESSION = "Approve for session";
+	const APPROVAL_DENY = "Deny";
+
+	/**
+	 * Approval prompts are gated on an explicit client declaration. The dialog uses the existing
+	 * `select` request so clients do not need a second UI protocol.
+	 */
+	const createApprovalPrompt = (): ApprovalPrompt =>
+		createRpcApprovalPrompt(approvalCapability, (request, options) => {
+			const choices = request.canRemember
+				? [APPROVAL_ONCE, APPROVAL_SESSION, APPROVAL_DENY]
+				: [APPROVAL_ONCE, APPROVAL_DENY];
+			const reason = request.reason ? `\n${request.reason}` : "";
+			const title = `Approve ${request.toolName} (${request.tier})?\n${request.details}${reason}\nPolicy: ${request.policyKey}`;
+			return createDialogPromise<ApprovalChoice>(
+				{ timeout: options.timeoutMs, blockedKind: "permission" },
+				"deny",
+				{ method: "select", title, options: choices, timeout: options.timeoutMs },
+				(response) => {
+					if (!("value" in response)) return "deny";
+					if (response.value === APPROVAL_SESSION && request.canRemember) return "session";
+					if (response.value === APPROVAL_ONCE) return "once";
+					return "deny";
+				},
+			);
+		});
 
 	/**
 	 * Create an extension UI context that uses the RPC protocol.
@@ -341,6 +406,7 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 		await session.bindExtensions({
 			uiContext: createExtensionUIContext(),
 			mode: "rpc",
+			approvalPrompt: createApprovalPrompt(),
 			commandContextActions: {
 				waitForIdle: () => session.waitForIdle(),
 				newSession: async (options) => runtimeHost.newSession(options),
@@ -480,8 +546,14 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 					autoCompactionEnabled: session.autoCompactionEnabled,
 					messageCount: session.messages.length,
 					pendingMessageCount: session.pendingMessageCount,
+					approvalPromptAvailable: approvalCapability.isAvailable(),
 				};
 				return success(id, "get_state", state);
+			}
+
+			case "set_approval_support": {
+				approvalCapability.setDeclared(command.supported === true);
+				return success(id, "set_approval_support", { available: approvalCapability.isAvailable() });
 			}
 
 			// =================================================================

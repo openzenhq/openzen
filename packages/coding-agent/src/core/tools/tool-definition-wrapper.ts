@@ -23,11 +23,39 @@ export type TypeBoxAgentTool<TParams extends TSchema = TSchema, TDetails = any> 
 /** Creates the context for one tool call. */
 export type ToolContextFactory = (toolCallId: string, signal: AbortSignal | undefined) => ExtensionToolContext;
 
+/**
+ * Declarative approval metadata carried onto the wrapped `AgentTool`. The approval gate also reads
+ * the `ToolDefinition` directly; the copy keeps SDK callers and tool introspection consistent.
+ */
+export type ApprovalToolMetadata = Pick<
+	ToolDefinition,
+	"approval" | "target" | "formatApprovalDetails" | "approvalCacheTargets" | "approvalRestrictionPaths"
+>;
+
+function approvalMetadata(definition: ToolDefinition<any, any>): ApprovalToolMetadata {
+	return {
+		...(definition.approval === undefined ? {} : { approval: definition.approval }),
+		...(definition.target === undefined ? {} : { target: definition.target }),
+		...(definition.formatApprovalDetails === undefined
+			? {}
+			: { formatApprovalDetails: definition.formatApprovalDetails }),
+		...(definition.approvalCacheTargets === undefined
+			? {}
+			: { approvalCacheTargets: definition.approvalCacheTargets }),
+		...(definition.approvalRestrictionPaths === undefined
+			? {}
+			: { approvalRestrictionPaths: definition.approvalRestrictionPaths }),
+	};
+}
+
+/** An `AgentTool` produced from a `ToolDefinition`, including its declarative approval metadata. */
+export type WrappedToolDefinition<TDetails = unknown> = AgentTool<any, TDetails> & ApprovalToolMetadata;
+
 /** Wrap a ToolDefinition into an AgentTool for the core runtime. */
 export function wrapToolDefinition<TDetails = unknown>(
 	definition: ToolDefinition<any, TDetails>,
 	ctxFactory?: ToolContextFactory,
-): AgentTool<any, TDetails> {
+): WrappedToolDefinition<TDetails> {
 	return {
 		name: definition.name,
 		label: definition.label,
@@ -37,6 +65,7 @@ export function wrapToolDefinition<TDetails = unknown>(
 		constrainedSampling: definition.constrainedSampling,
 		prepareArguments: definition.prepareArguments,
 		executionMode: definition.executionMode,
+		...approvalMetadata(definition),
 		execute: (toolCallId, params, signal, onUpdate, ctx?: ExtensionToolContext) =>
 			definition.execute(
 				toolCallId,
@@ -52,7 +81,7 @@ export function wrapToolDefinition<TDetails = unknown>(
 export function wrapToolDefinitions(
 	definitions: ToolDefinition<any, any>[],
 	ctxFactory?: ToolContextFactory,
-): AgentTool<any>[] {
+): WrappedToolDefinition[] {
 	return definitions.map((definition) => wrapToolDefinition(definition, ctxFactory));
 }
 

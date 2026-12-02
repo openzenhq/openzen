@@ -10,6 +10,7 @@ import {
 	checkSessionEntryVersions,
 	checkSettingsMigrations,
 	checkToolApprovals,
+	checkToolTargets,
 	collectSettingsKeys,
 	extractMigrateSettingsNames,
 	hashSchemaShape,
@@ -597,6 +598,33 @@ test("builtin tool approvals must cover every tool with a valid tier", () => {
 	assert.equal(checkToolApprovals({ names: [], approvals: { read: "read" } })[0].kind, "tool-approval-unknown");
 });
 
+test("builtin read and write tools must derive a target", () => {
+	assert.deepEqual(
+		checkToolTargets({ names: ["read"], approvals: { read: "read" }, targets: { read: "path" } }),
+		[],
+	);
+	assert.equal(
+		checkToolTargets({ names: ["read"], approvals: { read: "read" }, targets: {} })[0].kind,
+		"tool-target-missing",
+	);
+	assert.equal(
+		checkToolTargets({ names: ["read"], approvals: { read: "read" }, targets: { read: "file" } })[0].kind,
+		"tool-target-invalid",
+	);
+	assert.equal(
+		checkToolTargets({ names: ["read"], approvals: { read: "read" }, targets: { read: "none" } })[0].kind,
+		"tool-target-not-derivable",
+	);
+	assert.deepEqual(
+		checkToolTargets({ names: ["bash"], approvals: { bash: "exec" }, targets: { bash: "none" } }),
+		[],
+	);
+	assert.equal(
+		checkToolTargets({ names: [], approvals: {}, targets: { read: "path" } })[0].kind,
+		"tool-target-unknown",
+	);
+});
+
 const cliScript = resolve("scripts/check-foundation.mjs");
 
 function writeJsonFile(path, value) {
@@ -661,6 +689,7 @@ export const SESSION_ENTRY_INTRODUCED_IN = { message: 3 } as const;
 		files.builtinTools,
 		`export const allToolNames = new Set(["read"]);
 export const BUILTIN_TOOL_APPROVALS = { read: "read" };
+export const BUILTIN_TOOL_TARGETS = { read: "path" };
 `,
 	);
 	return { root, files };
@@ -724,7 +753,10 @@ test("foundation CLI fails cleanly on malformed environment allowlists", (t) => 
 
 test("foundation CLI rejects a tool without a declared approval", (t) => {
 	const { root, files } = createCliFixture(t);
-	writeFileSync(files.builtinTools, `export const allToolNames = new Set(["read"]);\nexport const BUILTIN_TOOL_APPROVALS = {};\n`);
+	writeFileSync(
+		files.builtinTools,
+		`export const allToolNames = new Set(["read"]);\nexport const BUILTIN_TOOL_APPROVALS = {};\nexport const BUILTIN_TOOL_TARGETS = { read: "path" };\n`,
+	);
 	const result = runFoundationCli(root);
 	assert.equal(result.status, 1);
 	assert.match(result.stderr, /tool-approval-missing: read/);

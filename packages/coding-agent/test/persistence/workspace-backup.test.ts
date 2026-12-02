@@ -5,6 +5,7 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	statSync,
 	utimesSync,
@@ -679,6 +680,7 @@ describe("AgentSession workspace backup wiring", () => {
 	test("writes through the built-in tool back up under the session agent dir", async () => {
 		const harness = await createHarness({
 			responses: [{ toolCalls: [{ name: "write", args: { path: "f.txt", content: "one" } }] }, "done"],
+			settings: { approvalMode: "yolo" },
 		});
 		try {
 			const target = join(harness.tempDir, "f.txt");
@@ -713,6 +715,7 @@ describe("AgentSession workspace backup wiring", () => {
 				{ toolCalls: [{ name: "write", args: { path: "f.txt", content: "third" } }] },
 				"done",
 			],
+			settings: { approvalMode: "yolo" },
 		});
 		try {
 			const target = join(harness.tempDir, "f.txt");
@@ -746,6 +749,7 @@ describe("AgentSession workspace backup wiring", () => {
 		const harness = await createHarness({
 			onWarning: (message) => warnings.push(message),
 			responses: [{ toolCalls: [{ name: "write", args: { path: "big.txt", content: "new" } }] }, "done"],
+			settings: { approvalMode: "yolo" },
 		});
 		try {
 			const target = join(harness.tempDir, "big.txt");
@@ -762,16 +766,20 @@ describe("AgentSession workspace backup wiring", () => {
 	test("getWorkspaceRecoveryCandidates reports a backup whose target disappeared", async () => {
 		const harness = await createHarness({
 			responses: [{ toolCalls: [{ name: "write", args: { path: "f.txt", content: "one" } }] }, "done"],
+			settings: { approvalMode: "yolo" },
 		});
 		try {
 			const target = join(harness.tempDir, "f.txt");
 			writeFileSync(target, "old");
+			// The approval gate passes canonical (long-form) paths to tools. CI's temp directory
+			// arrives as an 8.3 alias; compare against the canonical target, not the alias spelling.
+			const canonicalTarget = realpathSync.native(target);
 			await harness.session.prompt("write it");
 			rmSync(target);
 
 			const candidates = harness.session.getWorkspaceRecoveryCandidates();
 			expect(candidates).toHaveLength(1);
-			expect(candidates[0].targetPath).toBe(target);
+			expect(candidates[0].targetPath).toBe(canonicalTarget);
 			expect(candidates[0].reason).toBe("missing-target");
 		} finally {
 			harness.cleanup();

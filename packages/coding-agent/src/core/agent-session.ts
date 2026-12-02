@@ -62,6 +62,8 @@ import { stripFrontmatter } from "../utils/frontmatter.ts";
 import { processImage } from "../utils/image-process.ts";
 import { sleep } from "../utils/sleep.ts";
 import { normalizeToolResultImages } from "../utils/tool-result-images.ts";
+import type { ApprovalPrompt } from "./approval.ts";
+import { ApprovalGate, createSetupDenialTool, wrapToolWithApproval } from "./approval-wrapper.ts";
 import { formatNoApiKeyFoundMessage, formatNoModelSelectedMessage } from "./auth-guidance.ts";
 import { type BashResult, executeBashWithOperations } from "./bash-executor.ts";
 import { generateBugReportSummary } from "./bug-report.ts";
@@ -354,6 +356,11 @@ export interface ExtensionBindings {
 	abortHandler?: () => void;
 	shutdownHandler?: ShutdownHandler;
 	onError?: ExtensionErrorListener;
+	/**
+	 * Approval-capable UI. `hasUI` is not enough: the mode must provide this explicitly, and an
+	 * RPC client must declare support before the prompt is available.
+	 */
+	approvalPrompt?: ApprovalPrompt;
 }
 
 export type QueuedInputDisposition = "handled" | "queued";
@@ -503,7 +510,12 @@ export class AgentSession {
 	private _resourceLoader: ResourceLoader;
 	private _customTools: ToolDefinition[];
 	private _baseToolDefinitions: Map<string, ToolDefinition> = new Map();
+	/** Built-in definitions come from source; `baseToolsOverride` definitions are SDK source. */
+	private _baseToolSource: "builtin" | "sdk" = "builtin";
 	private _cwd: string;
+	/** One gate for the session, reused across registry refreshes so grants survive late registration. */
+	private _approvalGate: ApprovalGate | undefined;
+	private _approvalPrompt: ApprovalPrompt | undefined;
 	private _extensionRunnerRef?: { current?: ExtensionRunner };
 	private _initialActiveToolNames?: string[];
 	/**
@@ -1542,6 +1554,8 @@ export class AgentSession {
 		);
 		this._disconnectFromAgent();
 		this._eventListeners = [];
+		this._approvalGate?.dispose();
+		this._approvalGate = undefined;
 		if (this._cacheWarmer) {
 			this._cacheWarmer.onWarmed = undefined;
 			this._cacheWarmer.cancel();
@@ -3516,6 +3530,9 @@ export class AgentSession {
 		if (bindings.onError !== undefined) {
 			this._extensionErrorListener = bindings.onError;
 		}
+		if (bindings.approvalPrompt !== undefined) {
+			this._approvalPrompt = bindings.approvalPrompt;
+		}
 
 		this._extensionsBound = true;
 		this._applyExtensionBindings(this._extensionRunner);
@@ -3745,30 +3762,26 @@ export class AgentSession {
 		const allowedTools = this._allowedTools;
 
 		const registeredTools = this._extensionRunner.getAllRegisteredTools();
-		const allCustomTools = [
+		const builtinEntries: ToolDefinitionEntry[] = Array.from(this._baseToolDefinitions.entries())
+			.filter(([name]) => this._isAllowedTool(name))
+			.map(([name, definition]) => ({
+				definition,
+				sourceInfo:
+					this._baseToolSource === "builtin"
+						? createSyntheticSourceInfo(`${BUILTIN_PATH_PREFIX}${name}`, { source: "builtin" })
+						: createSyntheticSourceInfo(`<sdk:${name}>`, { source: "sdk" }),
+			}));
+		const customEntries: ToolDefinitionEntry[] = [
 			...registeredTools,
 			...this._customTools.map((definition) => ({
 				definition,
 				sourceInfo: createSyntheticSourceInfo(`<sdk:${definition.name}>`, { source: "sdk" }),
 			})),
 		].filter((tool) => this._isAllowedTool(tool.definition.name));
+		const allEntries = [...builtinEntries, ...customEntries];
 		const definitionRegistry = new Map<string, ToolDefinitionEntry>(
-			Array.from(this._baseToolDefinitions.entries())
-				.filter(([name]) => this._isAllowedTool(name))
-				.map(([name, definition]) => [
-					name,
-					{
-						definition,
-						sourceInfo: createSyntheticSourceInfo(`${BUILTIN_PATH_PREFIX}${name}`, { source: "builtin" }),
-					},
-				]),
+			allEntries.map((entry) => [entry.definition.name, entry]),
 		);
-		for (const tool of allCustomTools) {
-			definitionRegistry.set(tool.definition.name, {
-				definition: tool.definition,
-				sourceInfo: tool.sourceInfo,
-			});
-		}
 		this._toolDefinitions = definitionRegistry;
 		this._toolPromptSnippets = new Map(
 			Array.from(definitionRegistry.values())
@@ -3787,23 +3800,26 @@ export class AgentSession {
 				.filter((entry): entry is readonly [string, string[]] => entry !== undefined),
 		);
 		const runner = this._extensionRunner;
-		const wrappedExtensionTools = wrapRegisteredTools(allCustomTools, runner);
-		const wrappedBuiltInTools = wrapRegisteredTools(
-			Array.from(this._baseToolDefinitions.values())
-				.filter((definition) => this._isAllowedTool(definition.name))
-				.map((definition) => ({
-					definition,
-					sourceInfo: createSyntheticSourceInfo(`${BUILTIN_PATH_PREFIX}${definition.name}`, {
-						source: "builtin",
-					}),
-				})),
-			runner,
-		);
+		const wrappedExtensionTools = wrapRegisteredTools(customEntries, runner);
+		const wrappedBuiltInTools = wrapRegisteredTools(builtinEntries, runner);
 
-		const toolRegistry = new Map(wrappedBuiltInTools.map((tool) => [tool.name, tool]));
-		for (const tool of wrappedExtensionTools as AgentTool[]) {
-			toolRegistry.set(tool.name, tool);
-		}
+		// The one gate. It wraps every registry tool, including late registrations, SDK custom
+		// tools and SDK baseToolsOverride replacements. The definition registry stays metadata.
+		const approvalGate = this._getApprovalGate();
+		const entryByName = new Map(allEntries.map((entry) => [entry.definition.name, entry]));
+		const wrapForRegistry = (tool: AgentTool): AgentTool => {
+			const entry = entryByName.get(tool.name);
+			if (!entry) return createSetupDenialTool(tool, "missing approval metadata", this._onWarning);
+			try {
+				return wrapToolWithApproval(tool, entry, approvalGate);
+			} catch (error) {
+				const reason = error instanceof Error ? error.message : String(error);
+				return createSetupDenialTool(tool, reason, this._onWarning);
+			}
+		};
+		const toolRegistry = new Map<string, AgentTool>();
+		for (const tool of wrappedBuiltInTools) toolRegistry.set(tool.name, wrapForRegistry(tool));
+		for (const tool of wrappedExtensionTools) toolRegistry.set(tool.name, wrapForRegistry(tool));
 		this._toolRegistry = toolRegistry;
 
 		const nextActiveToolNames = (
@@ -3835,6 +3851,19 @@ export class AgentSession {
 		this._setActiveTools([...new Set(nextActiveToolNames)]);
 	}
 
+	/** One gate per session; grants survive registry refreshes and late tool registration. */
+	private _getApprovalGate(): ApprovalGate {
+		this._approvalGate ??= new ApprovalGate({
+			cwd: this._cwd,
+			sessionId: this.sessionManager.getSessionId(),
+			agentDir: this._agentDir,
+			settingsManager: this.settingsManager,
+			getApprovalPrompt: () => this._approvalPrompt,
+			onWarning: this._onWarning,
+		});
+		return this._approvalGate;
+	}
+
 	/** Whether activating the tool declares it to the model. */
 	private _isDeclarable(name: string): boolean {
 		const exposure = this._getToolExposure(name);
@@ -3852,6 +3881,7 @@ export class AgentSession {
 		includeAllExtensionTools?: boolean;
 	}): void {
 		const autoResizeImages = this.settingsManager.getImageAutoResize();
+		this._baseToolSource = this._baseToolsOverride ? "sdk" : "builtin";
 		const shellCommandPrefix = this.settingsManager.getShellCommandPrefix();
 		const shellPath = this.settingsManager.getShellPath();
 		// Rebuilt with the tools: it lives under the session's agent dir so backups never land in the

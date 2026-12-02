@@ -398,9 +398,9 @@ async function createHarnessWithResourceLoader(
 	const sessionManager = SessionManager.inMemory();
 	const settingsManager = SettingsManager.create(tempDir, tempDir);
 
-	if (options.settings) {
-		settingsManager.applyOverrides(options.settings);
-	}
+	// Harness tests exercise agent and tool mechanics. Opt into exec unless the test asks for a
+	// specific approval mode; approval-policy tests pass always-ask explicitly.
+	settingsManager.applyOverrides({ approvalMode: "yolo", ...options.settings });
 
 	const authStorage = AuthStorage.inMemory({
 		[model.provider]: { type: "api_key", key: "faux-key" },

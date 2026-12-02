@@ -1,5 +1,16 @@
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, type Stats, statSync } from "node:fs";
+import {
+	appendFileSync,
+	closeSync,
+	constants,
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	openSync,
+	readFileSync,
+	type Stats,
+	statSync,
+} from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { writeFileAtomicallySync } from "../utils/atomic-file.ts";
@@ -151,13 +162,32 @@ export class WorkspaceBackupStore {
 	 * without reading it into memory.
 	 */
 	snapshotFromDisk(targetPath: string): void {
+		let stats: Stats;
+		try {
+			stats = lstatSync(targetPath);
+		} catch (error) {
+			if (isNoEntry(error)) return;
+			throw error;
+		}
+		if (stats.isSymbolicLink()) throw new UnsafeInPlaceWriteError(targetPath);
 		const signature = statSignature(targetPath);
 		if (!signature) return;
 		if (signature.size > this.maxBytes) {
 			this.skipWarning(targetPath, signature.size);
 			return;
 		}
-		const content = readFileSync(targetPath);
+		let content: Buffer;
+		if (process.platform === "win32") {
+			// lstat immediately before the read; Windows has no O_NOFOLLOW for this sync path.
+			content = readFileSync(targetPath);
+		} else {
+			const fd = openSync(targetPath, constants.O_RDONLY | constants.O_NOFOLLOW);
+			try {
+				content = readFileSync(fd);
+			} finally {
+				closeSync(fd);
+			}
+		}
 		this.snapshot(targetPath, content);
 	}
 
@@ -302,12 +332,43 @@ export interface InPlaceWriteHandle {
  * identity. The bytes are written before truncation and fsync, so a crash mid-write leaves the old
  * trailing bytes recoverable rather than a truncated file.
  */
+export interface InPlaceWriteOptions {
+	/** Reject a final-component symlink at open time (used by the approval-checked tools). */
+	noFollow?: boolean;
+}
+
+class UnsafeInPlaceWriteError extends Error {
+	readonly code = "ELOOP";
+
+	constructor(path: string) {
+		super(`refusing to read or write through a symlink: ${path}`);
+		this.name = "UnsafeInPlaceWriteError";
+	}
+}
+
 export async function writeFileInPlace(
 	targetPath: string,
 	content: string,
 	deps: { open?: (path: string, flags: string) => Promise<InPlaceWriteHandle> } = {},
+	options: InPlaceWriteOptions = {},
 ): Promise<void> {
-	const openFile = deps.open ?? ((path: string, flags: string) => open(path, flags));
+	const noFollow = options.noFollow === true;
+	const openFile =
+		deps.open ??
+		(async (path: string, flags: string) => {
+			if (!noFollow) return open(path, flags);
+			if (process.platform === "win32") {
+				try {
+					if (lstatSync(path).isSymbolicLink()) throw new UnsafeInPlaceWriteError(path);
+				} catch (error) {
+					if (!isNoEntry(error)) throw error;
+				}
+				return open(path, flags);
+			}
+			const numericFlags =
+				flags === "r+" ? constants.O_RDWR : constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC;
+			return open(path, numericFlags | constants.O_NOFOLLOW);
+		});
 	const bytes = Buffer.from(content, "utf8");
 	let handle: InPlaceWriteHandle;
 	try {

@@ -5,9 +5,11 @@ import path from "path";
 import { type Static, Type } from "typebox";
 import { ensureTool } from "../../utils/tools-manager.ts";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
+import { createSearchResultFilterSync, PathBoundary, type SearchResultFilter } from "../path-boundary.ts";
 import { pathExists, resolveToCwd } from "./path-utils.ts";
 import { findRenderers } from "./renderers/find.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
+import { createToolError } from "./tool-errors.ts";
 import { DEFAULT_MAX_BYTES, formatSize, type TruncationResult, truncateHead } from "./truncate.ts";
 
 /** Relativize a find result against the search root and normalize it to posix separators. */
@@ -79,6 +81,11 @@ export function createFindToolDefinition(
 		description: `Search for files by glob pattern. Returns matching file paths relative to the search directory. Respects .gitignore. Output is truncated to ${DEFAULT_LIMIT} results or ${DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first).`,
 		promptSnippet: findToolSystemPromptContribution.snippet,
 		parameters: findSchema,
+		approval: "read",
+		target: "path",
+		formatApprovalDetails: ({ path: searchPath }) => searchPath ?? ".",
+		approvalCacheTargets: ({ path: searchPath }) => [{ kind: "path", path: searchPath ?? ".", scope: "tree" }],
+		approvalRestrictionPaths: ({ path: searchPath }) => [searchPath ?? "."],
 		async execute(
 			_toolCallId,
 			{ pattern, path: searchDir, limit }: { pattern: string; path?: string; limit?: number },
@@ -88,7 +95,7 @@ export function createFindToolDefinition(
 		) {
 			return new Promise((resolve, reject) => {
 				if (signal?.aborted) {
-					reject(new Error("Operation aborted"));
+					reject(createToolError("tool_cancelled", "Operation aborted"));
 					return;
 				}
 
@@ -103,7 +110,7 @@ export function createFindToolDefinition(
 				};
 				const onAbort = () => {
 					stopChild?.();
-					settle(() => reject(new Error("Operation aborted")));
+					settle(() => reject(createToolError("tool_cancelled", "Operation aborted")));
 				};
 				signal?.addEventListener("abort", onAbort, { once: true });
 
@@ -114,6 +121,22 @@ export function createFindToolDefinition(
 						const effectiveLimit = Math.max(1, Math.floor(limit ?? DEFAULT_LIMIT));
 						const ops = customOps ?? defaultFindOperations;
 
+						let resultFilter: SearchResultFilter;
+						try {
+							const boundaryCwd = ctx?.cwd || cwd;
+							const boundary = new PathBoundary({ workspaceRoots: [boundaryCwd] });
+							resultFilter = createSearchResultFilterSync(searchPath, boundaryCwd, boundary);
+						} catch (error) {
+							settle(() =>
+								reject(
+									new Error(
+										`Cannot establish a path boundary for find: ${error instanceof Error ? error.message : String(error)}`,
+									),
+								),
+							);
+							return;
+						}
+
 						// If custom operations provide glob(), use that instead of fd.
 						if (customOps?.glob) {
 							if (!(await ops.exists(searchPath))) {
@@ -121,7 +144,7 @@ export function createFindToolDefinition(
 								return;
 							}
 							if (signal?.aborted) {
-								settle(() => reject(new Error("Operation aborted")));
+								settle(() => reject(createToolError("tool_cancelled", "Operation aborted")));
 								return;
 							}
 							// One result past the limit tells "exactly N matches" apart from "more than N".
@@ -130,10 +153,13 @@ export function createFindToolDefinition(
 								limit: effectiveLimit + 1,
 							});
 							if (signal?.aborted) {
-								settle(() => reject(new Error("Operation aborted")));
+								settle(() => reject(createToolError("tool_cancelled", "Operation aborted")));
 								return;
 							}
-							if (results.length === 0) {
+							const allowedResults = results.filter((result) =>
+								resultFilter.allows(path.isAbsolute(result) ? result : path.resolve(searchPath, result)),
+							);
+							if (allowedResults.length === 0) {
 								settle(() =>
 									resolve({
 										content: [{ type: "text", text: "No files found matching pattern" }],
@@ -143,9 +169,9 @@ export function createFindToolDefinition(
 								return;
 							}
 
-							const resultLimitReached = results.length > effectiveLimit;
+							const resultLimitReached = allowedResults.length > effectiveLimit;
 							// Relativize paths against the search root for stable output.
-							const relativized = results
+							const relativized = allowedResults
 								.slice(0, effectiveLimit)
 								.map((p) => relativizeFindResultPath(p, searchPath));
 							const rawOutput = relativized.join("\n");
@@ -176,7 +202,7 @@ export function createFindToolDefinition(
 						// Default implementation uses fd.
 						const fdPath = await ensureTool("fd");
 						if (signal?.aborted) {
-							settle(() => reject(new Error("Operation aborted")));
+							settle(() => reject(createToolError("tool_cancelled", "Operation aborted")));
 							return;
 						}
 						if (!fdPath) {
@@ -279,6 +305,7 @@ export function createFindToolDefinition(
 						rl.on("line", (rawLine) => {
 							const line = rawLine.replace(/\r$/, "").trim();
 							if (!line) return;
+							if (!resultFilter.allows(path.isAbsolute(line) ? line : path.resolve(searchPath, line))) return;
 							const result = relativizeFindResultPath(line, searchPath);
 							if (windowsPathMatcher && !windowsPathMatcher.match(isRelativePathPattern ? result : line)) return;
 							if (resultCount === effectiveLimit) {
@@ -300,7 +327,7 @@ export function createFindToolDefinition(
 						child.on("close", (code) => {
 							cleanup();
 							if (signal?.aborted) {
-								settle(() => reject(new Error("Operation aborted")));
+								settle(() => reject(createToolError("tool_cancelled", "Operation aborted")));
 								return;
 							}
 							if (code !== 0 && resultCount === 0) {
@@ -350,7 +377,7 @@ export function createFindToolDefinition(
 						});
 					} catch (e) {
 						if (signal?.aborted) {
-							settle(() => reject(new Error("Operation aborted")));
+							settle(() => reject(createToolError("tool_cancelled", "Operation aborted")));
 							return;
 						}
 						const error = e instanceof Error ? e : new Error(String(e));

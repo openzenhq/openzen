@@ -5,9 +5,11 @@ import path from "path";
 import { type Static, Type } from "typebox";
 import { ensureTool } from "../../utils/tools-manager.ts";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
+import { createSearchResultFilterSync, PathBoundary, type SearchResultFilter } from "../path-boundary.ts";
 import { resolveToCwd } from "./path-utils.ts";
 import { grepRenderers } from "./renderers/grep.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
+import { createToolError } from "./tool-errors.ts";
 import {
 	DEFAULT_MAX_BYTES,
 	formatSize,
@@ -90,6 +92,11 @@ export function createGrepToolDefinition(
 		description: `Search file contents for a pattern. Returns matching lines with file paths and line numbers. Respects .gitignore. Output is truncated to ${DEFAULT_LIMIT} matches or ${DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first). Long lines are truncated to ${GREP_MAX_LINE_LENGTH} chars.`,
 		promptSnippet: grepToolSystemPromptContribution.snippet,
 		parameters: grepSchema,
+		approval: "read",
+		target: "path",
+		formatApprovalDetails: ({ path: searchPath }) => searchPath ?? ".",
+		approvalCacheTargets: ({ path: searchPath }) => [{ kind: "path", path: searchPath ?? ".", scope: "tree" }],
+		approvalRestrictionPaths: ({ path: searchPath }) => [searchPath ?? "."],
 		async execute(
 			_toolCallId,
 			{
@@ -115,7 +122,7 @@ export function createGrepToolDefinition(
 		) {
 			return new Promise((resolve, reject) => {
 				if (signal?.aborted) {
-					reject(new Error("Operation aborted"));
+					reject(createToolError("tool_cancelled", "Operation aborted"));
 					return;
 				}
 				let settled = false;
@@ -141,6 +148,23 @@ export function createGrepToolDefinition(
 							isDirectory = await ops.isDirectory(searchPath);
 						} catch {
 							settle(() => reject(new Error(`Path not found: ${searchPath}`)));
+							return;
+						}
+
+						// Every returned line is filtered through the same canonical boundary as approval.
+						let resultFilter: SearchResultFilter;
+						try {
+							const boundaryCwd = ctx?.cwd || cwd;
+							const boundary = new PathBoundary({ workspaceRoots: [boundaryCwd] });
+							resultFilter = createSearchResultFilterSync(searchPath, boundaryCwd, boundary);
+						} catch (error) {
+							settle(() =>
+								reject(
+									new Error(
+										`Cannot establish a path boundary for grep: ${error instanceof Error ? error.message : String(error)}`,
+									),
+								),
+							);
 							return;
 						}
 
@@ -217,7 +241,14 @@ export function createGrepToolDefinition(
 							done = true;
 							stopChild(true);
 						};
-						const pushLine = (filePath: string, lineNumber: number, lineText: string, isMatch: boolean) => {
+						const pushLine = (
+							filePath: string,
+							lineNumber: number,
+							lineText: string,
+							isMatch: boolean,
+						): boolean => {
+							const absolutePath = path.isAbsolute(filePath) ? filePath : path.resolve(searchPath, filePath);
+							if (!resultFilter.allows(absolutePath)) return false;
 							lastFile = filePath;
 							const relativePath = formatPath(filePath);
 							// Strip only the line terminator: a lone CR inside a line is content, as in the read tool.
@@ -233,6 +264,7 @@ export function createGrepToolDefinition(
 							if (outputBytes - 1 <= DEFAULT_MAX_BYTES) outputLines.push(line);
 							outputBytes += Buffer.byteLength(line, "utf-8") + 1;
 							outputLineCount++;
+							return true;
 						};
 
 						rl.on("line", (line) => {
@@ -250,7 +282,7 @@ export function createGrepToolDefinition(
 							if (!filePath || typeof lineNumber !== "number") return;
 							const lineText = decodeRgText(event.data?.lines);
 							if (!limitHit) {
-								pushLine(filePath, lineNumber, lineText, isMatch);
+								if (!pushLine(filePath, lineNumber, lineText, isMatch)) return;
 								if (!isMatch) return;
 								matchCount++;
 								if (matchCount >= effectiveLimit) {
@@ -274,7 +306,7 @@ export function createGrepToolDefinition(
 						child.on("close", (code) => {
 							cleanup();
 							if (aborted) {
-								settle(() => reject(new Error("Operation aborted")));
+								settle(() => reject(createToolError("tool_cancelled", "Operation aborted")));
 								return;
 							}
 							if (!killedDueToLimit && code !== 0 && code !== 1) {

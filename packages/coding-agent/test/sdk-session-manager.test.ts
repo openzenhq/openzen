@@ -5,6 +5,7 @@ import { getModel } from "@openzenhq/pi-ai/compat";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createAgentSession } from "../src/core/sdk.ts";
 import { SessionManager } from "../src/core/session-manager.ts";
+import { SettingsManager } from "../src/core/settings-manager.ts";
 
 describe("createAgentSession session manager defaults", () => {
 	let tempDir: string;
@@ -75,6 +76,8 @@ describe("createAgentSession session manager defaults", () => {
 			agentDir,
 			model: model!,
 			sessionManager,
+			// This test executes the built-in bash tool directly; opt into exec.
+			settingsManager: SettingsManager.inMemory({ approvalMode: "yolo" }),
 		});
 
 		expect(session.sessionManager).toBe(sessionManager);
@@ -102,6 +105,8 @@ describe("createAgentSession session manager defaults", () => {
 			agentDir,
 			model: model!,
 			thinkingLevel: "high",
+			// This test executes the built-in bash tool directly; opt into exec.
+			settingsManager: SettingsManager.inMemory({ approvalMode: "yolo" }),
 		});
 		expect(session.sessionFile).toBeTruthy();
 		expect(session.systemPrompt).toContain(

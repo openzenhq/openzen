@@ -102,6 +102,51 @@
     "theme": {
       "type": "string"
     },
+    "approvalMode": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "always-ask"
+        },
+        {
+          "type": "string",
+          "const": "write"
+        },
+        {
+          "type": "string",
+          "const": "yolo"
+        }
+      ],
+      "description": "Tool approval policy. always-ask prompts for writes and commands; write allows file writes and prompts for commands; yolo allows everything. Headless runs deny any call that would need a prompt.",
+      "default": "always-ask"
+    },
+    "tools": {
+      "type": "object",
+      "properties": {
+        "approval": {
+          "type": "object",
+          "patternProperties": {
+            "^.*$": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "allow"
+                },
+                {
+                  "type": "string",
+                  "const": "prompt"
+                },
+                {
+                  "type": "string",
+                  "const": "deny"
+                }
+              ]
+            }
+          },
+          "description": "Per-tool approval rules keyed by tool name or policy key. A deny in any settings layer is absolute; allow never relaxes the approval mode."
+        }
+      }
+    },
     "compaction": {
       "type": "object",
       "properties": {

@@ -161,7 +161,9 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
 	const extensionRunnerRef: { current?: ExtensionRunner } = {};
 
 	const sessionManager = options.sessionManager ?? SessionManager.inMemory();
-	const settingsManager = SettingsManager.inMemory(options.settings);
+	// Suite tests exercise agent/runtime behavior through tool calls. Opt into exec so the approval
+	// gate does not turn every tool mechanism regression into a headless denial.
+	const settingsManager = SettingsManager.inMemory({ approvalMode: "yolo", ...options.settings });
 
 	const authStorage = AuthStorage.inMemory();
 	if (withConfiguredAuth) {

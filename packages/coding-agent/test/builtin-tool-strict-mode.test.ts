@@ -51,7 +51,9 @@ describe("strict built-in tools", () => {
 		async ({ activeTools }) => {
 			const cwd = mkdtempSync(join(tmpdir(), "pi-non-strict-tools-"));
 			const agentDir = join(cwd, "agent");
-			const settingsManager = SettingsManager.inMemory({ defaultTools: activeTools });
+			// The extension re-registers builtins as untrusted exec tools. This test covers strict
+			// sampling, not approval, so it explicitly opts into yolo execution.
+			const settingsManager = SettingsManager.inMemory({ defaultTools: activeTools, approvalMode: "yolo" });
 			const resourceLoader = new DefaultResourceLoader({
 				cwd,
 				agentDir,

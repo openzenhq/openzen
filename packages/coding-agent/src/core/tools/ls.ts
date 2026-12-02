@@ -2,9 +2,11 @@ import { readdir as fsReaddir, stat as fsStat } from "node:fs/promises";
 import nodePath from "path";
 import { type Static, Type } from "typebox";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
+import { createSearchResultFilterSync, PathBoundary, type SearchResultFilter } from "../path-boundary.ts";
 import { pathExists, resolveToCwd } from "./path-utils.ts";
 import { lsRenderers } from "./renderers/ls.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
+import { createToolError } from "./tool-errors.ts";
 import { DEFAULT_MAX_BYTES, formatSize, type TruncationResult, truncateHead } from "./truncate.ts";
 
 const lsSchema = Type.Object({
@@ -61,6 +63,11 @@ export function createLsToolDefinition(
 		description: `List directory contents. Returns entries sorted alphabetically, with '/' suffix for directories. Includes dotfiles. Output is truncated to ${DEFAULT_LIMIT} entries or ${DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first).`,
 		promptSnippet: lsToolSystemPromptContribution.snippet,
 		parameters: lsSchema,
+		approval: "read",
+		target: "path",
+		formatApprovalDetails: ({ path }) => path ?? ".",
+		approvalCacheTargets: ({ path }) => [{ kind: "path", path: path ?? ".", scope: "folder" }],
+		approvalRestrictionPaths: ({ path }) => [path ?? "."],
 		async execute(
 			_toolCallId,
 			{ path, limit }: { path?: string; limit?: number },
@@ -70,11 +77,11 @@ export function createLsToolDefinition(
 		) {
 			return new Promise((resolve, reject) => {
 				if (signal?.aborted) {
-					reject(new Error("Operation aborted"));
+					reject(createToolError("tool_cancelled", "Operation aborted"));
 					return;
 				}
 
-				const onAbort = () => reject(new Error("Operation aborted"));
+				const onAbort = () => reject(createToolError("tool_cancelled", "Operation aborted"));
 				signal?.addEventListener("abort", onAbort, { once: true });
 
 				(async () => {
@@ -82,6 +89,20 @@ export function createLsToolDefinition(
 						const dirPath = resolveToCwd(path || ".", ctx?.cwd || cwd);
 						// A limit of 0 would list nothing and report "(empty directory)", so it means 1.
 						const effectiveLimit = Math.max(1, Math.floor(limit ?? DEFAULT_LIMIT));
+
+						let resultFilter: SearchResultFilter;
+						try {
+							const boundaryCwd = ctx?.cwd || cwd;
+							const boundary = new PathBoundary({ workspaceRoots: [boundaryCwd] });
+							resultFilter = createSearchResultFilterSync(dirPath, boundaryCwd, boundary);
+						} catch (error) {
+							reject(
+								new Error(
+									`Cannot establish a path boundary for ls: ${error instanceof Error ? error.message : String(error)}`,
+								),
+							);
+							return;
+						}
 
 						// Check if path exists.
 						if (!(await ops.exists(dirPath))) {
@@ -118,6 +139,7 @@ export function createLsToolDefinition(
 							}
 
 							const fullPath = nodePath.join(dirPath, entry);
+							if (!resultFilter.allows(fullPath)) continue;
 							let suffix = "";
 							try {
 								const entryStat = await ops.stat(fullPath);

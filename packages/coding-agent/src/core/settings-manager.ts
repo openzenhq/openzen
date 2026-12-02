@@ -13,6 +13,8 @@ import { DEFAULT_HTTP_IDLE_TIMEOUT_MS, parseHttpIdleTimeoutMs } from "./http-dis
 import { withSessionLockSync } from "./session-lock.ts";
 import { SETTINGS_DEFAULTS } from "./settings-defaults.ts";
 import type {
+	ApprovalMode,
+	ApprovalRule,
 	CacheWarmingMode,
 	CompactionModelOverride,
 	DefaultProjectTrust,
@@ -30,6 +32,8 @@ import type {
 } from "./settings-schema.ts";
 
 export type {
+	ApprovalMode,
+	ApprovalRule,
 	BranchSummarySettings,
 	CacheWarmingMode,
 	CodemodeMode,
@@ -64,6 +68,16 @@ const DEFAULT_COMPACTION_TOKEN_SETTINGS: Required<CompactionModelOverride> = {
 
 function isMergeableObject(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Settings files are not schema-validated at load time; keep only valid approval rule values. */
+function sanitizeApprovalRules(value: unknown): Record<string, ApprovalRule> {
+	if (!isMergeableObject(value)) return {};
+	const rules: Record<string, ApprovalRule> = {};
+	for (const [key, rule] of Object.entries(value)) {
+		if (rule === "allow" || rule === "prompt" || rule === "deny") rules[key] = rule;
+	}
+	return rules;
 }
 
 function deepMergeObjects(base: Record<string, unknown>, overrides: Record<string, unknown>): Record<string, unknown> {
@@ -327,6 +341,9 @@ export class SettingsManager {
 	private modifiedProjectNestedFields = new Map<keyof Settings, Set<string>>(); // Track project nested field modifications
 	private globalSettingsLoadError: Error | null = null; // Track if global settings file had parse errors
 	private projectSettingsLoadError: Error | null = null; // Track if project settings file had parse errors
+	/** Parse failures per layer, even when the invalid file was quarantined successfully. */
+	private globalSettingsLoadFailed = false;
+	private projectSettingsLoadFailed = false;
 	private writeQueue: Promise<void> = Promise.resolve();
 	private errors: SettingsError[];
 	private errorHandler: ((error: SettingsError) => void) | undefined;
@@ -353,6 +370,10 @@ export class SettingsManager {
 		this.projectTrusted = projectTrusted;
 		this.globalSettingsLoadError = globalLoadError;
 		this.projectSettingsLoadError = projectLoadError;
+		for (const error of initialErrors) {
+			if (error.scope === "global") this.globalSettingsLoadFailed = true;
+			else this.projectSettingsLoadFailed = true;
+		}
 		this.errors = [...initialErrors];
 		this.settingsPaths = settingsPaths;
 		this.loadedGlobalSettings = structuredClone(initialGlobal);
@@ -600,6 +621,34 @@ export class SettingsManager {
 		return this.projectTrusted;
 	}
 
+	/**
+	 * Whether any settings layer failed to parse during the last load. The approval gate treats
+	 * this as a setup failure: a ruleset that could not be read is not a ruleset that allows.
+	 */
+	hasSettingsLoadFailure(): boolean {
+		return this.globalSettingsLoadFailed || this.projectSettingsLoadFailed;
+	}
+
+	/** Effective approval mode. Unknown values fall back to the safe default. */
+	getApprovalMode(): ApprovalMode {
+		const mode = this.settings.approvalMode;
+		return mode === "write" || mode === "yolo" ? mode : "always-ask";
+	}
+
+	/** Effective approval rules, with project rules merged over global rules. */
+	getApprovalRules(): Record<string, ApprovalRule> {
+		return sanitizeApprovalRules(this.settings.tools?.approval);
+	}
+
+	/** Approval rules of one layer, used to keep a global deny absolute over a project allow. */
+	getGlobalApprovalRules(): Record<string, ApprovalRule> {
+		return sanitizeApprovalRules(this.globalSettings.tools?.approval);
+	}
+
+	getProjectApprovalRules(): Record<string, ApprovalRule> {
+		return sanitizeApprovalRules(this.projectSettings.tools?.approval);
+	}
+
 	setProjectTrusted(trusted: boolean): void {
 		if (this.projectTrusted === trusted) {
 			return;
@@ -614,6 +663,7 @@ export class SettingsManager {
 			this.loadedProjectSettings = {};
 			this.projectGeneration = undefined;
 			this.projectSettingsLoadError = null;
+			this.projectSettingsLoadFailed = false;
 			this.settings = deepMergeSettings(this.globalSettings, this.projectSettings);
 			return;
 		}
@@ -627,6 +677,7 @@ export class SettingsManager {
 		this.projectSettings = projectLoad.settings;
 		this.loadedProjectSettings = structuredClone(projectLoad.settings);
 		this.projectGeneration = computeGeneration(projectLoad.content);
+		this.projectSettingsLoadFailed = projectLoad.error !== null;
 		this.projectSettingsLoadError = projectLoad.quarantined ? null : projectLoad.error;
 		if (projectLoad.error) {
 			this.recordError("project", projectLoad.error);
@@ -637,6 +688,7 @@ export class SettingsManager {
 	async reload(): Promise<void> {
 		await this.writeQueue;
 		const globalLoad = SettingsManager.tryLoadFromStorage(this.storage, "global", true, this.settingsPaths.global);
+		this.globalSettingsLoadFailed = globalLoad.error !== null;
 		if (!globalLoad.error) {
 			this.globalSettings = globalLoad.settings;
 			this.loadedGlobalSettings = structuredClone(globalLoad.settings);
@@ -663,6 +715,7 @@ export class SettingsManager {
 			this.projectTrusted,
 			this.settingsPaths.project,
 		);
+		this.projectSettingsLoadFailed = projectLoad.error !== null;
 		if (!projectLoad.error) {
 			this.projectSettings = projectLoad.settings;
 			this.loadedProjectSettings = structuredClone(projectLoad.settings);

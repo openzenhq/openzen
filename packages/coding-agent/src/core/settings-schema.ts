@@ -16,6 +16,23 @@ const CompactionModelOverrideSchema = Type.Object({
 	keepRecentTokens: Type.Optional(nonNegativeSafeInteger()),
 });
 
+const ApprovalModeSchema = Type.Union([Type.Literal("always-ask"), Type.Literal("write"), Type.Literal("yolo")], {
+	description:
+		"Tool approval policy. always-ask prompts for writes and commands; write allows file writes and prompts for commands; yolo allows everything. Headless runs deny any call that would need a prompt.",
+	default: SETTINGS_DEFAULTS.approvalMode,
+});
+
+const ApprovalRuleSchema = Type.Union([Type.Literal("allow"), Type.Literal("prompt"), Type.Literal("deny")]);
+
+const ToolApprovalSettingsSchema = Type.Object({
+	approval: Type.Optional(
+		Type.Record(Type.String(), ApprovalRuleSchema, {
+			description:
+				"Per-tool approval rules keyed by tool name or policy key. A deny in any settings layer is absolute; allow never relaxes the approval mode.",
+		}),
+	),
+});
+
 const CompactionSettingsSchema = Type.Object({
 	enabled: Type.Optional(Type.Boolean({ default: SETTINGS_DEFAULTS.compaction.enabled })),
 	reserveTokens: Type.Optional(nonNegativeSafeInteger({ default: SETTINGS_DEFAULTS.compaction.reserveTokens })),
@@ -271,6 +288,8 @@ export const SettingsSchema = Type.Object(
 			}),
 		),
 		theme: Type.Optional(Type.String()),
+		approvalMode: Type.Optional(ApprovalModeSchema),
+		tools: Type.Optional(ToolApprovalSettingsSchema),
 		compaction: Type.Optional(CompactionSettingsSchema),
 		branchSummary: Type.Optional(BranchSummarySettingsSchema),
 		retry: Type.Optional(RetrySettingsSchema),
@@ -489,6 +508,9 @@ export const SettingsSchema = Type.Object(
 
 type SettingsInput = Static<typeof SettingsSchema>;
 
+export type ApprovalMode = NonNullable<SettingsInput["approvalMode"]>;
+export type ApprovalRule = Static<typeof ApprovalRuleSchema>;
+export interface ToolApprovalSettings extends Static<typeof ToolApprovalSettingsSchema> {}
 export interface CompactionModelOverride extends Static<typeof CompactionModelOverrideSchema> {}
 export interface CompactionSettings extends Static<typeof CompactionSettingsSchema> {}
 export interface BranchSummarySettings extends Static<typeof BranchSummarySettingsSchema> {}

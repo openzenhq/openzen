@@ -28,6 +28,11 @@ export type RpcCommand =
 
 	// State
 	| { id?: string; type: "get_state" }
+	/**
+	 * Declare that this client can answer approval prompts. Approval is refused until a client
+	 * explicitly opts in, even though the RPC UI channel can display dialogs.
+	 */
+	| { id?: string; type: "set_approval_support"; supported: boolean }
 
 	// Model
 	| { id?: string; type: "set_model"; provider: string; modelId: string }
@@ -106,6 +111,8 @@ export interface RpcSessionState {
 	autoCompactionEnabled: boolean;
 	messageCount: number;
 	pendingMessageCount: number;
+	/** Whether this client has declared approval support and can answer approval prompts. */
+	approvalPromptAvailable: boolean;
 }
 
 // ============================================================================
@@ -136,6 +143,13 @@ export type RpcResponse =
 
 	// State
 	| { id?: string; type: "response"; command: "get_state"; success: true; data: RpcSessionState }
+	| {
+			id?: string;
+			type: "response";
+			command: "set_approval_support";
+			success: true;
+			data: { available: boolean };
+	  }
 
 	// Model
 	| {
