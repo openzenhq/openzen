@@ -7,7 +7,7 @@ import { withFileMutationQueue } from "./file-mutation-queue.ts";
 import { assertSafeFinalPath, resolveToCwd, toSafePathError } from "./path-utils.ts";
 import { writeRenderers } from "./renderers/write.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
-import { createToolError } from "./tool-errors.ts";
+import { createToolError, isCodedToolError } from "./tool-errors.ts";
 
 const writeSchema = Type.Object({
 	path: Type.String({ description: "Path to the file to write (relative or absolute)" }),
@@ -94,6 +94,8 @@ export function createWriteToolDefinition(
 					try {
 						backupStore.snapshotFromDisk(absolutePath);
 					} catch (error) {
+						const safe = toSafePathError(error, "write", "builtin:write");
+						if (isCodedToolError(safe)) throw safe;
 						throw new Error(
 							`Could not back up ${path} before writing: ${error instanceof Error ? error.message : String(error)}`,
 						);

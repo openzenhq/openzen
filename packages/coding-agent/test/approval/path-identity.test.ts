@@ -27,7 +27,7 @@ import {
 } from "../../src/core/tools/index.ts";
 import { readFileNoFollow } from "../../src/core/tools/path-utils.ts";
 import { wrapToolDefinition } from "../../src/core/tools/tool-definition-wrapper.ts";
-import { writeFileInPlace } from "../../src/core/workspace-backup.ts";
+import { WorkspaceBackupStore, writeFileInPlace } from "../../src/core/workspace-backup.ts";
 import { detectSupportedImageMimeTypeFromFileNoFollow } from "../../src/utils/mime.ts";
 
 const directoryLinkType = process.platform === "win32" ? "junction" : "dir";
@@ -277,6 +277,44 @@ describe("approval path identity", () => {
 		expect(result.isError).toBe(true);
 		expect(resultText(result)).toContain("[permission_denied]");
 		expect(resultText(result)).toContain("Policy: builtin:read");
+	});
+
+	it("rejects a final symlink swapped before the edit read", async () => {
+		const target = join(workspace, "final-edit-read.txt");
+		writeFileSync(target, "hello");
+		const definition = createEditToolDefinition(workspace, {
+			operations: {
+				access: async (path) => {
+					linkFinalToOutside(path);
+				},
+				readFile: (path) => readFileNoFollow(path, "edit"),
+				writeFile: async () => {},
+			},
+		});
+		const result = await executeDefinition(gate(SettingsManager.inMemory({ approvalMode: "yolo" })), definition, {
+			path: "final-edit-read.txt",
+			edits: [{ oldText: "hello", newText: "bye" }],
+		});
+		expect(result.isError).toBe(true);
+		expect(resultText(result)).toContain("[permission_denied]");
+		expect(resultText(result)).toContain("Policy: builtin:edit");
+		expect(JSON.stringify(result.details)).not.toContain("TOPSECRET");
+		expect(readFileSync(join(outside, "secret.txt"), "utf8")).toBe("TOPSECRET");
+	});
+
+	it("does not snapshot a symlink target during write backup", () => {
+		const target = join(workspace, "backup-target.txt");
+		writeFileSync(target, "old");
+		const store = new WorkspaceBackupStore({ agentDir, sessionId: "backup-nofollow" });
+		linkFinalToOutside(target);
+		let code: string | undefined;
+		try {
+			store.snapshotFromDisk(target);
+		} catch (error) {
+			code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : undefined;
+		}
+		expect(code).toBe("ELOOP");
+		expect(readFileSync(join(outside, "secret.txt"), "utf8")).toBe("TOPSECRET");
 	});
 
 	it("rejects a final symlink swapped during image sniffing", async () => {

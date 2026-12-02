@@ -1,5 +1,5 @@
 import { constants } from "fs";
-import { access as fsAccess, readFile as fsReadFile } from "fs/promises";
+import { access as fsAccess } from "fs/promises";
 import { type Static, Type } from "typebox";
 import { splitBom } from "../../utils/text.ts";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
@@ -12,7 +12,7 @@ import {
 	normalizeToLF,
 } from "./edit-diff.ts";
 import { withFileMutationQueue } from "./file-mutation-queue.ts";
-import { assertSafeFinalPath, resolveToCwd, toSafePathError } from "./path-utils.ts";
+import { assertSafeFinalPath, readFileNoFollow, resolveToCwd, toSafePathError } from "./path-utils.ts";
 import { type EditRenderState, editRenderers } from "./renderers/edit.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
 import { createToolError } from "./tool-errors.ts";
@@ -87,7 +87,7 @@ export interface EditOperations {
 }
 
 const defaultEditOperations: EditOperations = {
-	readFile: (path) => fsReadFile(path),
+	readFile: (path) => readFileNoFollow(path, "edit"),
 	writeFile: (path, content) => writeFileInPlace(path, content, {}, { noFollow: true }),
 	access: (path) => fsAccess(path, constants.R_OK | constants.W_OK),
 };
@@ -193,8 +193,15 @@ export function createEditToolDefinition(
 				// read window or before the write is caught by the stale check.
 				const readTimeSignature = statSignature(absolutePath);
 
-				// Read the file.
-				const buffer = await ops.readFile(absolutePath);
+				// Read the file without following a final-component symlink. The diff is model-visible,
+				// so a read that follows a swapped link would leak outside content even though the
+				// later write is rejected.
+				let buffer: Buffer;
+				try {
+					buffer = await ops.readFile(absolutePath);
+				} catch (error) {
+					throw toSafePathError(error, "edit", "builtin:edit");
+				}
 				const rawContent = buffer.toString("utf-8");
 				throwIfAborted();
 

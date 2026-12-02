@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
 import {
 	appendFileSync,
+	closeSync,
 	constants,
 	existsSync,
 	lstatSync,
 	mkdirSync,
+	openSync,
 	readFileSync,
 	type Stats,
 	statSync,
@@ -160,13 +162,32 @@ export class WorkspaceBackupStore {
 	 * without reading it into memory.
 	 */
 	snapshotFromDisk(targetPath: string): void {
+		let stats: Stats;
+		try {
+			stats = lstatSync(targetPath);
+		} catch (error) {
+			if (isNoEntry(error)) return;
+			throw error;
+		}
+		if (stats.isSymbolicLink()) throw new UnsafeInPlaceWriteError(targetPath);
 		const signature = statSignature(targetPath);
 		if (!signature) return;
 		if (signature.size > this.maxBytes) {
 			this.skipWarning(targetPath, signature.size);
 			return;
 		}
-		const content = readFileSync(targetPath);
+		let content: Buffer;
+		if (process.platform === "win32") {
+			// lstat immediately before the read; Windows has no O_NOFOLLOW for this sync path.
+			content = readFileSync(targetPath);
+		} else {
+			const fd = openSync(targetPath, constants.O_RDONLY | constants.O_NOFOLLOW);
+			try {
+				content = readFileSync(fd);
+			} finally {
+				closeSync(fd);
+			}
+		}
 		this.snapshot(targetPath, content);
 	}
 
@@ -320,7 +341,7 @@ class UnsafeInPlaceWriteError extends Error {
 	readonly code = "ELOOP";
 
 	constructor(path: string) {
-		super(`refusing to write through a symlink: ${path}`);
+		super(`refusing to read or write through a symlink: ${path}`);
 		this.name = "UnsafeInPlaceWriteError";
 	}
 }
