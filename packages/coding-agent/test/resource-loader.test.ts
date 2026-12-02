@@ -45,7 +45,10 @@ describe("DefaultResourceLoader", () => {
 			const extensionsDir = join(cwd, ".openzen", "extensions");
 			mkdirSync(extensionsDir, { recursive: true });
 			writeFileSync(join(cwd, "package.json"), JSON.stringify({ dependencies: { openzen: "1.0.0" } }));
-			writeFileSync(join(extensionsDir, "project-extension.ts"), "export default function() {}");
+			writeFileSync(
+				join(extensionsDir, "project-extension.ts"),
+				"export const apiVersion = 1; export default function() {}",
+			);
 
 			const loader = new DefaultResourceLoader({ cwd, agentDir });
 			await loader.reload();
@@ -60,7 +63,10 @@ describe("DefaultResourceLoader", () => {
 			const extensionsDir = join(packageRoot, "extensions");
 			mkdirSync(extensionsDir, { recursive: true });
 			writeFileSync(join(packageRoot, "package.json"), JSON.stringify({ dependencies: { openzen: "1.0.0" } }));
-			writeFileSync(join(extensionsDir, "package-extension.ts"), "export default function() {}");
+			writeFileSync(
+				join(extensionsDir, "package-extension.ts"),
+				"export const apiVersion = 1; export default function() {}",
+			);
 
 			const loader = new DefaultResourceLoader({
 				cwd,
@@ -170,7 +176,10 @@ describe("DefaultResourceLoader", () => {
 			const extensionsDir = join(packageRoot, "extensions");
 			mkdirSync(extensionsDir, { recursive: true });
 			writeFileSync(join(packageRoot, "package.json"), "{");
-			writeFileSync(join(extensionsDir, "package-extension.ts"), "export default function() {}");
+			writeFileSync(
+				join(extensionsDir, "package-extension.ts"),
+				"export const apiVersion = 1; export default function() {}",
+			);
 
 			const loader = new DefaultResourceLoader({
 				cwd,
