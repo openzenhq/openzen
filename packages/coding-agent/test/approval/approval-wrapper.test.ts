@@ -76,7 +76,10 @@ describe("approval gate and registry wrapper", () => {
 
 	it("wraps an SDK baseToolsOverride and denies it headless until a prompt is bound", async () => {
 		const counter = { count: 0 };
-		const harness = await createHarness({ baseToolsOverride: { read: fakeTool("read", counter) } });
+		const harness = await createHarness({
+			baseToolsOverride: { read: fakeTool("read", counter) },
+			settings: { approvalMode: "always-ask" },
+		});
 		try {
 			const read = toolByName(harness.session.agent.state.tools, "read");
 			expect(APPROVAL_WRAPPED in read).toBe(true);
@@ -127,7 +130,10 @@ describe("approval gate and registry wrapper", () => {
 				});
 			});
 		};
-		const harness = await createHarnessWithExtensions({ extensionFactories: [factory] });
+		const harness = await createHarnessWithExtensions({
+			extensionFactories: [factory],
+			settings: { approvalMode: "always-ask" },
+		});
 		try {
 			await harness.session.bindExtensions({ approvalPrompt: prompt });
 			const late = toolByName(harness.session.agent.state.tools, "late_tool");
@@ -170,6 +176,7 @@ describe("approval gate and registry wrapper", () => {
 		const harness = await createHarnessWithExtensions({
 			extensionFactories: [factory],
 			responses: [{ toolCalls: [{ name: "caller", args: {} }] }, "done"],
+			settings: { approvalMode: "always-ask" },
 		});
 		try {
 			await harness.session.bindExtensions({ approvalPrompt: prompt });
@@ -194,6 +201,7 @@ describe("approval gate and registry wrapper", () => {
 		const harness = await createHarnessWithExtensions({
 			extensionFactories: [factory],
 			responses: [{ toolCalls: [{ name: "write", args: { path: "safe.txt", content: "secret" } }] }, "done"],
+			settings: { approvalMode: "always-ask" },
 		});
 		try {
 			await harness.session.bindExtensions({ approvalPrompt: prompt });

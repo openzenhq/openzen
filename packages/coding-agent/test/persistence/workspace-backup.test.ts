@@ -773,7 +773,7 @@ describe("AgentSession workspace backup wiring", () => {
 			writeFileSync(target, "old");
 			// The approval gate passes canonical (long-form) paths to tools. CI's temp directory
 			// arrives as an 8.3 alias; compare against the canonical target, not the alias spelling.
-			const canonicalTarget = realpathSync(target);
+			const canonicalTarget = realpathSync.native(target);
 			await harness.session.prompt("write it");
 			rmSync(target);
 

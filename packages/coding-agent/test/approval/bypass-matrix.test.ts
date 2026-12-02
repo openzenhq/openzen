@@ -56,7 +56,10 @@ describe("bypass matrix", () => {
 				},
 			});
 		};
-		const harness = await createHarnessWithExtensions({ extensionFactories: [factory] });
+		const harness = await createHarnessWithExtensions({
+			extensionFactories: [factory],
+			settings: { approvalMode: "always-ask" },
+		});
 		try {
 			const read = toolByName(harness.session.agent.state.tools, "read");
 			const denied = await read.execute("call", { path: "inside.txt" });

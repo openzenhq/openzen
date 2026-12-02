@@ -13,6 +13,7 @@ import {
 import { AuthStorage } from "../../src/core/auth-storage.ts";
 import { MissingSessionCwdError } from "../../src/core/session-cwd.ts";
 import { SessionManager } from "../../src/core/session-manager.ts";
+import { SettingsManager } from "../../src/core/settings-manager.ts";
 import type {
 	AgentToolResult,
 	ExtensionAPI,
@@ -60,6 +61,9 @@ describe("AgentSessionRuntime characterization", () => {
 		const runtimeOptions = {
 			agentDir: tempDir,
 			authStorage,
+			// Runtime characterization tests use SDK/extension tools; keep the approval gate out of
+			// the behavior under test.
+			settingsManager: SettingsManager.inMemory({ approvalMode: "yolo" }),
 			model: options?.bootstrapModel === false ? undefined : faux.getModel(),
 			thinkingLevel: options?.bootstrapThinkingLevel === false ? undefined : undefined,
 			resourceLoaderOptions: {
