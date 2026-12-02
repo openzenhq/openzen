@@ -19,6 +19,7 @@ openzen doctor --json
 - Detected install method.
 - Last crash metadata (timestamp, kind, version), never the message or stack.
 - Settings validation for global and project files: unknown keys, pruned invalid leaves, read-only newer files and parse errors.
+- Quarantined settings files and their recovery path.
 
 ## Exit codes
 

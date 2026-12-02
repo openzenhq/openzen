@@ -34,9 +34,9 @@ See [Session Format](session-format.md#crash-recovery) for the session record an
 
 Each global and project file is parsed, migrated and versioned independently; a project file's version never changes the global file's version. The runtime settings object never carries `schemaVersion`.
 
-- A file without `schemaVersion`, or with an older one, is migrated once before use. One `<file>.bak` is kept before the first migration; a failed backup aborts the write and leaves the original file unchanged.
+- A file without `schemaVersion`, or with an older one, is migrated once before use. One `<file>.bak` is kept before the first envelope migration; the startup legacy-key migration records its own `<file>.bak-<migration-id>` backup. A failed backup aborts the write and leaves the original file unchanged.
 - A file with a newer `schemaVersion` is read-only. Its values load and unknown keys survive, but OpenZen refuses to write it until a newer build owns it.
-- Unknown settings keys are kept and reported with the file and dotted path. Only the smallest invalid known leaf is pruned; valid siblings stay.
+- Unknown settings keys are kept and reported with the file and dotted path. Keys inside array element objects are user-defined and are not scanned for unknown keys. Only the smallest invalid known leaf is pruned; valid siblings stay.
 - An unparseable file is quarantined as `<file>.broken-<timestamp>-<pid>-<uuid>`. The error names the backup, and no save overwrites it.
 - `openzen doctor` reports unknown keys, pruned leaves, read-only files and quarantine recovery without changing any file. See [Doctor](doctor.md).
 

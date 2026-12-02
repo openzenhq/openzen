@@ -24,6 +24,9 @@ export type WriteToolInput = Static<typeof writeSchema>;
 /**
  * Pluggable operations for the write tool.
  * Override these to delegate file writing to remote systems (for example SSH).
+ *
+ * Custom operations are responsible for their own symlink safety. The default local operations use
+ * writeFileInPlace(noFollow).
  */
 export interface WriteOperations {
 	/** Write content to a file */

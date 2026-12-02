@@ -12,9 +12,11 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameS
 import { basename, dirname, join } from "node:path";
 import chalk from "chalk";
 import { CONFIG_DIR_NAME, getAgentDir, SITE_URL } from "./config.ts";
+import { FileAuthStorageBackend } from "./core/auth-storage.ts";
 import { migrateKeybindingsConfig } from "./core/keybindings.ts";
 import { SessionLockError, withSessionLockSync } from "./core/session-lock.ts";
-import { PRIVATE_FILE_MODE, workspaceFileMode, writeFileAtomicallySync } from "./utils/atomic-file.ts";
+import { CURRENT_SETTINGS_VERSION } from "./core/settings-schema.ts";
+import { workspaceFileMode, writeFileAtomicallySync } from "./utils/atomic-file.ts";
 import { stripBom } from "./utils/text.ts";
 
 const MIGRATION_GUIDE_URL = `${SITE_URL}/changelog#extensions-migration`;
@@ -31,6 +33,10 @@ export interface MigrationContext {
 export interface MigrationOutcome {
 	/** Providers whose credentials this migration copied into auth.json. */
 	migratedAuthProviders?: string[];
+	/** A backup taken inside `run`, for migrations that must back up under a lock. */
+	backupPath?: string;
+	/** Set when `run` re-checked under its lock and found no work; no marker is written. */
+	skipped?: boolean;
 }
 
 /** One reviewed migration step. Ids are append-only and must never change meaning. */
@@ -91,12 +97,20 @@ function backupFile(target: string): string {
 }
 
 /** Parse a JSON object without quoting user content in errors. */
-function parseObjectFile(path: string): Record<string, unknown> | undefined {
+function parseObjectText(content: string): Record<string, unknown> | undefined {
 	try {
-		const parsed: unknown = JSON.parse(stripBom(readFileSync(path, "utf-8")));
+		const parsed: unknown = JSON.parse(stripBom(content));
 		return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
 			? (parsed as Record<string, unknown>)
 			: undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+function parseObjectFile(path: string): Record<string, unknown> | undefined {
+	try {
+		return parseObjectText(readFileSync(path, "utf-8"));
 	} catch {
 		return undefined;
 	}
@@ -106,23 +120,39 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function readAuthForMerge(authPath: string): Record<string, unknown> | undefined {
-	if (!existsSync(authPath)) return {};
-	return parseObjectFile(authPath);
-}
-
-function writeAuth(authPath: string, auth: Record<string, unknown>): void {
-	writeFileAtomicallySync(authPath, `${JSON.stringify(auth, null, 2)}\n`, {
-		mode: PRIVATE_FILE_MODE,
-		preserveExistingMode: existsSync(authPath),
-		allowMoveAside: false,
-	});
+/** A settings file with a newer schemaVersion belongs to a newer build and is read-only here. */
+function isNewerSettingsFile(settings: Record<string, unknown>): boolean {
+	const version = settings.schemaVersion;
+	return typeof version === "number" && Number.isInteger(version) && version > CURRENT_SETTINGS_VERSION;
 }
 
 function mergeProvider(auth: Record<string, unknown>, provider: string, credential: Record<string, unknown>): boolean {
 	if (auth[provider] !== undefined) return false;
 	auth[provider] = credential;
 	return true;
+}
+
+/**
+ * Merge credentials into auth.json through the W2 AuthStorage backend: exclusive first creation,
+ * the auth lock, and an atomic publish. A concurrent login cannot be overwritten by a rename.
+ */
+function mergeCredentialsIntoAuth(
+	authPath: string,
+	entries: ReadonlyArray<readonly [string, Record<string, unknown>]>,
+): string[] {
+	const backend = new FileAuthStorageBackend(authPath);
+	return backend.withLock((current) => {
+		const auth = current === undefined ? {} : parseObjectText(current);
+		if (!auth) throw new Error("auth.json is not a JSON object; refusing to overwrite it");
+		const providers: string[] = [];
+		for (const [provider, credential] of entries) {
+			if (mergeProvider(auth, provider, credential)) providers.push(provider);
+		}
+		return {
+			result: providers,
+			next: providers.length > 0 ? `${JSON.stringify(auth, null, 2)}\n` : undefined,
+		};
+	});
 }
 
 function oauthMigration(agentDir: string): MigrationDefinition {
@@ -136,14 +166,10 @@ function oauthMigration(agentDir: string): MigrationDefinition {
 		run(target) {
 			const parsed = parseObjectFile(target);
 			if (!parsed) throw new Error("oauth.json is not a JSON object");
-			const auth = readAuthForMerge(authPath);
-			if (!auth) throw new Error("auth.json is not a JSON object; refusing to overwrite it from oauth.json");
-			const providers: string[] = [];
-			for (const [provider, credential] of Object.entries(parsed)) {
-				if (!isPlainObject(credential)) continue;
-				if (mergeProvider(auth, provider, { type: "oauth", ...credential })) providers.push(provider);
-			}
-			if (providers.length > 0) writeAuth(authPath, auth);
+			const entries: Array<readonly [string, Record<string, unknown>]> = Object.entries(parsed)
+				.filter((entry): entry is [string, Record<string, unknown>] => isPlainObject(entry[1]))
+				.map(([provider, credential]) => [provider, { type: "oauth", ...credential }] as const);
+			const providers = entries.length > 0 ? mergeCredentialsIntoAuth(authPath, entries) : [];
 			renameSync(target, `${target}.migrated`);
 			return { migratedAuthProviders: providers };
 		},
@@ -153,36 +179,55 @@ function oauthMigration(agentDir: string): MigrationDefinition {
 function settingsApiKeysMigration(agentDir: string): MigrationDefinition {
 	const settingsPath = join(agentDir, "settings.json");
 	const authPath = join(agentDir, "auth.json");
+	const backupPath = `${settingsPath}.bak-settings-api-keys-to-auth-json-v1`;
 	return {
 		id: "settings-api-keys-to-auth-json-v1",
 		targets: () => [settingsPath],
 		shouldRun(target) {
 			const settings = parseObjectFile(target);
-			return settings !== undefined && isPlainObject(settings.apiKeys) && Object.keys(settings.apiKeys).length > 0;
+			return (
+				settings !== undefined &&
+				!isNewerSettingsFile(settings) &&
+				isPlainObject(settings.apiKeys) &&
+				Object.keys(settings.apiKeys).length > 0
+			);
 		},
-		backup: backupFile,
 		run(target) {
-			const settings = parseObjectFile(target);
-			if (!settings) throw new Error("settings.json is not a JSON object");
-			const apiKeys = settings.apiKeys;
-			if (!isPlainObject(apiKeys)) return;
-			const auth = readAuthForMerge(authPath);
-			if (!auth) {
-				throw new Error("auth.json is not a JSON object; refusing to overwrite it with settings API keys");
-			}
-			const providers: string[] = [];
-			for (const [provider, key] of Object.entries(apiKeys)) {
-				if (typeof key !== "string") continue;
-				if (mergeProvider(auth, provider, { type: "api_key", key })) providers.push(provider);
-			}
-			if (providers.length > 0) writeAuth(authPath, auth);
-			delete settings.apiKeys;
-			writeFileAtomicallySync(target, `${JSON.stringify(settings, null, 2)}\n`, {
-				mode: workspaceFileMode(),
-				preserveExistingMode: true,
-				allowMoveAside: false,
+			let providers: string[] = [];
+			let wrote = false;
+			// The settings lock is the same per-file lock FileSettingsStorage uses. Re-read under it
+			// so a concurrent save or a newer build's write is never overwritten.
+			withSessionLockSync(target, () => {
+				const content = existsSync(target) ? readFileSync(target, "utf-8") : undefined;
+				if (content === undefined) return;
+				const settings = parseObjectText(content);
+				if (!settings) throw new Error("settings.json is not a JSON object");
+				if (isNewerSettingsFile(settings)) return;
+				const apiKeys = settings.apiKeys;
+				if (!isPlainObject(apiKeys) || Object.keys(apiKeys).length === 0) return;
+
+				const stringKeys = Object.entries(apiKeys).filter(
+					(entry): entry is [string, string] => typeof entry[1] === "string",
+				);
+				if (stringKeys.length > 0) {
+					providers = mergeCredentialsIntoAuth(
+						authPath,
+						stringKeys.map(([provider, key]) => [provider, { type: "api_key", key }] as const),
+					);
+				}
+
+				// Back up under the settings lock, before the write. A migration-specific name keeps the
+				// settings manager's own <file>.bak from overwriting the ledger's recorded backup.
+				copyFileSync(target, backupPath);
+				delete settings.apiKeys;
+				writeFileAtomicallySync(target, `${JSON.stringify(settings, null, 2)}\n`, {
+					mode: workspaceFileMode(),
+					preserveExistingMode: true,
+					allowMoveAside: false,
+				});
+				wrote = true;
 			});
-			return { migratedAuthProviders: providers };
+			return wrote ? { migratedAuthProviders: providers, backupPath } : { skipped: true };
 		},
 	};
 }
@@ -457,10 +502,12 @@ export function runMigrations(cwd: string, options: RunMigrationsOptions = {}): 
 						}
 						if (!applies) continue;
 
-						let backupPath: string | null = null;
+						let preRunBackup: string | null = null;
 						try {
-							backupPath = migration.backup?.(target) ?? null;
+							preRunBackup = migration.backup?.(target) ?? null;
 							const outcome = migration.run(target) ?? {};
+							if (outcome.skipped) continue;
+							const backupPath = outcome.backupPath ?? preRunBackup;
 							writeMarker(marker, {
 								version: LEDGER_VERSION,
 								id: migration.id,

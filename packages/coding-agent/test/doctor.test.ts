@@ -61,6 +61,7 @@ describe("doctor report", () => {
 			"install-method",
 			"last-crash",
 			"settings",
+			"settings-quarantine",
 		]);
 		expect(check(report, "node").status).toBe("ok");
 		expect(check(report, "shell").status).toBe("ok");
@@ -70,6 +71,7 @@ describe("doctor report", () => {
 		expect(check(report, "auth").status).toBe("warning");
 		expect(check(report, "last-crash").status).toBe("ok");
 		expect(check(report, "settings").status).toBe("ok");
+		expect(check(report, "settings-quarantine").status).toBe("ok");
 		expect(doctorExitCode(report)).toBe(0);
 	});
 
@@ -92,6 +94,19 @@ describe("doctor report", () => {
 		expect(doctorExitCode(report)).toBe(1);
 		expect(readFileSync(settingsPath, "utf-8")).toBe('{"theme":"dark"');
 		expect(readdirSync(agentDir).filter((name) => name.includes(".broken-"))).toEqual([]);
+	});
+
+	it("reports quarantined settings files without changing them", () => {
+		const { agentDir, projectDir } = createDirectories();
+		const brokenPath = join(agentDir, "settings.json.broken-123");
+		writeFileSync(brokenPath, '{"theme":"dark"');
+
+		const report = collectDoctorReport(baseOptions(agentDir, projectDir));
+
+		expect(check(report, "settings-quarantine").status).toBe("warning");
+		expect(check(report, "settings-quarantine").message).toContain(brokenPath);
+		expect(readFileSync(brokenPath, "utf-8")).toBe('{"theme":"dark"');
+		expect(doctorExitCode(report)).toBe(0);
 	});
 
 	it("reports unknown keys and pruned leaves as warnings without values", () => {
@@ -217,5 +232,40 @@ describe("doctor CLI", () => {
 		const report = JSON.parse(result.stdout) as ReturnType<typeof collectDoctorReport>;
 		expect(report.checks.find((entry) => entry.id === "settings")?.status).toBe("error");
 		expect(existsSync(settingsPath)).toBe(true);
+	});
+
+	it("leaves managed-install staging and Windows quarantine untouched", () => {
+		const { agentDir, projectDir } = createDirectories();
+		const managedRoot = mkdtempSync(join(tmpdir(), "openzen-doctor-managed-"));
+		temporaryDirectories.push(managedRoot);
+		const releaseDir = join(managedRoot, "releases", "1.0.0", "node_modules", "openzen");
+		mkdirSync(releaseDir, { recursive: true });
+		writeFileSync(
+			join(managedRoot, "managed-install.json"),
+			JSON.stringify({ kind: "pi-managed-install", schemaVersion: 1, layout: "releases-v1" }),
+		);
+		const staging = join(managedRoot, "staging", "update-test");
+		mkdirSync(staging, { recursive: true });
+		writeFileSync(join(staging, "marker"), "staging");
+		const quarantine = join(managedRoot, "releases", "1.0.0", "node_modules", ".pi-native-quarantine");
+		mkdirSync(quarantine, { recursive: true });
+		writeFileSync(join(quarantine, "marker"), "quarantine");
+
+		const result = spawnSync(process.execPath, ["--import", sourceResolverUrl, cliPath, "doctor", "--json"], {
+			cwd: projectDir,
+			env: {
+				...process.env,
+				[ENV_AGENT_DIR]: agentDir,
+				OPENZEN_OFFLINE: "1",
+				OPENZEN_MANAGED_INSTALL_ROOT: managedRoot,
+				OPENZEN_PACKAGE_DIR: releaseDir,
+			},
+			encoding: "utf8",
+			timeout: 60_000,
+		});
+
+		expect(result.status).toBe(0);
+		expect(existsSync(join(staging, "marker"))).toBe(true);
+		if (process.platform === "win32") expect(existsSync(join(quarantine, "marker"))).toBe(true);
 	});
 });

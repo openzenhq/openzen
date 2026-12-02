@@ -99,8 +99,8 @@ function joinPath(prefix: string, key: string): string {
 }
 
 /**
- * Walk fixed object schemas and report every key that the schema does not define. Record maps
- * (`patternProperties`) and array contents are user-defined and are not scanned for unknown keys.
+ * Walk fixed object schemas and report every key that the schema does not define. Record-map values
+ * with a fixed object schema are scanned; array contents are user-defined and are not scanned.
  */
 function collectUnknownKeys(
 	schema: unknown,
@@ -108,11 +108,17 @@ function collectUnknownKeys(
 	path: string,
 	issues: SettingsValidationIssue[],
 ): void {
+	if (isPlainObject(schema)) {
+		const record = recordValueSchema(schema);
+		if (record) {
+			for (const [key, child] of Object.entries(value)) {
+				if (isPlainObject(child)) collectUnknownKeys(record, child, joinPath(path, key), issues);
+			}
+			return;
+		}
+	}
 	const shape = objectShape(schema);
 	if (!shape) return;
-	// A record map accepts any key by design; its values are validated separately.
-	if (isPlainObject(shape.patternProperties)) return;
-	if (isPlainObject(shape.additionalProperties)) return;
 	const properties = shape.properties;
 	if (!isPlainObject(properties)) return;
 

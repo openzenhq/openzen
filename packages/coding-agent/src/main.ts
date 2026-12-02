@@ -633,11 +633,6 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 		return;
 	}
 
-	if (process.platform === "win32") {
-		cleanupWindowsSelfUpdateQuarantine(getPackageDir());
-	}
-	cleanupManagedInstall();
-
 	let cwd: string;
 	try {
 		cwd = process.cwd();
@@ -657,6 +652,12 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 		process.exitCode = runDoctorCommand(args.slice(1));
 		return;
 	}
+	// Diagnostic commands must not mutate installation state. These cleanups run only for normal
+	// startup, after the doctor branch above has returned.
+	if (process.platform === "win32") {
+		cleanupWindowsSelfUpdateQuarantine(getPackageDir());
+	}
+	cleanupManagedInstall();
 	const bootstrapSettingsManager = SettingsManager.create(cwd, agentDir, { projectTrusted: false });
 	applyHttpProxySettings(bootstrapSettingsManager.getGlobalSettings().httpProxy);
 	configureHttpDispatcher();

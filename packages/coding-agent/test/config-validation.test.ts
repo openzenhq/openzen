@@ -139,6 +139,25 @@ describe("settings validation", () => {
 		]);
 	});
 
+	it("reports unknown keys inside record-map values without removing them", () => {
+		const result = validateSettingsValues({
+			compaction: {
+				modelOverrides: {
+					"provider/model": { reserveToken: 5, keepRecentTokens: 7 },
+				},
+			},
+		});
+
+		expect(result.settings).toEqual({
+			compaction: { modelOverrides: { "provider/model": { reserveToken: 5, keepRecentTokens: 7 } } },
+		});
+		expect(result.issues).toContainEqual({
+			kind: "unknown-key",
+			path: "compaction.modelOverrides.provider/model.reserveToken",
+		});
+		expect(result.pruned).toEqual([]);
+	});
+
 	it("prunes an invalid array element without shifting the remaining values", () => {
 		const { agentDir, projectDir, settingsPath } = createDirectories();
 		writeFileSync(settingsPath, JSON.stringify({ enabledModels: ["one", 2, "three"] }));

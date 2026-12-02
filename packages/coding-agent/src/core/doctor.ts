@@ -5,7 +5,7 @@
  * credentials out of auth.json. It runs without network access and without a model.
  */
 
-import { accessSync, constants, existsSync, readFileSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { gte, valid } from "semver";
 import { APP_NAME, CONFIG_DIR_NAME, detectInstallMethod, getAgentDir, getPackageJsonPath, VERSION } from "../config.ts";
@@ -272,6 +272,29 @@ function checkSettings(cwd: string, agentDir: string): DoctorCheck {
 	};
 }
 
+/** Report settings files a previous load quarantined, with their recovery path. */
+function checkSettingsQuarantine(cwd: string, agentDir: string): DoctorCheck {
+	const files: string[] = [];
+	for (const directory of [agentDir, join(cwd, CONFIG_DIR_NAME)]) {
+		try {
+			for (const name of readdirSync(directory)) {
+				if (name.startsWith("settings.json.broken-")) files.push(join(directory, name));
+			}
+		} catch {
+			// The directory may not exist yet.
+		}
+	}
+	if (files.length === 0) {
+		return { id: "settings-quarantine", status: "ok", message: "No quarantined settings files." };
+	}
+	return {
+		id: "settings-quarantine",
+		status: "warning",
+		message: `Quarantined settings file(s): ${files.join(", ")}. Review the file and restore it to settings.json when ready.`,
+		details: { count: files.length },
+	};
+}
+
 /** Collect the report without changing anything on disk. */
 export function collectDoctorReport(options: DoctorOptions): DoctorReport {
 	const env = options.env ?? process.env;
@@ -301,6 +324,7 @@ export function collectDoctorReport(options: DoctorOptions): DoctorReport {
 			checkInstallMethod(),
 			checkLastCrash(agentDir),
 			checkSettings(options.cwd, agentDir),
+			checkSettingsQuarantine(options.cwd, agentDir),
 		],
 	};
 }

@@ -14,6 +14,8 @@ import { join, relative } from "node:path";
 import lockfile from "proper-lockfile";
 import { afterEach, describe, expect, it } from "vitest";
 import { ENV_AGENT_DIR } from "../src/config.ts";
+import { SettingsManager } from "../src/core/settings-manager.ts";
+import { CURRENT_SETTINGS_VERSION } from "../src/core/settings-schema.ts";
 import { type MigrationDefinition, runMigrations } from "../src/migrations.ts";
 
 const temporaryDirectories: string[] = [];
@@ -225,6 +227,109 @@ describe("startup migration ledger", () => {
 		const second = runMigrations(cwd, { agentDir });
 		expect(second.migratedAuthProviders).toEqual([]);
 		expect(snapshot(agentDir)).toEqual(afterFirst);
+	});
+
+	it("does not rewrite a settings file with a newer schemaVersion", () => {
+		const { agentDir, cwd } = createAgentDir();
+		const settingsPath = join(agentDir, "settings.json");
+		const original = `${JSON.stringify(
+			{ schemaVersion: CURRENT_SETTINGS_VERSION + 1, apiKeys: { openai: "test-key" }, theme: "future" },
+			null,
+			2,
+		)}\n`;
+		writeFileSync(settingsPath, original);
+
+		const result = runMigrations(cwd, { agentDir });
+
+		expect(readFileSync(settingsPath, "utf-8")).toBe(original);
+		expect(existsSync(join(agentDir, "auth.json"))).toBe(false);
+		expect(result.applied).toEqual([]);
+		expect(markerFiles(agentDir)).toEqual([]);
+	});
+
+	it("waits for the settings lock instead of writing through it", () => {
+		const { agentDir, cwd } = createAgentDir();
+		const settingsPath = join(agentDir, "settings.json");
+		const original = `${JSON.stringify({ apiKeys: { openai: "test-key" }, theme: "dark" }, null, 2)}\n`;
+		writeFileSync(settingsPath, original);
+		const release = lockfile.lockSync(settingsPath, { realpath: false });
+		try {
+			const result = runMigrations(cwd, { agentDir });
+			expect(result.applied).toEqual([]);
+			expect(result.warnings.join("\n")).toMatch(/lock/i);
+			expect(readFileSync(settingsPath, "utf-8")).toBe(original);
+			expect(existsSync(join(agentDir, "auth.json"))).toBe(false);
+			expect(markerFiles(agentDir)).toEqual([]);
+		} finally {
+			release();
+		}
+	});
+
+	it("does not overwrite auth while another process holds its lock", () => {
+		const { agentDir, cwd } = createAgentDir();
+		const settingsPath = join(agentDir, "settings.json");
+		const authPath = join(agentDir, "auth.json");
+		const originalSettings = `${JSON.stringify({ apiKeys: { openai: "test-key" }, theme: "dark" }, null, 2)}\n`;
+		const originalAuth = `${JSON.stringify({ anthropic: { type: "api_key", key: "existing" } }, null, 2)}\n`;
+		writeFileSync(settingsPath, originalSettings);
+		writeFileSync(authPath, originalAuth);
+		const release = lockfile.lockSync(authPath, { realpath: false });
+		try {
+			const result = runMigrations(cwd, { agentDir });
+			expect(result.applied).toEqual([]);
+			expect(result.warnings.join("\n")).toMatch(/lock/i);
+			expect(readFileSync(authPath, "utf-8")).toBe(originalAuth);
+			expect(readFileSync(settingsPath, "utf-8")).toBe(originalSettings);
+			expect(markerFiles(agentDir)).toEqual([]);
+		} finally {
+			release();
+		}
+	});
+
+	it("keeps the ledger backup after the settings manager migrates the envelope", () => {
+		const { agentDir, cwd } = createAgentDir();
+		const settingsPath = join(agentDir, "settings.json");
+		const original = `${JSON.stringify({ apiKeys: { openai: "test-key" }, theme: "dark" }, null, 2)}\n`;
+		writeFileSync(settingsPath, original);
+
+		runMigrations(cwd, { agentDir });
+		const markers = markerFiles(agentDir);
+		expect(markers).toHaveLength(1);
+		const marker = JSON.parse(readFileSync(join(agentDir, "migrations", markers[0]), "utf-8")) as {
+			backupPath: string | null;
+		};
+		if (!marker.backupPath) throw new Error("expected a recorded backup");
+		expect(marker.backupPath).not.toBe(`${settingsPath}.bak`);
+		expect(readFileSync(marker.backupPath, "utf-8")).toBe(original);
+
+		SettingsManager.create(cwd, agentDir);
+
+		expect(readFileSync(marker.backupPath, "utf-8")).toBe(original);
+		expect(existsSync(`${settingsPath}.bak`)).toBe(true);
+	});
+
+	it("migrates apiKeys from a current-version settings file and preserves the version", () => {
+		const { agentDir, cwd } = createAgentDir();
+		const settingsPath = join(agentDir, "settings.json");
+		writeFileSync(
+			settingsPath,
+			`${JSON.stringify(
+				{ schemaVersion: CURRENT_SETTINGS_VERSION, apiKeys: { openai: "test-key" }, theme: "dark" },
+				null,
+				2,
+			)}\n`,
+		);
+
+		const result = runMigrations(cwd, { agentDir });
+
+		expect(result.applied).toContain(`settings-api-keys-to-auth-json-v1:${settingsPath}`);
+		expect(JSON.parse(readFileSync(settingsPath, "utf-8"))).toEqual({
+			schemaVersion: CURRENT_SETTINGS_VERSION,
+			theme: "dark",
+		});
+		expect(JSON.parse(readFileSync(join(agentDir, "auth.json"), "utf-8"))).toEqual({
+			openai: { type: "api_key", key: "test-key" },
+		});
 	});
 
 	it("keeps the legacy migrateAuthToAuthJson entry point working", () => {
