@@ -181,6 +181,18 @@ describe("approval modes and read boundary", () => {
 		expect(prompt.requests).toHaveLength(0);
 	});
 
+	it("lets a process override win over settings in headless mode", async () => {
+		const settingsManager = SettingsManager.inMemory({ approvalMode: "always-ask" });
+		settingsManager.setApprovalModeOverride("yolo");
+		const headless = gate({ settings: settingsManager });
+		const target = entries();
+
+		expect(
+			await headless.authorize(target.write, "write-1", { path: "inside.txt", content: "x" }, undefined),
+		).toBeUndefined();
+		expect(await headless.authorize(target.bash, "exec-1", { command: "git status" }, undefined)).toBeUndefined();
+	});
+
 	it("denies instead of prompting when approval support is not declared", async () => {
 		const prompt = new Prompt("once");
 		prompt.available = false;

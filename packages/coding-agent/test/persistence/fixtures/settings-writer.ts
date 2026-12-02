@@ -3,6 +3,7 @@
 // `node --import source-resolver.ts settings-writer.ts <projectDir> <agentDir> <field> <value> <barrierDir>`.
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isApprovalMode } from "../../../src/core/approval-mode.ts";
 import { SettingsManager } from "../../../src/core/settings-manager.ts";
 
 const [projectDir, agentDir, field, value, barrierDir] = process.argv.slice(2);
@@ -24,6 +25,9 @@ if (field === "theme") {
 	manager.setTheme(value);
 } else if (field === "defaultModel") {
 	manager.setDefaultModel(value);
+} else if (field === "approvalMode") {
+	if (!isApprovalMode(value)) throw new Error(`invalid approval mode: ${value}`);
+	await manager.setApprovalMode(value);
 } else {
 	throw new Error(`unsupported field: ${field}`);
 }

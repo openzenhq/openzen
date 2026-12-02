@@ -1,5 +1,5 @@
-import { describe, expect, test } from "vitest";
-import { normalizeSessionName, parseArgs } from "../src/cli/args.ts";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { normalizeSessionName, parseArgs, printHelp } from "../src/cli/args.ts";
 
 describe("parseArgs", () => {
 	describe("--version flag", () => {
@@ -395,6 +395,71 @@ describe("parseArgs", () => {
 		});
 	});
 
+	describe("--approval-mode flag", () => {
+		test.each(["always-ask", "write", "yolo"] as const)("parses %s", (mode) => {
+			const result = parseArgs(["--approval-mode", mode]);
+			expect(result.approvalMode).toBe(mode);
+			expect(result.diagnostics).toEqual([]);
+		});
+
+		test("rejects an invalid mode", () => {
+			const result = parseArgs(["--approval-mode", "sometimes"]);
+			expect(result.approvalMode).toBeUndefined();
+			expect(result.diagnostics).toEqual([
+				{
+					type: "error",
+					message: 'Invalid approval mode "sometimes". Valid values: always-ask, write, yolo',
+				},
+			]);
+		});
+
+		test("requires a mode", () => {
+			const result = parseArgs(["--approval-mode"]);
+			expect(result.diagnostics).toEqual([
+				{ type: "error", message: "--approval-mode requires always-ask, write, or yolo" },
+			]);
+		});
+
+		test("accepts the equals form", () => {
+			const result = parseArgs(["--approval-mode=write"]);
+			expect(result.approvalMode).toBe("write");
+			expect(result.unknownFlags.has("approval-mode")).toBe(false);
+		});
+
+		test("rejects --auto-approve", () => {
+			const result = parseArgs(["--auto-approve"]);
+			expect(result.approvalMode).toBeUndefined();
+			expect(result.unknownFlags.has("auto-approve")).toBe(false);
+			expect(result.diagnostics).toEqual([
+				{
+					type: "error",
+					message: "--auto-approve is not supported; use --approval-mode yolo explicitly",
+				},
+			]);
+		});
+
+		test("rejects --auto-approve=value instead of treating it as an extension flag", () => {
+			const result = parseArgs(["--auto-approve=true"]);
+			expect(result.unknownFlags.has("auto-approve")).toBe(false);
+			expect(result.diagnostics).toEqual([
+				{
+					type: "error",
+					message: "--auto-approve is not supported; use --approval-mode yolo explicitly",
+				},
+			]);
+		});
+
+		test("is preserved in the terminal resume command", () => {
+			const result = parseArgs(["--approval-mode", "write"]);
+			expect(result.resumeFlags).toEqual(["--approval-mode", "write"]);
+		});
+
+		test("is preserved in the terminal resume command in equals form", () => {
+			const result = parseArgs(["--approval-mode=write"]);
+			expect(result.resumeFlags).toEqual(["--approval-mode=write"]);
+		});
+	});
+
 	describe("--verbose flag", () => {
 		test("parses --verbose flag", () => {
 			const result = parseArgs(["--verbose"]);
@@ -567,6 +632,20 @@ describe("parseArgs", () => {
 			expect(result.fileArgs).toEqual(["prompt.md"]);
 			expect(result.messages).toEqual(["Do the task"]);
 		});
+	});
+});
+
+describe("printHelp", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	test("documents --approval-mode", () => {
+		const log = vi.spyOn(console, "log").mockImplementation(() => {});
+		printHelp();
+		const output = log.mock.calls.flat().join("\n");
+		expect(output).toContain("--approval-mode <mode>");
+		expect(output).toContain("always-ask, write, or yolo");
 	});
 });
 

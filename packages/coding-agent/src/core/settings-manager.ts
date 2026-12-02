@@ -8,6 +8,7 @@ import { isDeepStrictEqual } from "util";
 import { CONFIG_DIR_NAME, getAgentDir } from "../config.ts";
 import { workspaceFileMode, writeFileAtomicallySync } from "../utils/atomic-file.ts";
 import { normalizePath, resolvePath } from "../utils/paths.ts";
+import { APPROVAL_MODES, type ApprovalMode, type ApprovalModeState, isApprovalMode } from "./approval-mode.ts";
 import {
 	formatSettingsIssue,
 	type ParsedSettingsFile,
@@ -19,7 +20,6 @@ import { DEFAULT_HTTP_IDLE_TIMEOUT_MS, parseHttpIdleTimeoutMs } from "./http-dis
 import { withSessionLockSync } from "./session-lock.ts";
 import { SETTINGS_DEFAULTS } from "./settings-defaults.ts";
 import {
-	type ApprovalMode,
 	type ApprovalRule,
 	type CacheWarmingMode,
 	type CompactionModelOverride,
@@ -216,6 +216,22 @@ export interface SettingsWarning {
 	message: string;
 }
 
+/** Whether the global settings layer can currently persist a change. */
+export interface ApprovalModeWriteStatus {
+	writable: boolean;
+	reason?: string;
+}
+
+/** Result of a mode change after the settings write queue has settled. */
+export type ApprovalModeSaveResult =
+	| { kind: "saved"; state: ApprovalModeState }
+	| {
+			kind: "unsaved";
+			state: ApprovalModeState;
+			diskMode?: ApprovalMode;
+			error: Error;
+	  };
+
 type SettingsPaths = Partial<Record<SettingsScope, string>>;
 
 function toSettingsError(scope: SettingsScope, error: unknown, path?: string): SettingsError {
@@ -383,6 +399,10 @@ export class SettingsManager {
 	private loadedProjectSettings: Settings;
 	private globalGeneration: FileGeneration | undefined;
 	private projectGeneration: FileGeneration | undefined;
+	/** CLI approval mode from `--approval-mode`. Never persisted or cleared by reload. */
+	private cliApprovalModeOverride: ApprovalMode | undefined;
+	/** Process-only mode that could not be saved, or a programmatic SDK/test override. */
+	private sessionApprovalModeOverride: ApprovalMode | undefined;
 
 	private constructor(
 		storage: SettingsStorage,
@@ -765,6 +785,11 @@ export class SettingsManager {
 		return this.projectTrusted;
 	}
 
+	/** Path of a settings layer, as used by the loader and by diagnostics. */
+	getSettingsPath(scope: SettingsScope): string | undefined {
+		return this.settingsPaths[scope];
+	}
+
 	/**
 	 * Whether any settings layer failed to parse during the last load. The approval gate treats
 	 * this as a setup failure: a ruleset that could not be read is not a ruleset that allows.
@@ -773,10 +798,120 @@ export class SettingsManager {
 		return this.globalSettingsLoadFailed || this.projectSettingsLoadFailed;
 	}
 
+	/** Effective approval mode and the layer that supplied it. */
+	getApprovalModeState(): ApprovalModeState {
+		if (this.cliApprovalModeOverride !== undefined) {
+			return { mode: this.cliApprovalModeOverride, source: "cli" };
+		}
+		const projectMode = this.projectSettings.approvalMode;
+		if (isApprovalMode(projectMode)) {
+			return { mode: projectMode, source: "project" };
+		}
+		if (this.sessionApprovalModeOverride !== undefined) {
+			return { mode: this.sessionApprovalModeOverride, source: "session" };
+		}
+		const globalMode = this.globalSettings.approvalMode;
+		if (isApprovalMode(globalMode)) {
+			return { mode: globalMode, source: "global" };
+		}
+		return { mode: SETTINGS_DEFAULTS.approvalMode, source: "default" };
+	}
+
 	/** Effective approval mode. Unknown values fall back to the safe default. */
 	getApprovalMode(): ApprovalMode {
-		const mode = this.settings.approvalMode;
-		return mode === "write" || mode === "yolo" ? mode : "always-ask";
+		return this.getApprovalModeState().mode;
+	}
+
+	/** Whether `/approval` can persist to the global settings layer. */
+	getApprovalModeWriteStatus(): ApprovalModeWriteStatus {
+		const path = this.settingsPaths.global ?? this.storage.pathFor?.("global") ?? "global settings";
+		if (this.globalSettingsReadOnly) {
+			return { writable: false, reason: `Settings file ${path} is read-only` };
+		}
+		if (this.globalSettingsLoadError) {
+			return { writable: false, reason: `Settings file ${path} failed to load` };
+		}
+		return { writable: true };
+	}
+
+	/**
+	 * Apply an approval mode to this process and wait for the global settings write to settle.
+	 * A project layer or process override can still win. The result is `saved` only when the
+	 * on-disk global value matches the requested mode; a conflict or write failure is `unsaved`
+	 * and reports the effective process state plus the on-disk mode.
+	 */
+	async setApprovalMode(mode: ApprovalMode): Promise<ApprovalModeSaveResult> {
+		if (!isApprovalMode(mode)) {
+			throw new Error(`Invalid approval mode "${String(mode)}". Valid values: ${APPROVAL_MODES.join(", ")}`);
+		}
+		const errorStart = this.errors.length;
+		const hasCliOverride = this.cliApprovalModeOverride !== undefined;
+		const hasProjectMode = isApprovalMode(this.projectSettings.approvalMode);
+		this.globalSettings.approvalMode = mode;
+		this.markModified("approvalMode");
+		this.save();
+		await this.flush();
+
+		let diskMode: ApprovalMode | undefined;
+		let diskReadError: Error | undefined;
+		try {
+			diskMode = this.readGlobalApprovalModeFromDisk();
+		} catch (error) {
+			diskReadError = error instanceof Error ? error : new Error(String(error));
+		}
+		if (diskMode === mode) {
+			this.sessionApprovalModeOverride = undefined;
+			return { kind: "saved", state: this.getApprovalModeState() };
+		}
+
+		// The global layer did not accept the value. Restore it to what is actually on disk so a
+		// later unrelated save cannot silently persist the failed choice, then expose the selected
+		// mode as a session override when no higher-priority layer owns the decision.
+		if (diskMode === undefined) {
+			delete this.globalSettings.approvalMode;
+		} else {
+			this.globalSettings.approvalMode = diskMode;
+		}
+		this.settings = deepMergeSettings(this.globalSettings, this.projectSettings);
+		if (!hasCliOverride && !hasProjectMode) {
+			this.sessionApprovalModeOverride = mode;
+		}
+
+		const writeStatus = this.getApprovalModeWriteStatus();
+		const recordedError = this.errors.slice(errorStart).findLast((entry) => entry.scope === "global")?.error;
+		const error =
+			recordedError ??
+			(writeStatus.reason === undefined ? undefined : new Error(writeStatus.reason)) ??
+			diskReadError ??
+			new Error("approval mode was not written to disk");
+		return {
+			kind: "unsaved",
+			state: this.getApprovalModeState(),
+			...(diskMode === undefined ? {} : { diskMode }),
+			error,
+		};
+	}
+
+	/** Read the persisted global mode without creating, migrating or rewriting the file. */
+	private readGlobalApprovalModeFromDisk(): ApprovalMode | undefined {
+		let mode: ApprovalMode | undefined;
+		this.storage.withLock("global", (current) => {
+			if (current === undefined) return undefined;
+			const parsed = parseSettingsFile(current);
+			const validation = validateSettingsValues(parsed.settings);
+			const persisted = validation.settings.approvalMode;
+			if (isApprovalMode(persisted)) mode = persisted;
+			return undefined;
+		});
+		return mode;
+	}
+
+	/** Apply a CLI mode override such as `--approval-mode`. */
+	setApprovalModeOverride(mode: ApprovalMode): void {
+		if (!isApprovalMode(mode)) {
+			throw new Error(`Invalid approval mode "${String(mode)}". Valid values: ${APPROVAL_MODES.join(", ")}`);
+		}
+		this.cliApprovalModeOverride = mode;
 	}
 
 	/** Effective approval rules, with project rules merged over global rules. */
@@ -887,6 +1022,14 @@ export class SettingsManager {
 
 	/** Apply additional overrides on top of current settings */
 	applyOverrides(overrides: Partial<Settings>): void {
+		if (overrides.approvalMode !== undefined) {
+			if (!isApprovalMode(overrides.approvalMode)) {
+				throw new Error(
+					`Invalid approval mode "${String(overrides.approvalMode)}". Valid values: ${APPROVAL_MODES.join(", ")}`,
+				);
+			}
+			this.sessionApprovalModeOverride = overrides.approvalMode;
+		}
 		this.settings = deepMergeSettings(this.settings, overrides);
 	}
 

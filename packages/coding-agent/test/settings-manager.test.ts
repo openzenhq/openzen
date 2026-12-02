@@ -743,6 +743,187 @@ describe("SettingsManager", () => {
 		});
 	});
 
+	describe("approval mode", () => {
+		it("defaults to always-ask with a default source", () => {
+			const manager = SettingsManager.create(projectDir, agentDir);
+
+			expect(manager.getApprovalMode()).toBe("always-ask");
+			expect(manager.getApprovalModeState()).toEqual({ mode: "always-ask", source: "default" });
+			expect(manager.getApprovalModeWriteStatus()).toEqual({ writable: true });
+		});
+
+		it("persists a global mode and updates the effective mode immediately", async () => {
+			const manager = SettingsManager.create(projectDir, agentDir);
+
+			expect(await manager.setApprovalMode("write")).toEqual({
+				kind: "saved",
+				state: { mode: "write", source: "global" },
+			});
+			expect(manager.getApprovalMode()).toBe("write");
+			expect(manager.getApprovalModeState()).toEqual({ mode: "write", source: "global" });
+
+			const saved = JSON.parse(readFileSync(join(agentDir, "settings.json"), "utf-8"));
+			expect(saved.approvalMode).toBe("write");
+			expect(SettingsManager.create(projectDir, agentDir).getApprovalModeState()).toEqual({
+				mode: "write",
+				source: "global",
+			});
+		});
+
+		it("rejects an invalid mode without writing settings", async () => {
+			const manager = SettingsManager.create(projectDir, agentDir);
+
+			await expect(manager.setApprovalMode("sometimes" as never)).rejects.toThrow(
+				'Invalid approval mode "sometimes". Valid values: always-ask, write, yolo',
+			);
+			expect(existsSync(join(agentDir, "settings.json"))).toBe(false);
+			expect(manager.getApprovalModeState()).toEqual({ mode: "always-ask", source: "default" });
+		});
+
+		it("reports a newer read-only global file as unsaved while applying to this process", async () => {
+			const settingsPath = join(agentDir, "settings.json");
+			const content = JSON.stringify({ schemaVersion: CURRENT_SETTINGS_VERSION + 1, approvalMode: "write" });
+			writeFileSync(settingsPath, content);
+			const manager = SettingsManager.create(projectDir, agentDir);
+
+			expect(manager.getApprovalModeState()).toEqual({ mode: "write", source: "global" });
+			expect(manager.getApprovalModeWriteStatus()).toMatchObject({ writable: false });
+			expect(manager.getApprovalModeWriteStatus().reason).toContain("read-only");
+			const result = await manager.setApprovalMode("yolo");
+
+			expect(result).toMatchObject({
+				kind: "unsaved",
+				state: { mode: "yolo", source: "session" },
+				diskMode: "write",
+			});
+			expect(result.kind === "unsaved" ? result.error.message : "").toContain("read-only");
+			expect(readFileSync(settingsPath, "utf-8")).toBe(content);
+			expect(manager.getApprovalModeState()).toEqual({ mode: "yolo", source: "session" });
+			expect(manager.getGlobalSettings().approvalMode).toBe("write");
+		});
+
+		it("does not claim success when an external write wins the race", async () => {
+			const settingsPath = join(agentDir, "settings.json");
+			const manager = SettingsManager.create(projectDir, agentDir);
+
+			const pending = manager.setApprovalMode("write");
+			writeFileSync(settingsPath, JSON.stringify({ approvalMode: "yolo" }));
+			const result = await pending;
+
+			expect(result).toMatchObject({
+				kind: "unsaved",
+				state: { mode: "write", source: "session" },
+				diskMode: "yolo",
+			});
+			expect(result.kind === "unsaved" ? result.error.message : "").toContain("approvalMode");
+			expect(JSON.parse(readFileSync(settingsPath, "utf-8")).approvalMode).toBe("yolo");
+			expect(manager.getApprovalModeState()).toEqual({ mode: "write", source: "session" });
+			expect(manager.getGlobalSettings().approvalMode).toBe("yolo");
+		});
+
+		it("reports an atomic write failure as unsaved", async () => {
+			const settingsPath = join(agentDir, "settings.json");
+			const manager = SettingsManager.create(projectDir, agentDir);
+			renameFailure.enabled = true;
+
+			const result = await manager.setApprovalMode("write");
+
+			expect(result).toMatchObject({
+				kind: "unsaved",
+				state: { mode: "write", source: "session" },
+			});
+			expect(result.kind === "unsaved" ? result.error.message : "").toMatch(/EPERM|rename/);
+			expect(existsSync(settingsPath)).toBe(false);
+			expect(manager.getApprovalModeState()).toEqual({ mode: "write", source: "session" });
+		});
+
+		it("uses a session source for applyOverrides and clears it after a saved change", async () => {
+			const manager = SettingsManager.create(projectDir, agentDir);
+			manager.applyOverrides({ approvalMode: "yolo" });
+
+			expect(manager.getApprovalModeState()).toEqual({ mode: "yolo", source: "session" });
+			expect(await manager.setApprovalMode("write")).toEqual({
+				kind: "saved",
+				state: { mode: "write", source: "global" },
+			});
+			expect(manager.getApprovalModeState()).toEqual({ mode: "write", source: "global" });
+		});
+
+		it("keeps a CLI source when an unsaved change loses to the CLI override", async () => {
+			const settingsPath = join(agentDir, "settings.json");
+			writeFileSync(
+				settingsPath,
+				JSON.stringify({ schemaVersion: CURRENT_SETTINGS_VERSION + 1, approvalMode: "yolo" }),
+			);
+			const manager = SettingsManager.create(projectDir, agentDir);
+			manager.setApprovalModeOverride("always-ask");
+
+			const result = await manager.setApprovalMode("write");
+
+			expect(result).toMatchObject({
+				kind: "unsaved",
+				state: { mode: "always-ask", source: "cli" },
+				diskMode: "yolo",
+			});
+			expect(manager.getApprovalModeState()).toEqual({ mode: "always-ask", source: "cli" });
+			expect(manager.getGlobalSettings().approvalMode).toBe("yolo");
+		});
+
+		it("keeps a project source when an unsaved change loses to project settings", async () => {
+			writeFileSync(
+				join(agentDir, "settings.json"),
+				JSON.stringify({ schemaVersion: CURRENT_SETTINGS_VERSION + 1, approvalMode: "write" }),
+			);
+			writeFileSync(join(projectDir, ".openzen", "settings.json"), JSON.stringify({ approvalMode: "yolo" }));
+			const manager = SettingsManager.create(projectDir, agentDir, { projectTrusted: true });
+
+			const result = await manager.setApprovalMode("always-ask");
+
+			expect(result).toMatchObject({
+				kind: "unsaved",
+				state: { mode: "yolo", source: "project" },
+				diskMode: "write",
+			});
+			expect(manager.getApprovalModeState()).toEqual({ mode: "yolo", source: "project" });
+		});
+
+		it("keeps a project layer effective while writing the requested global value", async () => {
+			writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ approvalMode: "write" }));
+			writeFileSync(join(projectDir, ".openzen", "settings.json"), JSON.stringify({ approvalMode: "yolo" }));
+			const manager = SettingsManager.create(projectDir, agentDir, { projectTrusted: true });
+
+			expect(manager.getApprovalModeState()).toEqual({ mode: "yolo", source: "project" });
+			expect(await manager.setApprovalMode("always-ask")).toEqual({
+				kind: "saved",
+				state: { mode: "yolo", source: "project" },
+			});
+
+			const saved = JSON.parse(readFileSync(join(agentDir, "settings.json"), "utf-8"));
+			expect(saved.approvalMode).toBe("always-ask");
+			expect(manager.getApprovalModeState()).toEqual({ mode: "yolo", source: "project" });
+		});
+
+		it("keeps a process override above project and global settings", () => {
+			writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ approvalMode: "yolo" }));
+			writeFileSync(join(projectDir, ".openzen", "settings.json"), JSON.stringify({ approvalMode: "write" }));
+			const manager = SettingsManager.create(projectDir, agentDir, { projectTrusted: true });
+
+			manager.setApprovalModeOverride("always-ask");
+
+			expect(manager.getApprovalModeState()).toEqual({ mode: "always-ask", source: "cli" });
+		});
+
+		it("keeps a process override across reload", async () => {
+			const manager = SettingsManager.create(projectDir, agentDir);
+			manager.setApprovalModeOverride("always-ask");
+
+			writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ approvalMode: "yolo" }));
+			await manager.reload();
+
+			expect(manager.getApprovalModeState()).toEqual({ mode: "always-ask", source: "cli" });
+		});
+	});
+
 	describe("cacheWarming", () => {
 		it("defaults to idle and ignores project settings", () => {
 			expect(SettingsManager.create(projectDir, agentDir).getCacheWarmingMode()).toBe("idle");

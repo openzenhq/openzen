@@ -1,8 +1,12 @@
-import { visibleWidth } from "@openzenhq/pi-tui";
+import { sep } from "node:path";
+import { Container, Text, visibleWidth } from "@openzenhq/pi-tui";
 import { beforeAll, describe, expect, it } from "vitest";
+import { VirtualTerminal } from "../../tui/test/virtual-terminal.ts";
 import type { AgentSession } from "../src/core/agent-session.ts";
 import type { ReadonlyFooterDataProvider } from "../src/core/footer-data-provider.ts";
+import { createChatViewport } from "../src/modes/interactive/chat-viewport.ts";
 import { FooterComponent, formatCwdForFooter } from "../src/modes/interactive/components/footer.ts";
+import { createInteractiveTui } from "../src/modes/interactive/interactive-mode.ts";
 import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 import { stripAnsi } from "../src/utils/ansi.ts";
 
@@ -113,13 +117,80 @@ describe("formatCwdForFooter", () => {
 
 	it("abbreviates the home directory and descendants", () => {
 		expect(formatCwdForFooter("/home/user", "/home/user")).toBe("~");
-		expect(formatCwdForFooter("/home/user/project", "/home/user")).toBe("~/project");
+		expect(formatCwdForFooter("/home/user/project", "/home/user")).toBe(`~${sep}project`);
 	});
 });
 
 describe("FooterComponent width handling", () => {
 	beforeAll(() => {
 		initTheme(undefined, false);
+	});
+
+	it("hides the default approval mode at 80 columns and shows it when space allows", () => {
+		const session = createSession({ sessionName: "" });
+		const footer = new FooterComponent(session, createFooterData(1));
+		footer.setApprovalMode({ mode: "always-ask", source: "default" });
+
+		expect(stripAnsi(footer.render(80).join("\n"))).not.toContain("approval:");
+		expect(stripAnsi(footer.render(120).join("\n"))).toContain("approval: always-ask");
+	});
+
+	it("updates the approval segment when the mode changes", () => {
+		const footer = new FooterComponent(createSession({ sessionName: "" }), createFooterData(1));
+
+		footer.setApprovalMode({ mode: "always-ask", source: "default" });
+		expect(stripAnsi(footer.render(120).join("\n"))).toContain("approval: always-ask");
+
+		footer.setApprovalMode({ mode: "write", source: "global" });
+		let output = stripAnsi(footer.render(120).join("\n"));
+		expect(output).toContain("approval: write");
+		expect(output).not.toContain("approval: always-ask");
+
+		footer.setApprovalMode({ mode: "always-ask", source: "default" });
+		output = stripAnsi(footer.render(120).join("\n"));
+		expect(output).toContain("approval: always-ask");
+	});
+
+	it("shows a non-default approval mode at 80 columns without exceeding the width", () => {
+		const session = createSession({ sessionName: "" });
+		const footer = new FooterComponent(session, createFooterData(1));
+		footer.setApprovalMode({ mode: "write", source: "global" });
+
+		const lines = footer.render(80);
+		expect(stripAnsi(lines.join("\n"))).toContain("approval: write");
+		for (const line of lines) {
+			expect(visibleWidth(line)).toBeLessThanOrEqual(80);
+		}
+	});
+
+	it("keeps the 80x24 composer visible beside the approval segment", async () => {
+		const terminal = new VirtualTerminal(80, 24);
+		const ui = createInteractiveTui({
+			tuiMode: "fullscreen",
+			showHardwareCursor: false,
+			logDirectory: "/tmp",
+			terminal,
+		});
+		const footer = new FooterComponent(createSession({ sessionName: "" }), createFooterData(1));
+		footer.setApprovalMode({ mode: "write", source: "global" });
+		const viewport = createChatViewport({
+			document: new Text("transcript", 0, 0),
+			pendingMessages: new Container(),
+			status: new Container(),
+			editor: new Text("COMPOSER", 0, 0),
+			footer,
+		});
+		ui.setLayoutRoot(viewport.root);
+
+		ui.start();
+		try {
+			await terminal.waitForRender();
+			const screen = terminal.getViewport().join("\n");
+			expect(screen).toContain("COMPOSER");
+			expect(screen).toContain("approval: write");
+		} finally {
+			ui.stop();
+		}
 	});
 
 	it("keeps all lines within width for wide session names", () => {

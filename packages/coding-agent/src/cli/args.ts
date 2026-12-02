@@ -5,6 +5,7 @@
 import type { ThinkingLevel } from "@openzenhq/pi-agent-core";
 import chalk from "chalk";
 import { APP_NAME, CONFIG_DIR_NAME, ENV_AGENT_DIR, ENV_SESSION_DIR } from "../config.ts";
+import { APPROVAL_MODES, type ApprovalMode, formatApprovalModeChoices, isApprovalMode } from "../core/approval-mode.ts";
 import type { ExtensionFlag } from "../core/extensions/types.ts";
 import { getToolListError, type TuiMode } from "../core/settings-manager.ts";
 
@@ -49,6 +50,7 @@ export interface Args {
 	listModels?: string | true;
 	offline?: boolean;
 	tuiMode?: TuiMode;
+	approvalMode?: ApprovalMode;
 	verbose?: boolean;
 	projectTrustOverride?: boolean;
 	messages: string[];
@@ -108,6 +110,7 @@ const RESUME_FLAGS = new Set([
 	"-a",
 	"--no-approve",
 	"-na",
+	"--approval-mode",
 	"--models",
 ]);
 
@@ -280,6 +283,31 @@ export function parseArgs(args: string[]): Args {
 					message: `Invalid TUI mode "${mode}". Valid values: regular, fullscreen`,
 				});
 			}
+		} else if (arg === "--approval-mode" || arg.startsWith("--approval-mode=")) {
+			const equalsIndex = arg.indexOf("=");
+			const attached = equalsIndex !== -1;
+			const mode = attached ? arg.slice(equalsIndex + 1) : args[i + 1];
+			if (mode === undefined || mode === "" || (!attached && mode.startsWith("-"))) {
+				result.diagnostics.push({
+					type: "error",
+					message: `--approval-mode requires ${formatApprovalModeChoices()}`,
+				});
+			} else {
+				if (!attached) i++;
+				if (isApprovalMode(mode)) {
+					result.approvalMode = mode;
+				} else {
+					result.diagnostics.push({
+						type: "error",
+						message: `Invalid approval mode "${mode}". Valid values: ${APPROVAL_MODES.join(", ")}`,
+					});
+				}
+			}
+		} else if (arg === "--auto-approve" || arg.startsWith("--auto-approve=")) {
+			result.diagnostics.push({
+				type: "error",
+				message: "--auto-approve is not supported; use --approval-mode yolo explicitly",
+			});
 		} else if (arg === "--verbose") {
 			result.verbose = true;
 		} else if (arg === "--approve" || arg === "-a") {
@@ -312,7 +340,7 @@ export function parseArgs(args: string[]): Args {
 
 		// As typed, with the value the branch above consumed: a terminal compares the resume command with pi's
 		// command line, so `-t read` must stay `-t read` and `./ext.ts` must stay relative (Rex does).
-		if (RESUME_FLAGS.has(arg)) {
+		if (RESUME_FLAGS.has(arg) || arg.startsWith("--approval-mode=")) {
 			result.resumeFlags.push(...args.slice(flagStart, i + 1));
 		}
 	}
@@ -390,6 +418,7 @@ ${chalk.bold("Options:")}
   --list-models [search]         List available models (with optional fuzzy search)
   --verbose                      Force verbose startup (overrides quietStartup setting)
   --tui-mode <mode>              TUI mode: fullscreen (default) or regular
+  --approval-mode <mode>         Approval mode for this process: ${formatApprovalModeChoices()}
   --approve, -a                  Trust project-local files for this run
   --no-approve, -na              Ignore project-local files for this run
   --offline                      Disable startup network operations (same as ${APP_NAME.toUpperCase()}_OFFLINE=1)

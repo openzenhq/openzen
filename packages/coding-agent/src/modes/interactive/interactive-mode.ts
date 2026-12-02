@@ -73,6 +73,7 @@ import { type AgentSession, type AgentSessionEvent, parseSkillBlocks } from "../
 import { type AgentSessionRuntime, SessionImportFileNotFoundError } from "../../core/agent-session-runtime.ts";
 import type { AgentSessionRuntimeDiagnostic } from "../../core/agent-session-services.ts";
 import type { ApprovalChoice, ApprovalPrompt } from "../../core/approval.ts";
+import { type ApprovalMode, type ApprovalModeState, formatApprovalModeState } from "../../core/approval-mode.ts";
 import {
 	CACHE_TTL_MS,
 	type CacheMiss,
@@ -123,7 +124,7 @@ import {
 	sessionEntryToContextMessages,
 	type UsageEntry,
 } from "../../core/session-manager.ts";
-import type { FullscreenExitOutput, TuiMode } from "../../core/settings-manager.ts";
+import type { ApprovalModeSaveResult, FullscreenExitOutput, TuiMode } from "../../core/settings-manager.ts";
 import {
 	BUILTIN_SLASH_COMMANDS,
 	buildSkillCommandText,
@@ -149,6 +150,7 @@ import { ensureTool, type ToolStatus } from "../../utils/tools-manager.ts";
 import { checkForNewPiVersion, type LatestPiRelease } from "../../utils/version-check.ts";
 import { reportBug } from "./bug-report.ts";
 import { createChatViewport } from "./chat-viewport.ts";
+import { ApprovalSelectorComponent } from "./components/approval-selector.ts";
 import { ArminComponent } from "./components/armin.ts";
 import { AssistantMessageComponent } from "./components/assistant-message.ts";
 import { BashExecutionComponent } from "./components/bash-execution.ts";
@@ -783,6 +785,7 @@ export class InteractiveMode {
 		this.footerDataProvider = new FooterDataProvider(this.sessionManager.getCwd());
 		this.footer = new FooterComponent(this.session, this.footerDataProvider);
 		this.footer.setAutoCompactEnabled(this.session.autoCompactionEnabled);
+		this.footer.setApprovalMode(this.settingsManager.getApprovalModeState());
 		this.footerContainer = new Container();
 		this.footerContainer.addChild(this.footer);
 
@@ -2269,6 +2272,7 @@ export class InteractiveMode {
 		}
 		this.footer.setSession(this.session);
 		this.footer.setAutoCompactEnabled(this.session.autoCompactionEnabled);
+		this.footer.setApprovalMode(this.settingsManager.getApprovalModeState());
 		this.footerDataProvider.setCwd(this.sessionManager.getCwd());
 		this.hideThinkingBlock = this.settingsManager.getHideThinkingBlock();
 		this.outputPad = this.settingsManager.getOutputPad();
@@ -3445,6 +3449,11 @@ export class InteractiveMode {
 			if (!text) return;
 
 			// Handle commands
+			if (text === "/approval") {
+				this.showApprovalSelector();
+				this.editor.setText("");
+				return;
+			}
 			if (text === "/settings") {
 				this.showSettingsSelector();
 				this.editor.setText("");
@@ -5257,15 +5266,87 @@ export class InteractiveMode {
 		});
 	}
 
+	private showApprovalSelector(): void {
+		const state = this.settingsManager.getApprovalModeState();
+		const projectSettingsPath = this.settingsManager.getSettingsPath("project");
+		const writeStatus = this.settingsManager.getApprovalModeWriteStatus();
+		this.showSelector((done) => {
+			const selector = new ApprovalSelectorComponent({
+				state,
+				...(projectSettingsPath === undefined ? {} : { projectSettingsPath }),
+				...(writeStatus.writable
+					? {}
+					: { saveBlockedReason: writeStatus.reason ?? "Global settings are not writable" }),
+				onSelect: (mode) => {
+					done();
+					void this.applyApprovalMode(mode);
+				},
+				onCancel: () => {
+					done();
+					this.ui.requestRender();
+				},
+			});
+			return { component: selector, focus: selector };
+		});
+	}
+
+	private async applyApprovalMode(mode: ApprovalMode): Promise<void> {
+		try {
+			const result = await this.settingsManager.setApprovalMode(mode);
+			this.footer.setApprovalMode(result.state);
+			this.footer.invalidate();
+			this.ui.requestRender();
+			if (result.kind === "saved") {
+				this.showStatus(this.formatApprovalModeChange(mode, result.state));
+			} else {
+				this.showError(this.formatApprovalModeSaveFailure(mode, result));
+			}
+		} catch (error) {
+			this.showError(error instanceof Error ? error.message : String(error));
+		}
+	}
+
+	private formatApprovalModeChange(mode: ApprovalMode, state: ApprovalModeState): string {
+		const globalPath = this.settingsManager.getSettingsPath("global");
+		const savedTo = globalPath ?? "global settings";
+		if (state.source === "cli") {
+			return `Saved ${mode} to ${savedTo}, but this process stays on ${state.mode} because --approval-mode overrides settings.`;
+		}
+		if (state.source === "project") {
+			const projectPath = this.settingsManager.getSettingsPath("project") ?? "project settings";
+			return `Saved ${mode} to ${savedTo}, but ${projectPath} overrides it with ${state.mode}. Edit the project settings or use --approval-mode.`;
+		}
+		if (state.mode === "yolo") {
+			return "Approval mode: yolo. File writes and commands run without approval prompts.";
+		}
+		return `Approval mode: ${formatApprovalModeState(state)}`;
+	}
+
+	private formatApprovalModeSaveFailure(
+		mode: ApprovalMode,
+		result: Extract<ApprovalModeSaveResult, { kind: "unsaved" }>,
+	): string {
+		const globalPath = this.settingsManager.getSettingsPath("global");
+		const savedTo = globalPath ?? "global settings";
+		const disk =
+			result.diskMode === undefined
+				? "The on-disk approval mode could not be read."
+				: `The on-disk approval mode is ${result.diskMode}.`;
+		return `Could not save ${mode} to ${savedTo}: ${result.error.message} Effective mode for this process is ${formatApprovalModeState(result.state)}. ${disk}`;
+	}
+
 	private showSettingsSelector(): void {
 		this.showSelector((done) => {
 			let selector: SettingsSelectorComponent | undefined;
+			const approvalMode = this.settingsManager.getApprovalModeState();
 			const defaultProvider = this.settingsManager.getDefaultProvider();
 			const defaultModelId = this.settingsManager.getDefaultModel();
 			const defaultModel = defaultProvider && defaultModelId ? `${defaultProvider}/${defaultModelId}` : "not set";
 			selector = new SettingsSelectorComponent(
 				{
 					autoCompact: this.session.autoCompactionEnabled,
+					approvalMode: approvalMode.mode,
+					approvalModeSource: approvalMode.source,
 					defaultModel,
 					currentModel: this.session.model,
 					availableDefaultModels: this.session.modelRuntime.getAvailableSnapshot(),

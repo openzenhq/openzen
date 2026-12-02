@@ -9,6 +9,7 @@
  * decisions and the prompt implementation.
  */
 
+import type { ApprovalMode } from "./approval-mode.ts";
 import type { ApprovalDeclaration, ApprovalTarget, ApprovalTier, ToolDefinition } from "./extensions/types.ts";
 import { isMcpToolName } from "./mcp-servers.ts";
 import type { SourceInfo } from "./source-info.ts";
@@ -141,7 +142,7 @@ function isApprovalTarget(value: unknown): value is ApprovalTarget {
 }
 
 /** Approval policy mode. Headless is a fallback for prompt decisions, not a separate setting. */
-export type ApprovalMode = "always-ask" | "write" | "yolo";
+export type { ApprovalMode } from "./approval-mode.ts";
 
 /** Where a final decision came from. Recorded in prompts and audit metadata, never guessed. */
 export type ApprovalDecisionSource =

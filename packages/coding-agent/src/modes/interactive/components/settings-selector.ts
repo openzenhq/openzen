@@ -12,6 +12,7 @@ import {
 	Text,
 	type WheelScrollLines,
 } from "@openzenhq/pi-tui";
+import { type ApprovalMode, type ApprovalModeSource, formatApprovalModeState } from "../../../core/approval-mode.ts";
 import { formatHttpIdleTimeoutMs, HTTP_IDLE_TIMEOUT_CHOICES } from "../../../core/http-dispatcher.ts";
 import { SETTINGS_DEFAULTS } from "../../../core/settings-defaults.ts";
 import {
@@ -61,6 +62,8 @@ const DEFAULT_PROJECT_TRUST_BY_LABEL = new Map(
 
 export interface SettingsConfig {
 	autoCompact: boolean;
+	approvalMode?: ApprovalMode;
+	approvalModeSource?: ApprovalModeSource;
 	defaultModel: string;
 	currentModel?: Model<any>;
 	availableDefaultModels: readonly Model<any>[];
@@ -520,6 +523,15 @@ export class SettingsSelectorComponent extends Container {
 				description: "Automatically compact context when it gets too large",
 				currentValue: config.autoCompact ? "true" : "false",
 				values: ["true", "false"],
+			},
+			{
+				id: "approval-mode",
+				label: "Approval mode",
+				description: "Effective tool approval mode; use /approval to change it",
+				currentValue: formatApprovalModeState({
+					mode: config.approvalMode ?? SETTINGS_DEFAULTS.approvalMode,
+					source: config.approvalModeSource ?? "default",
+				}),
 			},
 			{
 				id: "steering-mode",

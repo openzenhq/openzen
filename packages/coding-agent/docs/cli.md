@@ -236,6 +236,8 @@ See [Configuration](configuration.md) for saved configuration, [Security](securi
   Appends text or an existing file to the system prompt and is repeatable.
 - `--tui-mode <mode>`<br>
   Uses `fullscreen` (default) or `regular` terminal mode.
+- `--approval-mode <mode>`<br>
+  Sets `always-ask`, `write`, or `yolo` for this process without writing settings. It overrides global and trusted project settings and survives `/reload`; a new process needs the flag again. `--auto-approve` is not supported.
 - `--verbose`<br>
   Shows verbose interactive startup information, overriding `quietStartup`.
 - `-a`, `--approve`<br>

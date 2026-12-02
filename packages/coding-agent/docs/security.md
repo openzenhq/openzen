@@ -95,6 +95,23 @@ The default `approvalMode` is `always-ask`:
 
 Headless print, JSON and RPC sessions have no approval prompt by default. Any call that would ask is denied with `permission_denied` instead. An RPC client must send `set_approval_support` before it can answer a prompt; `hasUI` alone is not enough. Prompt timeouts, missing UI, and prompt failures resolve to deny.
 
+### Change the mode
+
+In interactive mode, run `/approval` to see the effective mode and its source (`default`, `global`, `project`, `session`, or `CLI`) and choose a mode. The selector writes the choice to the global settings file and applies it immediately; no `/reload` is needed. `/settings` also shows the effective mode, read-only.
+
+The effective mode comes from the highest-priority source:
+
+1. `--approval-mode <always-ask|write|yolo>` for the current process. It is not saved and survives `/reload`, but not a new process.
+2. A trusted project `.openzen/settings.json`.
+3. Global `<agent-dir>/settings.json`.
+4. The default, `always-ask`.
+
+If project settings override the value you select, the command names the project file and the effective mode instead of claiming success. If `--approval-mode` is active, the command says that the current process is still controlled by the CLI override. Use `--approval-mode` for a one-process change, or edit the project file to change a project-wide policy after trust.
+
+`/approval` reports `Saved` only after the global settings write reaches disk. If the global file is read-only, failed to load, or a concurrent writer changes `approvalMode` first, the selector warns before selection where possible and the command reports the unsaved result. A concurrent write keeps the on-disk value instead of overwriting it; the selected mode can remain effective for the current process as a `session` source, and the message states both the session and on-disk modes. A later successful save clears the session source. Retry after resolving the conflict or use `--approval-mode` when only this process should change.
+
+`yolo` allows file writes and command execution without approval prompts. Selecting it in `/approval` requires a second confirmation because it removes the main interactive safety boundary. It does not bypass tool/user `deny` rules, setup failures, or headless limits. There is no `--auto-approve` option; `--auto-approve` is rejected and must not be used as a silent alias.
+
 Built-in reads outside the session workspace are restricted, as are `.env*`, `.git-credentials`, `~/.ssh/**`, `~/.aws/**`, `~/.config/gh/**`, `~/.npmrc`, cloud credential paths and browser cookie stores. Path decisions resolve the deepest existing ancestor, follow symlinks, normalize Windows trailing dots/spaces and 8.3 aliases, and apply the volume's case behavior separately for the workspace and home volumes. A symlink that cannot be resolved is rejected rather than treated as a missing path. `grep`, `find` and `ls` filter each returned entry through the same boundary and respect `.gitignore` for searches.
 
 After approval, trusted built-in path tools receive the canonical path the gate approved instead of the raw argument; `read` mirrors the tool's NFD/AM-PM/curly-quote variant resolution before deciding. The final path component is rechecked immediately before opening: `read` also uses `O_NOFOLLOW` on POSIX, and write/edit reject a symlink swapped in after authorization. A process that can replace an ancestor directory between that lstat and the in-place write remains outside this guarantee; extension-provided path tools are prompted on their declared target but are not rewritten to a canonical path. Setup failures stay sticky for the session, even if the settings file is later repaired.
