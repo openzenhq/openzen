@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import type { ResolvedApprovalTarget } from "./approval-cache.ts";
+import type { ResolvedApprovalTarget } from "./approval.ts";
 import type { ApprovalTier } from "./extensions/types.ts";
 
 export type AuditPhase = "requested" | "resolved";
@@ -48,14 +48,29 @@ function digest(value: string): string {
 	return `sha256:${createHash("sha256").update(value).digest("hex")}`;
 }
 
+function targetDescriptor(target: ResolvedApprovalTarget): string {
+	switch (target.kind) {
+		case "path":
+			return `path:${target.scope}:${target.path}`;
+		case "command":
+			return `command:${target.command}`;
+		case "network":
+			return `network:${target.scope}:${target.method ?? ""}:${target.url}`;
+		case "session":
+			return `session:${target.operation}:${target.operation === "read" ? target.customType : ""}:${
+				target.operation === "label" ? target.entryId : ""
+			}`;
+		case "ui":
+			return `ui:${target.operation}`;
+		case "subagent":
+			return `subagent:${target.scope}:${target.agent}:${target.taskDigest}`;
+	}
+}
+
 /** Digest of canonical target descriptors; never the targets themselves. */
 export function digestApprovalTargets(targets: readonly ResolvedApprovalTarget[]): string {
 	if (targets.length === 0) return digest("");
-	const descriptors = targets
-		.map((target) =>
-			target.kind === "command" ? `command:${target.command}` : `path:${target.scope}:${target.path}`,
-		)
-		.sort();
+	const descriptors = targets.map(targetDescriptor).sort();
 	return digest(descriptors.join("\n"));
 }
 

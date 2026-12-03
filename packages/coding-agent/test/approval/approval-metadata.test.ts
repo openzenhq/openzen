@@ -1,7 +1,7 @@
 import { Type } from "typebox";
 import { describe, expect, it } from "vitest";
 import { deriveApprovalTargets, resolveToolApproval, resolveToolApprovalTier } from "../../src/core/approval.ts";
-import type { ToolDefinition } from "../../src/core/extensions/types.ts";
+import type { ApprovalTarget, ToolDefinition } from "../../src/core/extensions/types.ts";
 import { createSyntheticSourceInfo } from "../../src/core/source-info.ts";
 import { allToolNames, BUILTIN_TOOL_APPROVALS, BUILTIN_TOOL_TARGETS } from "../../src/core/tools/builtin-tools.ts";
 import { createAllToolDefinitions } from "../../src/core/tools/index.ts";
@@ -151,5 +151,111 @@ describe("source-derived approval tier", () => {
 		const resolved = resolveToolApproval(definition, extension("mcp"), {});
 		expect(resolved.tier).toBe("exec");
 		expect(resolved.policyKey).toBe("tool:mcp__srv__do");
+	});
+});
+
+describe("expanded approval targets", () => {
+	const trust = { hasFeatureId: (id: string) => id === "task" };
+	const builtin = (name: string) => createSyntheticSourceInfo(`builtin:${name}`, { source: "builtin" });
+
+	it("derives network targets for a trusted feature read", () => {
+		const definition = tool({ name: "web_fetch", approval: "read", target: "network" });
+		const resolved = resolveToolApproval(
+			definition,
+			builtin("task"),
+			{ url: "https://example.com/a", method: "GET" },
+			trust,
+		);
+		expect(resolved.tier).toBe("read");
+		expect(resolved.policyKey).toBe("feature:task/web_fetch");
+		expect(resolved.targets).toEqual([
+			{ kind: "network", url: "https://example.com/a", method: "GET", scope: "url" },
+		]);
+	});
+
+	it("derives a subagent target and task digest from args", () => {
+		const definition = tool({ name: "task", approval: "exec", target: "subagent" });
+		const resolved = resolveToolApproval(definition, builtin("task"), { agent: "researcher", task: "hello" }, trust);
+		expect(resolved.targets).toEqual([
+			{
+				kind: "subagent",
+				agent: "researcher",
+				taskDigest: "sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+				scope: "task",
+			},
+		]);
+	});
+
+	it("does not fall back to args when a hook returns only invalid targets", () => {
+		const definition = tool({
+			name: "bad_hook",
+			approval: "read",
+			target: "path",
+			approvalCacheTargets: () => [{ kind: "path", path: "a.txt", scope: "bogus" }] as unknown as ApprovalTarget[],
+		});
+		const resolved = resolveToolApproval(definition, builtin("task"), { path: "safe.txt" }, trust);
+		expect(resolved.targetDerivationFailed).toBe(true);
+		expect(resolved.tier).toBe("exec");
+		expect(resolved.targets).toEqual([]);
+	});
+
+	it("requires a hook for session and UI targets", () => {
+		for (const targetKind of ["session", "ui"] as const) {
+			const definition = tool({ name: `${targetKind}_tool`, approval: "read", target: targetKind });
+			const resolved = resolveToolApproval(definition, builtin("task"), {}, trust);
+			expect(resolved.tier).toBe("exec");
+			expect(resolved.targetDerivationFailed).toBe(true);
+		}
+	});
+
+	it("enforces the minimum tier implied by a target kind", () => {
+		const name = tool({
+			name: "session_namer",
+			approval: "read",
+			target: "session",
+			approvalCacheTargets: () => [{ kind: "session", operation: "name" }],
+		});
+		const named = resolveToolApproval(name, builtin("task"), {}, trust);
+		expect(named.declaredTier).toBe("read");
+		expect(named.tier).toBe("write");
+
+		const command = tool({ name: "command_reader", approval: "read", target: "command" });
+		expect(resolveToolApproval(command, builtin("task"), { command: "git status" }, trust).tier).toBe("exec");
+
+		const writeCommand = tool({ name: "command_writer", approval: "write", target: "command" });
+		expect(resolveToolApproval(writeCommand, builtin("task"), { command: "git status" }, trust).tier).toBe("exec");
+
+		const label = tool({
+			name: "session_labeler",
+			approval: "read",
+			target: "session",
+			approvalCacheTargets: () => [{ kind: "session", operation: "label", entryId: "entry-1" }],
+		});
+		expect(resolveToolApproval(label, builtin("task"), {}, trust).tier).toBe("write");
+
+		const subagent = tool({ name: "task_reader", approval: "read", target: "subagent" });
+		expect(resolveToolApproval(subagent, builtin("task"), { agent: "researcher", task: "hello" }, trust).tier).toBe(
+			"exec",
+		);
+	});
+
+	it("wraps expanded targets unchanged", () => {
+		const definition = tool({
+			name: "web_fetch",
+			approval: "read",
+			target: "network",
+			approvalCacheTargets: () => [
+				{ kind: "network", url: "https://example.com/a", method: "GET", scope: "url" },
+				{ kind: "session", operation: "read", customType: "task.run" },
+				{ kind: "ui", operation: "notify" },
+			],
+		});
+		const wrapped = wrapToolDefinition(definition);
+		expect(wrapped.target).toBe("network");
+		expect(wrapped.approvalCacheTargets?.({})).toEqual([
+			{ kind: "network", url: "https://example.com/a", method: "GET", scope: "url" },
+			{ kind: "session", operation: "read", customType: "task.run" },
+			{ kind: "ui", operation: "notify" },
+		]);
 	});
 });
