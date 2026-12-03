@@ -1,6 +1,6 @@
 import { sep } from "node:path";
-import { Container, Text, visibleWidth } from "@openzenhq/pi-tui";
-import { beforeAll, describe, expect, it } from "vitest";
+import { Container, resetCapabilitiesCache, Text, visibleWidth } from "@openzenhq/pi-tui";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { VirtualTerminal } from "../../tui/test/virtual-terminal.ts";
 import type { AgentSession } from "../src/core/agent-session.ts";
 import type { ReadonlyFooterDataProvider } from "../src/core/footer-data-provider.ts";
@@ -9,6 +9,7 @@ import { FooterComponent, formatCwdForFooter } from "../src/modes/interactive/co
 import { createInteractiveTui } from "../src/modes/interactive/interactive-mode.ts";
 import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 import { stripAnsi } from "../src/utils/ansi.ts";
+import { findColorSgr } from "./frame/frame-harness.ts";
 
 type AssistantUsage = {
 	input: number;
@@ -124,6 +125,50 @@ describe("formatCwdForFooter", () => {
 describe("FooterComponent width handling", () => {
 	beforeAll(() => {
 		initTheme(undefined, false);
+	});
+
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		resetCapabilitiesCache();
+		initTheme(undefined, false);
+	});
+
+	it("uses the ASCII token symbols when the terminal profile disables unicode", () => {
+		vi.stubEnv("OPENZEN_ASCII", "1");
+		resetCapabilitiesCache();
+		const session = createSession({
+			sessionName: "ascii",
+			modelId: "test-model",
+			reasoning: true,
+			thinkingLevel: "high",
+			usage: {
+				input: 12_345,
+				output: 6_789,
+				cacheRead: 0,
+				cacheWrite: 0,
+				cost: { total: 1.234 },
+			},
+		});
+		const footer = new FooterComponent(session, createFooterData(1));
+		footer.setApprovalMode({ mode: "write", source: "global" });
+
+		const output = stripAnsi(footer.render(120).join("\n"));
+		expect(output).toContain("in12k");
+		expect(output).toContain("out6.8k");
+		expect(output).toContain("test-model * high");
+		expect(output).toContain(" * ascii");
+		expect(output).not.toContain("↑");
+		expect(output).not.toContain("↓");
+	});
+
+	it("emits no color SGR under NO_COLOR", () => {
+		vi.stubEnv("NO_COLOR", "1");
+		resetCapabilitiesCache();
+		initTheme(undefined, false);
+		const footer = new FooterComponent(createSession({ sessionName: "plain" }), createFooterData(1));
+		footer.setApprovalMode({ mode: "write", source: "global" });
+
+		expect(findColorSgr(footer.render(120).join("\n"))).toEqual([]);
 	});
 
 	it("hides the default approval mode at 80 columns and shows it when space allows", () => {

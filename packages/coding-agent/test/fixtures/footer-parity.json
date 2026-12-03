@@ -1,0 +1,248 @@
+{
+	"baseline/40": [
+		"\u001b[38;2;126;136;142m/work/project (main) • baseline\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39\u001b[0m...\u001b[0m\u001b[39m\u001b[38;2;126;136;142m\u001b[39m"
+	],
+	"baseline/60": [
+		"\u001b[38;2;126;136;142m/work/project (main) • baseline\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200\u001b[0m...\u001b[0m\u001b[39m\u001b[38;2;126;136;142m\u001b[39m"
+	],
+	"baseline/80": [
+		"\u001b[38;2;126;136;142m/work/project (main) • baseline\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m  deepseek-v4 •\u001b[0m\u001b[39m"
+	],
+	"baseline/93": [
+		"\u001b[38;2;126;136;142m/work/project (main) • baseline\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m          deepseek-v4 • high\u001b[39m"
+	],
+	"baseline/100": [
+		"\u001b[38;2;126;136;142m/work/project (main) • baseline\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m                 deepseek-v4 • high\u001b[39m"
+	],
+	"baseline/120": [
+		"\u001b[38;2;126;136;142m/work/project (main) • baseline\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m                                     deepseek-v4 • high\u001b[39m"
+	],
+	"approval-default/40": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142m↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%\u001b[0m...\u001b[0m\u001b[39m\u001b[38;2;126;136;142m\u001b[39m"
+	],
+	"approval-default/60": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142m↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m  deepseek-\u001b[0m\u001b[39m"
+	],
+	"approval-default/80": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142m↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m             deepseek-v4 • high\u001b[39m"
+	],
+	"approval-default/93": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142m↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m                          deepseek-v4 • high\u001b[39m"
+	],
+	"approval-default/100": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: always-ask ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m            deepseek-v4 • high\u001b[39m"
+	],
+	"approval-default/120": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: always-ask ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m                                deepseek-v4 • high\u001b[39m"
+	],
+	"cjk-wide/40": [
+		"\u001b[38;2;126;136;142m/work/project (main) • 한글한글한글한\u001b[0m\u001b[38;2;126;136;142m...\u001b[39m\u001b[0m",
+		"\u001b[38;2;126;136;142m↑12k ↓3.2k R8.1k CH39.4% $0.421 \u001b[38;2;234;127;129m95.5%\u001b[0m...\u001b[0m\u001b[39m\u001b[38;2;126;136;142m\u001b[39m"
+	],
+	"cjk-wide/60": [
+		"\u001b[38;2;126;136;142m/work/project (main) • 한글한글한글한글한글한글한글한글한\u001b[0m\u001b[38;2;126;136;142m...\u001b[39m\u001b[0m",
+		"\u001b[38;2;126;136;142m↑12k ↓3.2k R8.1k CH39.4% $0.421 \u001b[38;2;234;127;129m95.5%/200k (auto)\u001b[39m\u001b[39m\u001b[38;2;126;136;142m   模模模模\u001b[0m\u001b[39m"
+	],
+	"cjk-wide/80": [
+		"\u001b[38;2;126;136;142m/work/project (main) • 한글한글한글한글한글한글한글한글한글한글한글한글한글한\u001b[0m\u001b[38;2;126;136;142m...\u001b[39m\u001b[0m",
+		"\u001b[38;2;126;136;142m↑12k ↓3.2k R8.1k CH39.4% $0.421 \u001b[38;2;234;127;129m95.5%/200k (auto)\u001b[39m\u001b[39m\u001b[38;2;126;136;142m   模模模模模模模模模模模模模模\u001b[0m\u001b[39m"
+	],
+	"cjk-wide/93": [
+		"\u001b[38;2;126;136;142m/work/project (main) • 한글한글한글한글한글한글한글한글한글한글한글한글한글한글한글한글한\u001b[0m\u001b[38;2;126;136;142m...\u001b[39m\u001b[0m",
+		"\u001b[38;2;126;136;142m↑12k ↓3.2k R8.1k CH39.4% $0.421 \u001b[38;2;234;127;129m95.5%/200k (auto)\u001b[39m\u001b[39m\u001b[38;2;126;136;142m  模模模模模模模模模模模模模模模模模模模模模\u001b[0m\u001b[39m"
+	],
+	"cjk-wide/100": [
+		"\u001b[38;2;126;136;142m/work/project (main) • 한글한글한글한글한글한글한글한글한글한글한글한글한글한글한글한글한글한글한\u001b[0m\u001b[38;2;126;136;142m...\u001b[39m\u001b[0m",
+		"\u001b[38;2;126;136;142mapproval: always-ask ↑12k ↓3.2k R8.1k CH39.4% $0.421 \u001b[38;2;234;127;129m95.5%/200k (auto)\u001b[39m\u001b[39m\u001b[38;2;126;136;142m  模模模模模模模模模模模模模模\u001b[0m\u001b[39m"
+	],
+	"cjk-wide/120": [
+		"\u001b[38;2;126;136;142m/work/project (main) • 한글한글한글한글한글한글한글한글한글한글한글한글한글한글한글한글한글한글한글한글한글한글한글한\u001b[0m\u001b[38;2;126;136;142m...\u001b[39m\u001b[0m",
+		"\u001b[38;2;126;136;142mapproval: always-ask ↑12k ↓3.2k R8.1k CH39.4% $0.421 \u001b[38;2;234;127;129m95.5%/200k (auto)\u001b[39m\u001b[39m\u001b[38;2;126;136;142m  模模模模模模模模模模模模模模模模模模模模模模模模\u001b[0m\u001b[39m"
+	],
+	"context-warning/40": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39\u001b[0m...\u001b[0m\u001b[39m\u001b[38;2;126;136;142m\u001b[39m"
+	],
+	"context-warning/60": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 \u001b[38;2;205;154;34m75.5%/200\u001b[0m...\u001b[0m\u001b[39m\u001b[38;2;126;136;142m\u001b[39m"
+	],
+	"context-warning/80": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 \u001b[38;2;205;154;34m75.5%/200k (auto)\u001b[39m\u001b[39m\u001b[38;2;126;136;142m  deepseek-v4 •\u001b[0m\u001b[39m"
+	],
+	"context-warning/93": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 \u001b[38;2;205;154;34m75.5%/200k (auto)\u001b[39m\u001b[39m\u001b[38;2;126;136;142m          deepseek-v4 • high\u001b[39m"
+	],
+	"context-warning/100": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 \u001b[38;2;205;154;34m75.5%/200k (auto)\u001b[39m\u001b[39m\u001b[38;2;126;136;142m                 deepseek-v4 • high\u001b[39m"
+	],
+	"context-warning/120": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 \u001b[38;2;205;154;34m75.5%/200k (auto)\u001b[39m\u001b[39m\u001b[38;2;126;136;142m                                     deepseek-v4 • high\u001b[39m"
+	],
+	"extension-statuses/40": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39\u001b[0m...\u001b[0m\u001b[39m\u001b[38;2;126;136;142m\u001b[39m",
+		"first line mid last"
+	],
+	"extension-statuses/60": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200\u001b[0m...\u001b[0m\u001b[39m\u001b[38;2;126;136;142m\u001b[39m",
+		"first line mid last"
+	],
+	"extension-statuses/80": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m  deepseek-v4 •\u001b[0m\u001b[39m",
+		"first line mid last"
+	],
+	"extension-statuses/93": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m          deepseek-v4 • high\u001b[39m",
+		"first line mid last"
+	],
+	"extension-statuses/100": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m                 deepseek-v4 • high\u001b[39m",
+		"first line mid last"
+	],
+	"extension-statuses/120": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m                                     deepseek-v4 • high\u001b[39m",
+		"first line mid last"
+	],
+	"provider-fallback/40": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39\u001b[0m...\u001b[0m\u001b[39m\u001b[38;2;126;136;142m\u001b[39m"
+	],
+	"provider-fallback/60": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200\u001b[0m...\u001b[0m\u001b[39m\u001b[38;2;126;136;142m\u001b[39m"
+	],
+	"provider-fallback/80": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m  gpt-5.6-luna-\u001b[0m\u001b[39m"
+	],
+	"provider-fallback/93": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m  gpt-5.6-luna-very-long-nam\u001b[0m\u001b[39m"
+	],
+	"provider-fallback/100": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m        gpt-5.6-luna-very-long-name\u001b[39m"
+	],
+	"provider-fallback/120": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m  (provider-with-long-name) gpt-5.6-luna-very-long-name\u001b[39m"
+	],
+	"routed-model/40": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39\u001b[0m...\u001b[0m\u001b[39m\u001b[38;2;126;136;142m\u001b[39m"
+	],
+	"routed-model/60": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200\u001b[0m...\u001b[0m\u001b[39m\u001b[38;2;126;136;142m\u001b[39m"
+	],
+	"routed-model/80": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m  auto • high →\u001b[0m\u001b[39m"
+	],
+	"routed-model/93": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m  auto • high → gpt-5.6-luna\u001b[0m\u001b[39m"
+	],
+	"routed-model/100": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m  auto • high → gpt-5.6-luna • medi\u001b[0m\u001b[39m"
+	],
+	"routed-model/120": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m                    auto • high → gpt-5.6-luna • medium\u001b[39m"
+	],
+	"no-usage/40": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142m12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m     deepseek-v4 • high\u001b[39m"
+	],
+	"no-usage/60": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142m12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m                         deepseek-v4 • high\u001b[39m"
+	],
+	"no-usage/80": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142m12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m                                             deepseek-v4 • high\u001b[39m"
+	],
+	"no-usage/93": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142m12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m                                                          deepseek-v4 • high\u001b[39m"
+	],
+	"no-usage/100": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: always-ask 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m                                            deepseek-v4 • high\u001b[39m"
+	],
+	"no-usage/120": [
+		"\u001b[38;2;126;136;142m/work/project (main)\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: always-ask 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m                                                                deepseek-v4 • high\u001b[39m"
+	],
+	"long-pwd/40": [
+		"\u001b[38;2;126;136;142m/work/project (main) • a-very-long-se\u001b[0m\u001b[38;2;126;136;142m...\u001b[39m\u001b[0m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39\u001b[0m...\u001b[0m\u001b[39m\u001b[38;2;126;136;142m\u001b[39m"
+	],
+	"long-pwd/60": [
+		"\u001b[38;2;126;136;142m/work/project (main) • a-very-long-session-name-that-push\u001b[0m\u001b[38;2;126;136;142m...\u001b[39m\u001b[0m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200\u001b[0m...\u001b[0m\u001b[39m\u001b[38;2;126;136;142m\u001b[39m"
+	],
+	"long-pwd/80": [
+		"\u001b[38;2;126;136;142m/work/project (main) • a-very-long-session-name-that-pushes-the-pwd-line-over\u001b[0m\u001b[38;2;126;136;142m...\u001b[39m\u001b[0m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m  deepseek-v4 •\u001b[0m\u001b[39m"
+	],
+	"long-pwd/93": [
+		"\u001b[38;2;126;136;142m/work/project (main) • a-very-long-session-name-that-pushes-the-pwd-line-over-the-width\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m          deepseek-v4 • high\u001b[39m"
+	],
+	"long-pwd/100": [
+		"\u001b[38;2;126;136;142m/work/project (main) • a-very-long-session-name-that-pushes-the-pwd-line-over-the-width\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m                 deepseek-v4 • high\u001b[39m"
+	],
+	"long-pwd/120": [
+		"\u001b[38;2;126;136;142m/work/project (main) • a-very-long-session-name-that-pushes-the-pwd-line-over-the-width\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)\u001b[39m\u001b[38;2;126;136;142m                                     deepseek-v4 • high\u001b[39m"
+	],
+	"experimental-xp/40": [
+		"\u001b[38;2;126;136;142m/work/project (main) • baseline\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39\u001b[0m...\u001b[0m\u001b[39m\u001b[38;2;126;136;142m\u001b[39m"
+	],
+	"experimental-xp/60": [
+		"\u001b[38;2;126;136;142m/work/project (main) • baseline\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200\u001b[0m...\u001b[0m\u001b[39m\u001b[38;2;126;136;142m\u001b[39m"
+	],
+	"experimental-xp/80": [
+		"\u001b[38;2;126;136;142m/work/project (main) • baseline\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto) \u001b[38;2;126;136;142m•\u001b[39m \u001b[38;2;205;154;34mxp\u001b[39m\u001b[39m\u001b[38;2;126;136;142m  deepseek\u001b[0m\u001b[39m"
+	],
+	"experimental-xp/93": [
+		"\u001b[38;2;126;136;142m/work/project (main) • baseline\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto) \u001b[38;2;126;136;142m•\u001b[39m \u001b[38;2;205;154;34mxp\u001b[39m\u001b[39m\u001b[38;2;126;136;142m     deepseek-v4 • high\u001b[39m"
+	],
+	"experimental-xp/100": [
+		"\u001b[38;2;126;136;142m/work/project (main) • baseline\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto) \u001b[38;2;126;136;142m•\u001b[39m \u001b[38;2;205;154;34mxp\u001b[39m\u001b[39m\u001b[38;2;126;136;142m            deepseek-v4 • high\u001b[39m"
+	],
+	"experimental-xp/120": [
+		"\u001b[38;2;126;136;142m/work/project (main) • baseline\u001b[39m",
+		"\u001b[38;2;126;136;142mapproval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto) \u001b[38;2;126;136;142m•\u001b[39m \u001b[38;2;205;154;34mxp\u001b[39m\u001b[39m\u001b[38;2;126;136;142m                                deepseek-v4 • high\u001b[39m"
+	]
+}

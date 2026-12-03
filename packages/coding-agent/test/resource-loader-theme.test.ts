@@ -7,6 +7,7 @@ import { DefaultResourceLoader } from "../src/core/resource-loader.ts";
 import { SettingsManager } from "../src/core/settings-manager.ts";
 import { setThemeJsonValidator } from "../src/modes/interactive/theme/theme.ts";
 import { validateThemeJson } from "../src/modes/interactive/theme/theme-schema.ts";
+import { findColorSgr } from "./frame/frame-harness.ts";
 
 setThemeJsonValidator(validateThemeJson);
 
@@ -110,6 +111,31 @@ describe("DefaultResourceLoader theme color mode", () => {
 
 		const loadedTheme = loader.getThemes().themes.find((theme) => theme.name === "capability-test");
 		expect(loadedTheme?.bg("userMessageBg", "x")).toBe("\x1b[48;2;60;53;68mx\x1b[49m");
+	});
+
+	it("loads themes with no color SGR under NO_COLOR", async () => {
+		vi.stubEnv("NO_COLOR", "1");
+		vi.stubEnv("OPENZEN_TRUE_COLOR", "1");
+		setCapabilityOverrides({});
+		resetCapabilitiesCache();
+
+		const loader = new DefaultResourceLoader({
+			cwd,
+			agentDir,
+			settingsManager: SettingsManager.inMemory(),
+			additionalThemePaths: [themePath],
+			noExtensions: true,
+			noSkills: true,
+			noPromptTemplates: true,
+			noContextFiles: true,
+		});
+		await loader.reload();
+
+		const loadedTheme = loader.getThemes().themes.find((theme) => theme.name === "capability-test");
+		expect(loadedTheme?.getColorMode()).toBe("none");
+		const output = `${loadedTheme?.fg("error", "x")}${loadedTheme?.bg("userMessageBg", "y")}`;
+		expect(output).toBe("xy");
+		expect(findColorSgr(output)).toEqual([]);
 	});
 
 	it("applies strict validation on initial load and reload", async () => {
