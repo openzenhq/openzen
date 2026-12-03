@@ -17,9 +17,17 @@ the base commit and how upstream changes are taken.
   consecutive skill commands in one message are expanded in order.
 - `Alt+S` (`app.skills.open`) opens the skills picker from the editor. Existing leading `/skill:` commands are
   pre-checked, and inserting merges the selection with the rest of the prompt instead of replacing it.
+- Added design tokens for new presentation code: semantic color roles mapped to existing theme tokens, spacing and
+  density, ASCII/Unicode symbol presets, and full/reduced/none motion. Existing components are not migrated yet.
+- Added a plain-text frame baseline harness for the current shell at 80x24 and 120x40, regular and fullscreen, in
+  color and no-color modes.
 
 ### Changed
 
+- `NO_COLOR` (non-empty) and `TERM=dumb` now disable color SGR emitted through the normal theme/color path without
+  changing text or attributes; `OPENZEN_ASCII=1` selects ASCII symbols for code that uses the new design tokens.
+  Content-driven colors, such as Mermaid `classDef` fills, and raw SGR outside that path are not stripped. Default
+  color output outside those environment states is unchanged. Full-product ASCII rendering is not enabled yet.
 - `/model` and `/thinking` selections persist by default: Enter (and `/model <model>`, `/thinking <level>`) saves the
   model or thinking level as the default for new sessions, while `Ctrl+S` selects for the current session only.
   The old `app.thinking.save` keybinding id is migrated to `app.thinking.temporary`.

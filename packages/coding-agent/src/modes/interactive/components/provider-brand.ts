@@ -3,7 +3,7 @@
  * color. Selectors apply them to the selected row only.
  */
 
-import { foregroundAnsi, mixColors, parseColor, type TUI } from "@openzenhq/pi-tui";
+import { foregroundAnsi, mixColors, parseColor, styleTextWithAnsi, type TUI } from "@openzenhq/pi-tui";
 import { theme } from "../theme/theme.ts";
 
 /** Colors `text` for animation time `elapsedMs`. */
@@ -29,7 +29,12 @@ const GLOW_PERIOD_MS = 2400;
 function openRouterGlow(text: string, elapsedMs: number): string {
 	const { base, peak } = OPENROUTER_GLOW[theme.appearance];
 	const amount = (1 - Math.cos((2 * Math.PI * elapsedMs) / GLOW_PERIOD_MS)) / 2;
-	return `${foregroundAnsi(mixColors(base, peak, amount, "oklch"), theme.getColorMode())}${text}\x1b[39m`;
+	return styleTextWithAnsi(
+		text,
+		foregroundAnsi(mixColors(base, peak, amount, "oklch"), theme.getColorMode()),
+		undefined,
+		{},
+	);
 }
 
 const ANIMATION_FRAME_MS = 50;

@@ -20,6 +20,7 @@ import {
 	getKittyImageMetadata,
 	getKittyImagePlacement,
 	getKittyImagePlacementRows,
+	getTerminalColorMode,
 	hyperlink,
 	imageFallback,
 	isImageLine,
@@ -29,8 +30,15 @@ import {
 	setCapabilities,
 	setCapabilityOverrides,
 	setCellDimensions,
+	type TerminalCapabilities,
 } from "../src/terminal-image.ts";
 import { visibleWidth } from "../src/utils.ts";
+
+type LegacyCapabilities = Pick<TerminalCapabilities, "images" | "trueColor" | "hyperlinks">;
+
+function legacyCapabilities(caps: TerminalCapabilities): LegacyCapabilities {
+	return { images: caps.images, trueColor: caps.trueColor, hyperlinks: caps.hyperlinks };
+}
 
 const ENV_KEYS = [
 	"TERM",
@@ -51,6 +59,10 @@ const ENV_KEYS = [
 	"OPENZEN_HYPERLINKS",
 	"OPENZEN_IMAGE_PROTOCOL",
 	"OPENZEN_TRUE_COLOR",
+	"NO_COLOR",
+	"OPENZEN_ASCII",
+	"WSL_DISTRO_NAME",
+	"WSL_INTEROP",
 ] as const;
 
 function withEnv<T>(overrides: Record<string, string | undefined>, fn: () => T): T {
@@ -230,20 +242,24 @@ describe("detectCapabilities", () => {
 
 	it("applies environment overrides", () => {
 		assert.deepStrictEqual(
-			withEnv({ OPENZEN_HYPERLINKS: "1", OPENZEN_IMAGE_PROTOCOL: "kitty", OPENZEN_TRUE_COLOR: "1" }, () =>
-				detectCapabilities(),
+			legacyCapabilities(
+				withEnv({ OPENZEN_HYPERLINKS: "1", OPENZEN_IMAGE_PROTOCOL: "kitty", OPENZEN_TRUE_COLOR: "1" }, () =>
+					detectCapabilities(),
+				),
 			),
 			{ images: "kitty", trueColor: true, hyperlinks: true },
 		);
 		assert.deepStrictEqual(
-			withEnv(
-				{
-					TERM_PROGRAM: "iterm.app",
-					OPENZEN_HYPERLINKS: "0",
-					OPENZEN_IMAGE_PROTOCOL: "none",
-					OPENZEN_TRUE_COLOR: "0",
-				},
-				() => detectCapabilities(),
+			legacyCapabilities(
+				withEnv(
+					{
+						TERM_PROGRAM: "iterm.app",
+						OPENZEN_HYPERLINKS: "0",
+						OPENZEN_IMAGE_PROTOCOL: "none",
+						OPENZEN_TRUE_COLOR: "0",
+					},
+					() => detectCapabilities(),
+				),
 			),
 			{ images: null, trueColor: false, hyperlinks: false },
 		);
@@ -251,14 +267,16 @@ describe("detectCapabilities", () => {
 
 	it("preserves auto-detection for auto environment overrides", () => {
 		assert.deepStrictEqual(
-			withEnv(
-				{
-					TERM_PROGRAM: "ghostty",
-					OPENZEN_HYPERLINKS: "auto",
-					OPENZEN_IMAGE_PROTOCOL: "auto",
-					OPENZEN_TRUE_COLOR: "auto",
-				},
-				() => detectCapabilities(),
+			legacyCapabilities(
+				withEnv(
+					{
+						TERM_PROGRAM: "ghostty",
+						OPENZEN_HYPERLINKS: "auto",
+						OPENZEN_IMAGE_PROTOCOL: "auto",
+						OPENZEN_TRUE_COLOR: "auto",
+					},
+					() => detectCapabilities(),
+				),
 			),
 			{ images: "kitty", trueColor: true, hyperlinks: true },
 		);
@@ -268,9 +286,17 @@ describe("detectCapabilities", () => {
 		withEnv({ OPENZEN_HYPERLINKS: "1", OPENZEN_IMAGE_PROTOCOL: "kitty", OPENZEN_TRUE_COLOR: "1" }, () => {
 			setCapabilityOverrides({ images: null, trueColor: false, hyperlinks: false });
 			try {
-				assert.deepStrictEqual(getCapabilities(), { images: null, trueColor: false, hyperlinks: false });
+				assert.deepStrictEqual(legacyCapabilities(getCapabilities()), {
+					images: null,
+					trueColor: false,
+					hyperlinks: false,
+				});
 				setCapabilityOverrides({});
-				assert.deepStrictEqual(getCapabilities(), { images: "kitty", trueColor: true, hyperlinks: true });
+				assert.deepStrictEqual(legacyCapabilities(getCapabilities()), {
+					images: "kitty",
+					trueColor: true,
+					hyperlinks: true,
+				});
 			} finally {
 				setCapabilityOverrides({});
 				resetCapabilitiesCache();
@@ -468,16 +494,28 @@ describe("detectCapabilities", () => {
 
 	it("enables hyperlinks for Alacritty without TERM_PROGRAM", () => {
 		withEnv({ TERM: "alacritty", COLORTERM: "truecolor" }, () => {
-			assert.deepStrictEqual(detectCapabilities(), { images: null, trueColor: true, hyperlinks: true });
+			assert.deepStrictEqual(legacyCapabilities(detectCapabilities()), {
+				images: null,
+				trueColor: true,
+				hyperlinks: true,
+			});
 		});
 		withEnv({ TERM: "xterm-256color", COLORTERM: "truecolor", ALACRITTY_WINDOW_ID: "1" }, () => {
-			assert.deepStrictEqual(detectCapabilities(), { images: null, trueColor: true, hyperlinks: true });
+			assert.deepStrictEqual(legacyCapabilities(detectCapabilities()), {
+				images: null,
+				trueColor: true,
+				hyperlinks: true,
+			});
 		});
 	});
 
 	it("enables Alacritty capabilities for Zed", () => {
 		withEnv({ TERM_PROGRAM: "zed" }, () => {
-			assert.deepStrictEqual(detectCapabilities(), { images: null, trueColor: true, hyperlinks: true });
+			assert.deepStrictEqual(legacyCapabilities(detectCapabilities()), {
+				images: null,
+				trueColor: true,
+				hyperlinks: true,
+			});
 		});
 	});
 
@@ -521,6 +559,119 @@ describe("detectCapabilities", () => {
 		withEnv({ TERM: "xterm-direct" }, () => {
 			assert.strictEqual(detectCapabilities(() => false).trueColor, true);
 		});
+	});
+});
+
+describe("terminal profile integration", () => {
+	it("merges NO_COLOR into a none color depth and color mode", () => {
+		withEnv({ NO_COLOR: "1", COLORTERM: "truecolor", TERM: "xterm-256color" }, () => {
+			const caps = detectCapabilities(() => false);
+			assert.strictEqual(caps.colorDepth, "none");
+			assert.strictEqual(caps.unicode, true);
+			assert.strictEqual(getTerminalColorMode(caps), "none");
+		});
+	});
+
+	it("maps explicit 256/truecolor profile depths into color modes", () => {
+		withEnv({ OPENZEN_TRUE_COLOR: "1", TERM: "xterm-256color" }, () => {
+			const caps = detectCapabilities(() => false);
+			assert.strictEqual(caps.colorDepth, "truecolor");
+			assert.strictEqual(getTerminalColorMode(caps), "truecolor");
+		});
+		withEnv({ OPENZEN_TRUE_COLOR: "0", COLORTERM: "truecolor" }, () => {
+			const caps = detectCapabilities(() => false);
+			assert.strictEqual(caps.colorDepth, "256");
+			assert.strictEqual(getTerminalColorMode(caps), "256color");
+		});
+	});
+
+	it("keeps existing truecolor detection when profile hints are absent", () => {
+		withEnv({ WT_SESSION: "session", TERM: "xterm-256color" }, () => {
+			const caps = detectCapabilities();
+			assert.strictEqual(caps.colorDepth, "truecolor");
+			assert.strictEqual(caps.host, "windows-terminal");
+			assert.strictEqual(getTerminalColorMode(caps), "truecolor");
+		});
+	});
+
+	it("reports unicode, host, and tmux from the profile", () => {
+		withEnv({ OPENZEN_ASCII: "1", WT_SESSION: "session", TMUX: "/tmp/tmux-1000/default,1,0" }, () => {
+			const caps = detectCapabilities(() => false);
+			assert.strictEqual(caps.unicode, false);
+			assert.strictEqual(caps.host, "windows-terminal");
+			assert.strictEqual(caps.tmux, true);
+		});
+	});
+
+	it("recomputes color depth after programmatic trueColor overrides", () => {
+		withEnv({ COLORTERM: "truecolor" }, () => {
+			setCapabilityOverrides({ trueColor: false });
+			try {
+				const caps = getCapabilities();
+				assert.strictEqual(caps.colorDepth, "256");
+				assert.strictEqual(getTerminalColorMode(caps), "256color");
+			} finally {
+				setCapabilityOverrides({});
+				resetCapabilitiesCache();
+			}
+		});
+	});
+
+	it("maps a cached none color depth to the none color mode", () => {
+		setCapabilities({ images: null, trueColor: true, hyperlinks: false, colorDepth: "none" });
+		try {
+			assert.strictEqual(getTerminalColorMode(), "none");
+		} finally {
+			resetCapabilitiesCache();
+		}
+	});
+
+	it("fills profile defaults for legacy test overrides", () => {
+		setCapabilities({ images: null, trueColor: true, hyperlinks: false });
+		try {
+			const caps = getCapabilities();
+			assert.strictEqual(caps.colorDepth, "truecolor");
+			assert.strictEqual(caps.unicode, true);
+			assert.strictEqual(caps.host, "unix");
+			assert.strictEqual(caps.tmux, false);
+		} finally {
+			resetCapabilitiesCache();
+		}
+	});
+
+	it("honors an explicit colorDepth override over trueColor detection", () => {
+		withEnv({ COLORTERM: "truecolor" }, () => {
+			setCapabilityOverrides({ colorDepth: "256" });
+			try {
+				const caps = getCapabilities();
+				assert.strictEqual(caps.colorDepth, "256");
+				assert.strictEqual(getTerminalColorMode(caps), "256color");
+			} finally {
+				setCapabilityOverrides({});
+				resetCapabilitiesCache();
+			}
+		});
+
+		withEnv({ TERM: "xterm-256color" }, () => {
+			setCapabilityOverrides({ colorDepth: "truecolor" });
+			try {
+				const caps = getCapabilities();
+				assert.strictEqual(caps.colorDepth, "truecolor");
+				assert.strictEqual(getTerminalColorMode(caps), "truecolor");
+			} finally {
+				setCapabilityOverrides({});
+				resetCapabilitiesCache();
+			}
+		});
+	});
+
+	it("lets an explicit colorDepth win in cached capabilities", () => {
+		setCapabilities({ images: null, trueColor: false, hyperlinks: false, colorDepth: "truecolor" });
+		try {
+			assert.strictEqual(getTerminalColorMode(), "truecolor");
+		} finally {
+			resetCapabilitiesCache();
+		}
 	});
 });
 

@@ -1,4 +1,5 @@
 import { LAYOUT_NODE, type ScrollLayoutNode } from "../layout-node.ts";
+import { detectTerminalProfile } from "../terminal-profile.ts";
 import { type Component, Container } from "../tui.ts";
 
 export type ScrollViewScrollbar = "hidden" | "auto" | "always";
@@ -17,6 +18,11 @@ export interface ScrollViewOptions {
 export interface ScrollViewScrollToOptions {
 	/** Keep follow-end disabled even when the target is the current content end. */
 	disableFollow?: boolean;
+}
+
+/** Default scrollbar colors, suppressed when the terminal profile requests no color. */
+function defaultScrollbarStyle(code: number): (text: string) => string {
+	return (text) => (detectTerminalProfile().colorDepth === "none" ? text : `\x1b[${code}m${text}\x1b[39m`);
 }
 
 export class ScrollView extends Container {
@@ -50,8 +56,8 @@ export class ScrollView extends Container {
 		this.primary = options.primary ?? false;
 		this.overscroll = options.overscroll ?? "chain";
 		this.currentScrollbar = options.scrollbar ?? "hidden";
-		this.scrollbarTrackStyle = options.scrollbarTrackStyle ?? ((text) => `\x1b[90m${text}\x1b[39m`);
-		this.scrollbarThumbStyle = options.scrollbarThumbStyle ?? ((text) => `\x1b[37m${text}\x1b[39m`);
+		this.scrollbarTrackStyle = options.scrollbarTrackStyle ?? defaultScrollbarStyle(90);
+		this.scrollbarThumbStyle = options.scrollbarThumbStyle ?? defaultScrollbarStyle(37);
 		this.scrollbarHideDelayMs = Math.max(0, Math.floor(options.scrollbarHideDelayMs ?? 1000));
 	}
 

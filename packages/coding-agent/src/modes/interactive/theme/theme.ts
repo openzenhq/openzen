@@ -226,6 +226,7 @@ export class Theme {
 		const addToken = (token: ThemeToken, value: string | number, isBackground: boolean): string => {
 			if (value === "") {
 				(isBackground ? this.defaultBackgroundTokens : this.defaultForegroundTokens).push(token);
+				if (mode === "none") return "";
 				return isBackground ? "\x1b[49m" : "\x1b[39m";
 			}
 			const color = parseColor(value);
@@ -295,12 +296,14 @@ export class Theme {
 	}
 
 	fg(color: ThemeColor, text: string): string {
+		if (this.mode === "none") return text;
 		const ansi = this.tokenAnsi(this.fgAnsi, color);
 		if (this.dimTokens.has(color)) return `${ansi}\x1b[2m${text}\x1b[22;39m`;
 		return `${ansi}${text}\x1b[39m`;
 	}
 
 	bg(color: ThemeBg, text: string): string {
+		if (this.mode === "none") return text;
 		const ansi = this.tokenAnsi(this.bgAnsi, color);
 		return `${ansi}${text}\x1b[49m`;
 	}
@@ -333,11 +336,13 @@ export class Theme {
 
 	/** Opening escape sequence for a foreground token. Faint tokens include SGR 2, which `\x1b[22m` closes. */
 	getFgAnsi(color: ThemeColor): string {
+		if (this.mode === "none") return "";
 		const ansi = this.tokenAnsi(this.fgAnsi, color);
 		return this.dimTokens.has(color) ? `${ansi}\x1b[2m` : ansi;
 	}
 
 	getBgAnsi(color: ThemeBg): string {
+		if (this.mode === "none") return "";
 		return this.tokenAnsi(this.bgAnsi, color);
 	}
 
@@ -663,6 +668,11 @@ export const theme: Theme = new Proxy({} as Theme, {
 /** The theme instance behind the `theme` proxy, whose own identity never changes. */
 function getGlobalTheme(): Theme | undefined {
 	return (globalThis as Record<symbol, Theme | undefined>)[THEME_KEY];
+}
+
+/** The concrete theme instance behind the stable `theme` proxy, for caches keyed by theme identity. */
+export function getCurrentThemeInstance(): Theme | undefined {
+	return getGlobalTheme();
 }
 
 function setGlobalTheme(t: Theme): void {

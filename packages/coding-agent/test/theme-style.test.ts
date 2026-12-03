@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { colorToHex, okhslColor, styleText } from "@openzenhq/pi-tui";
+import { colorToHex, okhslColor, styleText, type TerminalColorMode } from "@openzenhq/pi-tui";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadThemeFromPath, setTerminalColors } from "../src/modes/interactive/theme/theme.ts";
 
@@ -15,7 +15,11 @@ type ThemeFile = {
 };
 
 /** Load a copy of a built-in theme, modified by `edit`. */
-function loadTheme(base: "dark" | "light", edit: (theme: ThemeFile) => void = () => {}) {
+function loadTheme(
+	base: "dark" | "light",
+	edit: (theme: ThemeFile) => void = () => {},
+	mode: TerminalColorMode = "truecolor",
+) {
 	const themeJson = JSON.parse(
 		readFileSync(new URL(`../src/modes/interactive/theme/${base}.json`, import.meta.url), "utf8"),
 	) as ThemeFile;
@@ -24,7 +28,7 @@ function loadTheme(base: "dark" | "light", edit: (theme: ThemeFile) => void = ()
 	tempDirs.push(dir);
 	const path = join(dir, `${themeJson.name}.json`);
 	writeFileSync(path, JSON.stringify(themeJson));
-	return loadThemeFromPath(path, "truecolor");
+	return loadThemeFromPath(path, mode);
 }
 
 afterEach(() => {
@@ -100,5 +104,26 @@ describe("theme styles", () => {
 		setTerminalColors({ foreground: { r: 200, g: 210, b: 220 }, background: { r: 10, g: 20, b: 30 } });
 		expect(colorToHex(theme.colors.text)).toBe("#c8d2dc");
 		expect(colorToHex(theme.colors.userMessageBg)).toBe("#0a141e");
+	});
+
+	it("emits no color SGR in none mode, including default-color tokens", () => {
+		const theme = loadTheme(
+			"dark",
+			(json) => {
+				json.colors.text = "";
+			},
+			"none",
+		);
+
+		expect(theme.getColorMode()).toBe("none");
+		expect(theme.fg("success", "ok")).toBe("ok");
+		expect(theme.bg("toolSuccessBg", "box")).toBe("box");
+		expect(theme.fg("text", "plain")).toBe("plain");
+		expect(theme.getFgAnsi("success")).toBe("");
+		expect(theme.getBgAnsi("toolSuccessBg")).toBe("");
+
+		const styled = theme.style("Ready", { fg: "success", bg: "toolSuccessBg" });
+		expect(styled).toBe("Ready");
+		expect(styled).not.toMatch(/\x1b\[(?:38|48|39|49)(?:;[0-9;]*)?m/);
 	});
 });

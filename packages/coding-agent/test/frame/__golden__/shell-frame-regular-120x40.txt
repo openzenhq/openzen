@@ -1,0 +1,40 @@
+ openzen · /work/project
+ ctrl+o tools · ctrl+l models · / commands · ! bash
+
+ Add a regression test for the parser boundary.
+
+
+ Root cause
+
+ The parser drops the last token when the input ends at a boundary. I found the failing case and kept the old behavior
+ for complete input.
+
+ - added a boundary test
+ - patched the token loop
+
+
+ bash
+
+ {
+   "command": "npm test -- parser"
+ }
+ PASS parser.test.ts
+ Tests: 42 passed
+ Time: 1.2s
+
+ Steering: keep the old behavior
+ Todo · 2 open
+── * Working ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Add a regression test for the parser boundary.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/work/project (main) • baseline
+approval: write ↑12k ↓3.2k R8.1k CH39.4% $0.421 12.3%/200k (auto)                          (deepseek) deepseek-v4 • high
+
+
+
+
+
+
+
+
+

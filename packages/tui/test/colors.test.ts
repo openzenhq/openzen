@@ -1,9 +1,11 @@
 import assert from "node:assert";
 import { describe, it } from "node:test";
 import {
+	backgroundAnsi,
 	colorToHex,
 	colorToOkhsl,
 	colorToRgb,
+	foregroundAnsi,
 	indexedColor,
 	okhslColor,
 	oklchColor,
@@ -43,5 +45,18 @@ describe("colors", () => {
 			"\x1b[38;2;18;52;86m\x1b[48;5;9m\x1b[1m\x1b[3mReady\x1b[23m\x1b[22m\x1b[49m\x1b[39m",
 		);
 		assert.match(styleText("Ready", { fg: rgbColor(18, 52, 86) }, "256color"), /^\x1b\[38;5;\d+mReady\x1b\[39m$/);
+	});
+
+	it("emits no color SGR in none mode but keeps text attributes", () => {
+		assert.strictEqual(foregroundAnsi(rgbColor(18, 52, 86), "none"), "");
+		assert.strictEqual(backgroundAnsi(indexedColor(9), "none"), "");
+		const styled = styleText(
+			"Ready",
+			{ fg: rgbColor(18, 52, 86), bg: indexedColor(9), bold: true, italic: true, underline: true, inverse: true },
+			"none",
+		);
+		assert.strictEqual(styled, "\x1b[1m\x1b[3m\x1b[4m\x1b[7mReady\x1b[27m\x1b[24m\x1b[23m\x1b[22m");
+		assert.doesNotMatch(styled, /\x1b\[(?:38|48|39|49)(?:;[0-9;]*)?m/);
+		assert.doesNotMatch(foregroundAnsi(indexedColor(9), "none"), /\x1b\[/);
 	});
 });
