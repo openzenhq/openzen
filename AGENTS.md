@@ -28,34 +28,27 @@
 - Use only erasable TypeScript syntax (Node strip-only mode) in code checked by the root config (`packages/*/src`, `packages/*/test`, `packages/coding-agent/examples`): no parameter properties, `enum`, `namespace`/`module`, `import =`, `export =`, or other constructs needing JS emit. Use explicit fields with constructor assignments.
 - Always ask before removing functionality or code that appears intentional.
 - Do not add compatibility shims for unrequested upstream behavior. Durable OpenZen formats
-  (settings, sessions, JSON events, extension APIs) still follow W4's versioning and migration
-  rules; do not use "no backward compatibility" as a reason to bypass them.
+  (settings, sessions, JSON events, extension APIs) still follow the versioning and migration
+  rules in the settings schema, `src/core/session-versions.ts`, and the extension API version;
+  do not use "no backward compatibility" as a reason to bypass them.
 - Never hardcode key checks (e.g. `matchesKey(keyData, "ctrl+x")`). Add defaults to `TUI_KEYBINDINGS` (`packages/tui`) or `APP_KEYBINDINGS` (`packages/coding-agent`) so they stay configurable.
 - Never modify `packages/ai/src/models.generated.ts` directly; update the catalog definitions in `packages/ai/catalog/` instead (see its README), then regenerate. Including the resulting `models.generated.ts` diff is always OK, even if regeneration includes unrelated upstream model metadata changes. The generated model data in `packages/ai/src/providers/data/` is committed so builds and CI are reproducible: refresh it deliberately with `npm run hydrate:model-data` (or `npm run build`) and commit the result together with the catalog change that needs it.
 
-## Design Log
+## Source of Truth
 
-Notable mechanisms and product decisions are recorded in two local-only files:
+- Code, tests, and runtime behavior are authoritative. Do not treat local `docs/` files as a plan or specification.
+- Retired roadmaps, Gate A/B language, review guides, and design-log entries are historical notes. Do not follow them, and do not spend time restoring or updating them unless the user asks.
+- When a decision is not visible in code, ask the user. Do not infer the current plan from local docs.
 
-- `docs/architecture/design-log.md` — canonical maintainer log.
-- `docs/architecture/design-log.zh-CN.md` — Chinese reading version for people who want to
-  understand a design before opening code.
+## Current Direction
 
-Update both after a change adds or materially changes a mechanism, behavior, design decision or
-accepted boundary. Do not add entries for trivial fixes or UI iterations with no lasting pattern.
-
-- One entry per mechanism. Keep it short: problem, design, guarantee, boundary, evidence.
-- Chinese entries are written for readers: one-sentence summary, why it exists, how it works, what
-  the user sees, boundary, then evidence/keywords. Keep IDs and code identifiers out of the main
-  prose; put them in the "想深入" section.
-- Gate A entries keep their existing IDs. Later features use `F-<number>`.
-- Both files use the same ID and describe the same current behavior. The English file is canonical;
-  the Chinese file is the reading version.
-- If a design changes materially, add a new entry and link the old one; do not rewrite history.
-- Record accepted limitations explicitly. Never describe a plan as implemented.
-- `docs/` is git-ignored: never commit or publish these files.
-- Before claiming a task complete, either update the log or state why the change has no lasting
-  design consequence.
+- Feature code lives in `packages/coding-agent/src/<feature>/`: one top-level directory per feature, not a shared `features/` group and not `core/extensions/builtin/`.
+- Each feature exports `default function (pi: ExtensionAPI)` from `index.ts` and is registered in `src/extensions/index.ts`.
+- Port behavior from oh-my-pi/senpi into a complete vertical slice: domain, tool, UI, settings, tests, and provenance. Do not copy their runtime, native layer, JSX TUI, or build system.
+- Keep Node/TypeScript only: no Bun runtime, no native addons, no SQLite, and no second TUI. Use Node equivalents and the existing OpenZen components.
+- Before porting a feature, record its upstream source and commit plus every deviation in `UPSTREAM.md`.
+- Do not add feature-specific branches to `core/`. When a feature cannot be expressed through the extension API, add a generic seam with tests.
+- Do not copy whole core files (`agent-session.ts`, `extensions/*`, `modes/rpc/*`) from siblings. Extract the capability and adapt it to OpenZen's contracts.
 
 ## Brand
 
@@ -66,6 +59,7 @@ User-visible identity comes from `packages/coding-agent/src/config.ts`: `APP_NAM
 - Static JSON that editors read directly carries a literal `$schema` URL: the bundled theme JSON files. Update that URL together with `SITE_URL`; runtime code and generated schemas derive from `SITE_URL`.
 - Provider attribution and the `User-Agent` product name live in `packages/ai/src/utils/identity.ts`.
 - Internal packages use the `@openzenhq/` scope with their original `pi-` names; only `openzen` is published, so those names never reach npm. Extensions may import either that scope or the upstream `@earendil-works/` alias, which the extension loader maps to the same bundled modules.
+- Keep the internal `@openzenhq/pi-*` package names. Do not rename them to the upstream scope, drop the `pi-` suffix, or publish them.
 
 ## Reviews
 
@@ -169,10 +163,7 @@ Attribution:
 
 ## Releasing
 
-OpenZen has no approved release process yet; Gate B is not started. Do not run `npm publish`,
-release scripts, or inherited pi release instructions. If the user asks to prepare a release, stop
-and ask for the OpenZen Gate B release plan. `.openzen/skills/release.md` is an OpenZen Gate B
-placeholder, not a working release skill.
+OpenZen has no approved release process yet. Do not run `npm publish`, release scripts, or inherited pi release instructions. If the user asks to prepare a release, stop and ask for the release plan.
 
 ## User Override
 
