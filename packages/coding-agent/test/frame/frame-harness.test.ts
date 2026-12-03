@@ -17,6 +17,12 @@ describe("frame color SGR detection", () => {
 	it("ignores attribute-only and default resets", () => {
 		expect(findColorSgr("\x1b[1m\x1b[3m\x1b[0m\x1b[22m")).toEqual([]);
 	});
+
+	it("finds bright backgrounds and underline color parameters", () => {
+		expect(findColorSgr("\x1b[100m\x1b[107m")).toEqual(["\x1b[100m", "\x1b[107m"]);
+		expect(findColorSgr("\x1b[58;5;9m\x1b[59m")).toEqual(["\x1b[58;5;9m", "\x1b[59m"]);
+		expect(findColorSgr("\x1b[1;58;2;1;2;3;100m")).toEqual(["\x1b[1;58;2;1;2;3;100m"]);
+	});
 });
 
 describe("frame normalization", () => {

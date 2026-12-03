@@ -22,6 +22,12 @@ Files derived from upstream keep their upstream copyright. Local changes are mad
 MIT terms. See UPSTREAM.md for the backport policy and the list of changes relative to the base
 commit.
 
+Reference-derived code
+----------------------
+
+Footer width planning adapted from senpi (MIT, Copyright (c) 2025 Mario Zechner; Copyright (c) 2026
+Yeongyu Kim and senpi contributors).
+
 Bundled and third-party dependencies
 ------------------------------------
 

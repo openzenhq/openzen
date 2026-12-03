@@ -24,6 +24,10 @@ the base commit and how upstream changes are taken.
 
 ### Changed
 
+- Footer rendering now uses the status bar segment model. Default output is unchanged;
+  `OPENZEN_UI_STATUSBAR=legacy` restores the previous layout for one minor. Extension widgets now
+  render through a widget host with the same placements, ordering, 10-line cap and disposal
+  behavior.
 - `NO_COLOR` (non-empty) and `TERM=dumb` now disable color SGR emitted through the normal theme/color path without
   changing text or attributes; `OPENZEN_ASCII=1` selects ASCII symbols for code that uses the new design tokens.
   Content-driven colors, such as Mermaid `classDef` fills, and raw SGR outside that path are not stripped. Default

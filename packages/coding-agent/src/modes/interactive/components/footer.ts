@@ -1,11 +1,13 @@
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { type Component, truncateToWidth, visibleWidth } from "@openzenhq/pi-tui";
+import { type Component, detectTerminalProfile, truncateToWidth, visibleWidth } from "@openzenhq/pi-tui";
 import type { AgentSession } from "../../../core/agent-session.ts";
 import type { ApprovalModeState } from "../../../core/approval-mode.ts";
 import { areExperimentalFeaturesEnabled } from "../../../core/experimental.ts";
 import type { ContextUsage } from "../../../core/extensions/types.ts";
 import type { ReadonlyFooterDataProvider } from "../../../core/footer-data-provider.ts";
 import { addUsageToTotals, createUsageTotals, type UsageTotals } from "../../../core/usage-totals.ts";
+import { renderStatusBarRows, type StatusBarRow } from "../presentation/status/status-bar.ts";
+import { type DesignTokens, resolveDesignTokens } from "../presentation/tokens.ts";
 import { theme } from "../theme/theme.ts";
 
 /**
@@ -54,6 +56,49 @@ interface SessionStats {
 	usageTotals: UsageTotals;
 	latestCacheHitRate: number | undefined;
 	contextUsage: ContextUsage | undefined;
+}
+
+/** Footer data collected once per render for both the legacy and segment paths. */
+interface FooterModel {
+	pwd: string;
+	statsParts: string[];
+	rightSideWithoutProvider: string;
+	providerAvailable: boolean;
+	provider: string | undefined;
+	extensionStatus: string | undefined;
+}
+
+/**
+ * The stats line is one left segment and one right segment. The original layout truncates the
+ * whole stats run as a unit, so segment-level priority is not used here without changing output.
+ */
+const STATS_SEGMENT_PRIORITY = 100;
+const MODEL_SEGMENT_PRIORITY = 0;
+
+/**
+ * Legacy spacing between the stats run and the model label. The token spacing scales with density
+ * and would change the current layout, so the footer keeps the literal and records it.
+ */
+const FOOTER_SIDE_GAP = 2;
+
+/**
+ * Legacy truncation marker. The token ellipsis is a single character, which would change the
+ * current footer bytes; segment-level token markers are used only outside these legacy rows.
+ */
+const FOOTER_TRUNCATION_MARKER = "...";
+
+export type StatusBarImplementation = "legacy" | "segments";
+
+/** `legacy` is opt-in for one minor; every other value, including unset, uses the segment path. */
+export function resolveStatusBarImplementation(env: NodeJS.ProcessEnv = process.env): StatusBarImplementation {
+	return env.OPENZEN_UI_STATUSBAR === "legacy" ? "legacy" : "segments";
+}
+
+function chooseRightSide(model: FooterModel, statsLeftWidth: number, width: number): string {
+	if (!model.providerAvailable || !model.provider) return model.rightSideWithoutProvider;
+	const candidate = `(${model.provider}) ${model.rightSideWithoutProvider}`;
+	if (statsLeftWidth + FOOTER_SIDE_GAP + visibleWidth(candidate) > width) return model.rightSideWithoutProvider;
+	return candidate;
 }
 
 /**
@@ -160,7 +205,7 @@ export class FooterComponent implements Component {
 		return this.sessionStats;
 	}
 
-	render(width: number): string[] {
+	private collectFooterModel(width: number, tokens: DesignTokens): FooterModel {
 		const state = this.session.state;
 		const { usageTotals, latestCacheHitRate, contextUsage } = this.getSessionStats();
 		const contextWindow = contextUsage?.contextWindow ?? state.model?.contextWindow ?? 0;
@@ -179,17 +224,17 @@ export class FooterComponent implements Component {
 		// Add session name if set
 		const sessionName = this.session.sessionManager.getSessionName();
 		if (sessionName) {
-			pwd = `${pwd} • ${sessionName}`;
+			pwd = `${pwd} ${tokens.symbols.bullet} ${sessionName}`;
 		}
 
 		// Build stats line. The default mode stays hidden on narrow terminals so it does not crowd
 		// out the fixed input dock; a non-default mode is always visible.
-		const statsParts = [];
+		const statsParts: string[] = [];
 		if (this.approvalModeState && (this.approvalModeState.source !== "default" || width >= 100)) {
 			statsParts.push(`approval: ${this.approvalModeState.mode}`);
 		}
-		if (usageTotals.input) statsParts.push(`↑${formatTokens(usageTotals.input)}`);
-		if (usageTotals.output) statsParts.push(`↓${formatTokens(usageTotals.output)}`);
+		if (usageTotals.input) statsParts.push(`${tokens.symbols.input}${formatTokens(usageTotals.input)}`);
+		if (usageTotals.output) statsParts.push(`${tokens.symbols.output}${formatTokens(usageTotals.output)}`);
 		if (usageTotals.cacheRead) statsParts.push(`R${formatTokens(usageTotals.cacheRead)}`);
 		if (usageTotals.cacheWrite) statsParts.push(`W${formatTokens(usageTotals.cacheWrite)}`);
 		if ((usageTotals.cacheRead > 0 || usageTotals.cacheWrite > 0) && latestCacheHitRate !== undefined) {
@@ -206,66 +251,77 @@ export class FooterComponent implements Component {
 		}
 
 		// Colorize context percentage based on usage
-		let contextPercentStr: string;
 		const autoIndicator = this.autoCompactEnabled ? " (auto)" : "";
 		const contextPercentDisplay =
 			contextPercent === "?"
 				? `?/${formatTokens(contextWindow)}${autoIndicator}`
 				: `${contextPercent}%/${formatTokens(contextWindow)}${autoIndicator}`;
+		let contextPercentStr: string;
 		if (contextPercentValue > 90) {
-			contextPercentStr = theme.fg("error", contextPercentDisplay);
+			contextPercentStr = theme.fg(tokens.color.error, contextPercentDisplay);
 		} else if (contextPercentValue > 70) {
-			contextPercentStr = theme.fg("warning", contextPercentDisplay);
+			contextPercentStr = theme.fg(tokens.color.warning, contextPercentDisplay);
 		} else {
 			contextPercentStr = contextPercentDisplay;
 		}
 		statsParts.push(contextPercentStr);
 		if (areExperimentalFeaturesEnabled()) {
-			statsParts.push(`${theme.fg("dim", "•")} ${theme.bold(theme.fg("warning", "xp"))}`);
+			statsParts.push(
+				`${theme.fg(tokens.color.dim, tokens.symbols.bullet)} ${theme.bold(theme.fg(tokens.color.warning, "xp"))}`,
+			);
 		}
-
-		let statsLeft = statsParts.join(" ");
 
 		// Add model name on the right side, plus thinking level if model supports it
 		const modelName = state.model?.id || "no-model";
-
-		let statsLeftWidth = visibleWidth(statsLeft);
-
-		// If statsLeft is too wide, truncate it
-		if (statsLeftWidth > width) {
-			statsLeft = truncateToWidth(statsLeft, width, "...");
-			statsLeftWidth = visibleWidth(statsLeft);
-		}
-
-		// Calculate available space for padding (minimum 2 spaces between stats and model)
-		const minPadding = 2;
-
-		// Add thinking level indicator if model supports reasoning
 		let rightSideWithoutProvider = modelName;
 		if (state.model?.reasoning) {
 			const thinkingLevel = state.thinkingLevel || "off";
 			rightSideWithoutProvider =
-				thinkingLevel === "off" ? `${modelName} • thinking off` : `${modelName} • ${thinkingLevel}`;
+				thinkingLevel === "off"
+					? `${modelName} ${tokens.symbols.bullet} thinking off`
+					: `${modelName} ${tokens.symbols.bullet} ${thinkingLevel}`;
 		}
 		// A virtual model routes each request; show where the latest response went.
 		const routed = this.session.routedModel;
 		if (routed) {
-			const level = routed.thinkingLevel ? ` • ${routed.thinkingLevel}` : "";
-			rightSideWithoutProvider += ` → ${routed.model.id}${level}`;
+			const level = routed.thinkingLevel ? ` ${tokens.symbols.bullet} ${routed.thinkingLevel}` : "";
+			rightSideWithoutProvider += ` ${tokens.symbols.arrow} ${routed.model.id}${level}`;
 		}
 
-		// Prepend the provider in parentheses if there are multiple providers and there's enough room
-		let rightSide = rightSideWithoutProvider;
-		if (this.footerData.getAvailableProviderCount() > 1 && state.model) {
-			rightSide = `(${state.model!.provider}) ${rightSideWithoutProvider}`;
-			if (statsLeftWidth + minPadding + visibleWidth(rightSide) > width) {
-				// Too wide, fall back
-				rightSide = rightSideWithoutProvider;
-			}
+		// Add extension statuses on a single line, sorted by key alphabetically
+		const extensionStatuses = this.footerData.getExtensionStatuses();
+		let extensionStatus: string | undefined;
+		if (extensionStatuses.size > 0) {
+			extensionStatus = Array.from(extensionStatuses.entries())
+				.sort(([a], [b]) => a.localeCompare(b))
+				.map(([, text]) => sanitizeStatusText(text))
+				.join(" ");
 		}
 
+		return {
+			pwd,
+			statsParts,
+			rightSideWithoutProvider,
+			providerAvailable: this.footerData.getAvailableProviderCount() > 1 && !!state.model,
+			provider: state.model?.provider,
+			extensionStatus,
+		};
+	}
+
+	/** Previous ad-hoc layout. Kept for one minor behind `OPENZEN_UI_STATUSBAR=legacy`. */
+	private renderLegacy(width: number, model: FooterModel, tokens: DesignTokens): string[] {
+		let statsLeft = model.statsParts.join(" ");
+		let statsLeftWidth = visibleWidth(statsLeft);
+
+		// If statsLeft is too wide, truncate it
+		if (statsLeftWidth > width) {
+			statsLeft = truncateToWidth(statsLeft, width, FOOTER_TRUNCATION_MARKER);
+			statsLeftWidth = visibleWidth(statsLeft);
+		}
+
+		const rightSide = chooseRightSide(model, statsLeftWidth, width);
 		const rightSideWidth = visibleWidth(rightSide);
-		const totalNeeded = statsLeftWidth + minPadding + rightSideWidth;
+		const totalNeeded = statsLeftWidth + FOOTER_SIDE_GAP + rightSideWidth;
 
 		let statsLine: string;
 		if (totalNeeded <= width) {
@@ -274,7 +330,7 @@ export class FooterComponent implements Component {
 			statsLine = statsLeft + padding + rightSide;
 		} else {
 			// Need to truncate right side
-			const availableForRight = width - statsLeftWidth - minPadding;
+			const availableForRight = width - statsLeftWidth - FOOTER_SIDE_GAP;
 			if (availableForRight > 0) {
 				const truncatedRight = truncateToWidth(rightSide, availableForRight, "");
 				const truncatedRightWidth = visibleWidth(truncatedRight);
@@ -289,24 +345,102 @@ export class FooterComponent implements Component {
 		// Apply dim to each part separately. statsLeft may contain color codes (for context %)
 		// that end with a reset, which would clear an outer dim wrapper. So we dim the parts
 		// before and after the colored section independently.
-		const dimStatsLeft = theme.fg("dim", statsLeft);
+		const dimStatsLeft = theme.fg(tokens.color.dim, statsLeft);
 		const remainder = statsLine.slice(statsLeft.length); // padding + rightSide
-		const dimRemainder = theme.fg("dim", remainder);
+		const dimRemainder = theme.fg(tokens.color.dim, remainder);
 
-		const pwdLine = truncateToWidth(theme.fg("dim", pwd), width, theme.fg("dim", "..."));
+		const pwdLine = truncateToWidth(
+			theme.fg(tokens.color.dim, model.pwd),
+			width,
+			theme.fg(tokens.color.dim, FOOTER_TRUNCATION_MARKER),
+		);
 		const lines = [pwdLine, dimStatsLeft + dimRemainder];
 
-		// Add extension statuses on a single line, sorted by key alphabetically
-		const extensionStatuses = this.footerData.getExtensionStatuses();
-		if (extensionStatuses.size > 0) {
-			const sortedStatuses = Array.from(extensionStatuses.entries())
-				.sort(([a], [b]) => a.localeCompare(b))
-				.map(([, text]) => sanitizeStatusText(text));
-			const statusLine = sortedStatuses.join(" ");
+		if (model.extensionStatus !== undefined) {
 			// Truncate to terminal width with dim ellipsis for consistency with footer style
-			lines.push(truncateToWidth(statusLine, width, theme.fg("dim", "...")));
+			lines.push(
+				truncateToWidth(model.extensionStatus, width, theme.fg(tokens.color.dim, FOOTER_TRUNCATION_MARKER)),
+			);
 		}
 
 		return lines;
+	}
+
+	/**
+	 * Segment rows. The stats run stays one left segment so its truncation output matches the
+	 * legacy layout; the model label is the only droppable/elastic segment on that row.
+	 */
+	private buildFooterRows(width: number, model: FooterModel, tokens: DesignTokens): StatusBarRow[] {
+		const rows: StatusBarRow[] = [];
+		rows.push({
+			segments: [
+				{
+					id: "pwd",
+					side: "left",
+					priority: 0,
+					text: model.pwd,
+					tone: tokens.color.dim,
+				},
+			],
+			ellipsis: FOOTER_TRUNCATION_MARKER,
+		});
+
+		const statsLeft = model.statsParts.join(" ");
+		const statsLeftWidth = visibleWidth(statsLeft);
+		const effectiveLeftWidth = statsLeftWidth > width ? width : statsLeftWidth;
+		const rightSide = chooseRightSide(model, effectiveLeftWidth, width);
+		rows.push({
+			segments: [
+				{
+					id: "stats",
+					side: "left",
+					priority: STATS_SEGMENT_PRIORITY,
+					text: statsLeft,
+				},
+				{
+					id: "model",
+					side: "right",
+					priority: MODEL_SEGMENT_PRIORITY,
+					text: rightSide,
+					elastic: true,
+					minWidth: 0,
+					shrink: "tail",
+					// The legacy right label is truncated without a marker.
+					ellipsis: "",
+				},
+			],
+			tone: tokens.color.dim,
+			ellipsis: FOOTER_TRUNCATION_MARKER,
+			minGap: FOOTER_SIDE_GAP,
+		});
+
+		if (model.extensionStatus !== undefined) {
+			rows.push({
+				segments: [
+					{
+						id: "extension-status",
+						side: "left",
+						priority: 0,
+						text: model.extensionStatus,
+					},
+				],
+				ellipsis: theme.fg(tokens.color.dim, FOOTER_TRUNCATION_MARKER),
+			});
+		}
+
+		return rows;
+	}
+
+	render(width: number): string[] {
+		const tokens = resolveDesignTokens({
+			width,
+			profile: detectTerminalProfile(),
+			theme,
+		});
+		const model = this.collectFooterModel(width, tokens);
+		if (resolveStatusBarImplementation() === "legacy") {
+			return this.renderLegacy(width, model, tokens);
+		}
+		return renderStatusBarRows(this.buildFooterRows(width, model, tokens), width, tokens);
 	}
 }

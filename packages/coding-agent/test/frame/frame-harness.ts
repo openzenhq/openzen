@@ -339,16 +339,19 @@ export function readFrameGolden(frame: FrameResult): string {
 	}
 }
 
-/** Color SGR only (basic, bright, 256 and truecolor foreground/background). Attributes are allowed. */
+/** Color SGR only (basic, bright, 256 and truecolor foreground/background, underline color). */
 const SGR_PATTERN = /\x1b\[([0-9;]*)m/g;
 const COLOR_SGR_PARAMS = new Set<string>();
 for (let code = 30; code <= 37; code++) COLOR_SGR_PARAMS.add(String(code));
 for (let code = 40; code <= 47; code++) COLOR_SGR_PARAMS.add(String(code));
 for (let code = 90; code <= 97; code++) COLOR_SGR_PARAMS.add(String(code));
+for (let code = 100; code <= 107; code++) COLOR_SGR_PARAMS.add(String(code));
 COLOR_SGR_PARAMS.add("38");
 COLOR_SGR_PARAMS.add("39");
 COLOR_SGR_PARAMS.add("48");
 COLOR_SGR_PARAMS.add("49");
+COLOR_SGR_PARAMS.add("58");
+COLOR_SGR_PARAMS.add("59");
 
 /** Return SGR sequences containing a color setter or reset, including combined sequences. */
 export function findColorSgr(text: string): string[] {
