@@ -6,7 +6,7 @@ import { Type } from "typebox";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApprovalGate, createSetupDenialTool } from "../../src/core/approval-wrapper.ts";
 import type { ApprovalAuditEntry, AuditRecordInput } from "../../src/core/audit.ts";
-import { AuditLog, getAuditLogPath } from "../../src/core/audit.ts";
+import { AuditLog, digestApprovalTargets, getAuditLogPath } from "../../src/core/audit.ts";
 import { SettingsManager } from "../../src/core/settings-manager.ts";
 import { createSyntheticSourceInfo } from "../../src/core/source-info.ts";
 import { createAllToolDefinitions } from "../../src/core/tools/index.ts";
@@ -343,6 +343,25 @@ describe("approval audit", () => {
 		expect(() => log.requested(input)).not.toThrow();
 		expect(failures).toHaveLength(1);
 		expect(failures[0]).toContain("Could not write approval audit record");
+	});
+
+	it("digests every target kind without exposing its value", () => {
+		const digest = "sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+		const targets = [
+			{ kind: "path" as const, path: join(cwd, "secret.txt"), scope: "file" as const },
+			{ kind: "command" as const, command: "git status" },
+			{ kind: "network" as const, url: "https://secret.example/a", method: "GET", scope: "url" as const },
+			{ kind: "session" as const, operation: "read" as const, customType: "task.run" },
+			{ kind: "session" as const, operation: "label" as const, entryId: "entry-1" },
+			{ kind: "ui" as const, operation: "prompt" as const },
+			{ kind: "subagent" as const, agent: "researcher", taskDigest: digest, scope: "task" as const },
+		] as const;
+		const first = digestApprovalTargets(targets);
+		expect(first).toMatch(/^sha256:[0-9a-f]{64}$/);
+		expect(first).not.toContain("secret");
+		expect(digestApprovalTargets([...targets].reverse())).toBe(first);
+		expect(digestApprovalTargets([{ ...targets[2], method: "POST" }, ...targets.slice(3)])).not.toBe(first);
+		expect(digestApprovalTargets([{ ...targets[6], scope: "agent" }, ...targets.slice(3, 6)])).not.toBe(first);
 	});
 
 	it("keeps a settings load failure fail-closed for the current gate after reload", async () => {

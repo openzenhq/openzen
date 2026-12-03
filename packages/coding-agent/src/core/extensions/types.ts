@@ -580,17 +580,41 @@ export type ApprovalTargetScope = "file" | "folder" | "tree";
 
 /**
  * A canonical target of a tool call. Paths are resolved against the session working directory by
- * the approval gate; commands are matched exactly and never by prefix.
+ * the approval gate; commands are matched exactly and never by prefix; network URLs are parsed and
+ * normalized; session, UI, and subagent targets are structured rather than string keys.
  */
 export type ApprovalTarget =
 	| { kind: "path"; path: string; scope: ApprovalTargetScope }
-	| { kind: "command"; command: string };
+	| { kind: "command"; command: string }
+	| {
+			kind: "network";
+			/** Absolute URL. http(s) is required for origin/host scopes; fragments are dropped; userinfo is rejected. */
+			url: string;
+			/** HTTP method when the tool knows it. A method-specific grant never covers another method. */
+			method?: string;
+			/** Exact URL, scheme+host+port, or hostname. Non-http(s) URLs may only use "url". */
+			scope: "url" | "origin" | "host";
+	  }
+	| { kind: "session"; operation: "read"; customType: string }
+	| { kind: "session"; operation: "name" }
+	| { kind: "session"; operation: "label"; entryId: string }
+	| { kind: "ui"; operation: "notify" | "prompt" }
+	| {
+			kind: "subagent";
+			agent: string;
+			/** sha256:<64 hex> of the task text. The gate never receives the task text. */
+			taskDigest: string;
+			scope: "task" | "agent";
+	  };
 
 /**
  * How a tool derives its target. A `read` or `write` tool that declares neither a target kind nor
- * target hooks cannot be checked against the path boundary and is treated as `exec`.
+ * target hooks cannot be checked against the boundary and is treated as `exec`.
  */
-export type ApprovalTargetKind = "path" | "command" | "none";
+export type ApprovalTargetKind = ApprovalTarget["kind"] | "none";
+
+/** How far a call reaches. "external" covers network and subagent targets. */
+export type ApprovalBoundary = "workspace" | "restricted" | "external";
 
 /** A group of related tools, such as the tools of one MCP server. Codemode tools list them together. */
 export interface ToolNamespace {
@@ -2241,10 +2265,10 @@ export type GetSessionNameHandler = () => string | undefined;
 
 export type GetActiveToolsHandler = () => string[];
 
-/** Tool info with name, description, parameter schema, prompt guidelines, and source metadata. */
+/** Tool info with name, description, parameter schema, prompt guidelines, approval metadata, and source metadata. */
 export type ToolInfo = Pick<
 	ToolDefinition,
-	"name" | "description" | "parameters" | "promptGuidelines" | "reachesTools"
+	"name" | "description" | "parameters" | "promptGuidelines" | "reachesTools" | "approval" | "target"
 > & {
 	exposure: ToolExposure;
 	namespace?: ToolNamespace;

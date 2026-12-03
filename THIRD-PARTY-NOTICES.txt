@@ -28,6 +28,13 @@ Reference-derived code
 Footer width planning adapted from senpi (MIT, Copyright (c) 2025 Mario Zechner; Copyright (c) 2026
 Yeongyu Kim and senpi contributors).
 
+Approval network target classification adapted from oh-my-pi (MIT, Copyright (c) 2025 Mario
+Zechner; Copyright (c) 2025-2026 Can Bölük; Copyright (c) 2026 Stencil Labs, Inc.;
+https://github.com/can1357/oh-my-pi, commit 8113bb7815e0196a30e170aa09e96325844c50c0,
+`packages/coding-agent/src/tools/approval-targets.ts`). The public/private host rules were adapted
+to OpenZen's `packages/coding-agent/src/core/network-target.ts` canonical URL rules and target
+types.
+
 Bundled and third-party dependencies
 ------------------------------------
 

@@ -513,7 +513,7 @@ export function checkToolTargets({ names, approvals, targets }) {
 			problems.push({ kind: "tool-target-missing", detail: name });
 			continue;
 		}
-		if (!["path", "command", "none"].includes(targets[name])) {
+		if (!["path", "command", "network", "session", "ui", "subagent", "none"].includes(targets[name])) {
 			problems.push({ kind: "tool-target-invalid", detail: `${name}: ${targets[name]}` });
 			continue;
 		}

@@ -619,6 +619,13 @@ test("builtin read and write tools must derive a target", () => {
 		checkToolTargets({ names: ["bash"], approvals: { bash: "exec" }, targets: { bash: "none" } }),
 		[],
 	);
+	for (const target of ["network", "session", "ui", "subagent"]) {
+		assert.deepEqual(
+			checkToolTargets({ names: ["tool"], approvals: { tool: "read" }, targets: { tool: target } }),
+			[],
+			`${target} is a valid target kind`,
+		);
+	}
 	assert.equal(
 		checkToolTargets({ names: [], approvals: {}, targets: { read: "path" } })[0].kind,
 		"tool-target-unknown",

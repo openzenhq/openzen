@@ -1187,8 +1187,8 @@ export default function(pi: ExtensionAPI) {
 				cwd,
 				agentDir,
 				extensionFactories: [
-					{ name: "mcp", builtin: true, factory: () => void loaded.push("mcp") },
-					{ name: "llama", builtin: true, factory: () => void loaded.push("llama") },
+					{ name: "mcp", builtin: true, hidden: true, factory: () => void loaded.push("mcp") },
+					{ name: "llama", builtin: true, hidden: true, factory: () => void loaded.push("llama") },
 				],
 			});
 			await loader.reload();
@@ -1202,6 +1202,21 @@ export default function(pi: ExtensionAPI) {
 			expect(loaded).toEqual(["llama"]);
 		});
 
+		it("honors hidden on builtin extensions", async () => {
+			const loader = new DefaultResourceLoader({
+				cwd,
+				agentDir,
+				extensionFactories: [
+					{ name: "visible", builtin: true, hidden: false, factory: () => {} },
+					{ name: "quiet", builtin: true, hidden: true, factory: () => {} },
+				],
+			});
+			await loader.reload();
+			const byPath = new Map(loader.getExtensions().extensions.map((extension) => [extension.path, extension]));
+			expect(byPath.get("builtin:visible")?.hidden).toBe(false);
+			expect(byPath.get("builtin:quiet")?.hidden).toBe(true);
+		});
+
 		it("should skip disabledBuiltinExtensions even when settings or -e enable them", async () => {
 			mkdirSync(join(cwd, ".openzen"), { recursive: true });
 			writeFileSync(join(cwd, ".openzen", "settings.json"), JSON.stringify({ extensions: ["+builtin:mcp"] }));
@@ -1212,8 +1227,8 @@ export default function(pi: ExtensionAPI) {
 				disabledBuiltinExtensions: ["mcp"],
 				additionalExtensionPaths: ["builtin:mcp"],
 				extensionFactories: [
-					{ name: "mcp", builtin: true, factory: () => void loaded.push("mcp") },
-					{ name: "llama", builtin: true, factory: () => void loaded.push("llama") },
+					{ name: "mcp", builtin: true, hidden: true, factory: () => void loaded.push("mcp") },
+					{ name: "llama", builtin: true, hidden: true, factory: () => void loaded.push("llama") },
 				],
 			});
 			await loader.reload({ resolveProjectTrust: async () => true });
@@ -1233,7 +1248,7 @@ export default function(pi: ExtensionAPI) {
 			const loader = new DefaultResourceLoader({
 				cwd,
 				agentDir,
-				extensionFactories: [{ name: "mcp", builtin: true, factory: () => {} }],
+				extensionFactories: [{ name: "mcp", builtin: true, hidden: true, factory: () => {} }],
 			});
 			const expected = [join(userExtDir, "user.ts"), "builtin:mcp"];
 
@@ -1251,8 +1266,8 @@ export default function(pi: ExtensionAPI) {
 				noExtensions: true,
 				additionalExtensionPaths: ["builtin:mcp", "builtin:missing"],
 				extensionFactories: [
-					{ name: "mcp", builtin: true, factory: () => void loaded.push("mcp") },
-					{ name: "llama", builtin: true, factory: () => void loaded.push("llama") },
+					{ name: "mcp", builtin: true, hidden: true, factory: () => void loaded.push("mcp") },
+					{ name: "llama", builtin: true, hidden: true, factory: () => void loaded.push("llama") },
 				],
 			});
 			await loader.reload();
@@ -1276,9 +1291,9 @@ export default function(pi: ExtensionAPI) {
 				cwd,
 				agentDir,
 				extensionFactories: [
-					{ name: "mcp", builtin: true, factory: () => void loaded.push("mcp") },
+					{ name: "mcp", builtin: true, hidden: true, factory: () => void loaded.push("mcp") },
 					{ name: "plain", factory: () => void loaded.push("plain") },
-					{ name: "llama", builtin: true, factory: () => void loaded.push("llama") },
+					{ name: "llama", builtin: true, hidden: true, factory: () => void loaded.push("llama") },
 				],
 			});
 			await loader.reload({

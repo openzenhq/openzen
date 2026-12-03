@@ -12,16 +12,21 @@ import { createHash } from "node:crypto";
 import type { AgentTool, AgentToolResult } from "@openzenhq/pi-agent-core";
 import {
 	type ApprovalChoice,
+	type ApprovalGateFeatureTrustOption,
 	type ApprovalPrompt,
 	type ApprovalPromptRequest,
 	type ApprovalRules,
+	DEFAULT_FEATURE_TRUST,
+	type FeatureTrust,
 	isTrustedBuiltinTool,
+	type ResolvedApprovalTarget,
 	resolveApproval,
 	resolveToolApproval,
 } from "./approval.ts";
-import { ApprovalGrantCache, type ResolvedApprovalTarget } from "./approval-cache.ts";
+import { ApprovalGrantCache } from "./approval-cache.ts";
 import { AuditLog, type AuditRecordInput, digestApprovalTargets } from "./audit.ts";
-import type { ApprovalTarget, ToolDefinition } from "./extensions/types.ts";
+import type { ApprovalBoundary, ApprovalTarget, ToolDefinition } from "./extensions/types.ts";
+import { canonicalizeNetworkUrl, classifyNetworkHost } from "./network-target.ts";
 import { PathBoundary } from "./path-boundary.ts";
 import type { SettingsManager } from "./settings-manager.ts";
 import type { SourceInfo } from "./source-info.ts";
@@ -36,7 +41,7 @@ export interface ApprovalToolEntry {
 	sourceInfo: SourceInfo;
 }
 
-export interface ApprovalGateOptions {
+export interface ApprovalGateOptions extends ApprovalGateFeatureTrustOption {
 	cwd: string;
 	sessionId: string;
 	agentDir: string;
@@ -58,7 +63,7 @@ interface PreparedCall {
 	policyKey: string;
 	targets: readonly ResolvedApprovalTarget[];
 	restrictionPaths: readonly string[];
-	readBoundary: "workspace" | "restricted";
+	boundary: ApprovalBoundary;
 	argsKey: string | undefined;
 	restricted: boolean;
 	/** Canonical path to hand to a trusted built-in path tool instead of the raw argument. */
@@ -120,14 +125,26 @@ export const APPROVAL_WRAPPED: unique symbol = Symbol("openzen.approval-wrapped"
 
 export type ApprovalWrappedTool = AgentTool & { [APPROVAL_WRAPPED]: true };
 
-function detailsFor(entry: ApprovalToolEntry, args: unknown): string {
+function detailsFor(entry: ApprovalToolEntry, args: unknown, targets: readonly ResolvedApprovalTarget[]): string {
 	try {
 		const details = entry.definition.formatApprovalDetails?.(args);
 		if (typeof details === "string" && details.length > 0) {
 			return details.length > 4096 ? `${details.slice(0, 4096)}…` : details;
 		}
 	} catch {
-		// Display formatting is not security-critical; fall through to the policy key.
+		// Display formatting is not security-critical; fall through to the target/default.
+	}
+	const networkTargets = targets.filter((target) => target.kind === "network");
+	if (networkTargets.length === 1) {
+		const target = networkTargets[0];
+		if (target) {
+			try {
+				const host = new URL(target.url).host;
+				if (host.length > 0) return `${host} (${classifyNetworkHost(host)} host)`;
+			} catch {
+				// The gate canonicalized the URL; fall through to the policy key if it still fails.
+			}
+		}
 	}
 	return entry.definition.approval && typeof entry.definition.approval === "object"
 		? (entry.definition.approval.policyKey ?? entry.definition.name)
@@ -135,11 +152,38 @@ function detailsFor(entry: ApprovalToolEntry, args: unknown): string {
 }
 
 function rawResolvedTargets(targets: readonly ApprovalTarget[]): ResolvedApprovalTarget[] {
-	return targets.map((target) =>
-		target.kind === "command"
-			? { kind: "command", command: target.command }
-			: { kind: "path", path: target.path, scope: target.scope },
-	);
+	return targets.map((target) => {
+		switch (target.kind) {
+			case "path":
+				return { kind: "path", path: target.path, scope: target.scope };
+			case "command":
+				return { kind: "command", command: target.command };
+			case "network":
+				return {
+					kind: "network",
+					url: target.url,
+					...(target.method === undefined ? {} : { method: target.method }),
+					scope: target.scope,
+				};
+			case "session":
+				if (target.operation === "read") {
+					return { kind: "session", operation: "read", customType: target.customType };
+				}
+				if (target.operation === "name") return { kind: "session", operation: "name" };
+				return { kind: "session", operation: "label", entryId: target.entryId };
+			case "ui":
+				return { kind: "ui", operation: target.operation };
+			case "subagent":
+				return {
+					kind: "subagent",
+					agent: target.agent,
+					taskDigest: target.taskDigest,
+					scope: target.scope,
+				};
+			default:
+				return target;
+		}
+	});
 }
 
 function makeAuditInput(
@@ -181,20 +225,46 @@ function sameTargets(
 		const a = left[index];
 		const b = right[index];
 		if (!a || !b || a.kind !== b.kind) return false;
-		if (a.kind === "command" && b.kind === "command") {
-			if (a.command !== b.command) return false;
-		} else if (a.kind === "path" && b.kind === "path") {
-			if (a.scope !== b.scope || !boundary.samePath(a.path, b.path)) return false;
-		} else {
-			return false;
+		switch (a.kind) {
+			case "path":
+				if (b.kind !== "path" || a.scope !== b.scope || !boundary.samePath(a.path, b.path)) return false;
+				break;
+			case "command":
+				if (b.kind !== "command" || a.command !== b.command) return false;
+				break;
+			case "network":
+				if (b.kind !== "network" || a.scope !== b.scope || a.method !== b.method || a.url !== b.url) {
+					return false;
+				}
+				break;
+			case "session":
+				if (b.kind !== "session" || a.operation !== b.operation) return false;
+				if (a.operation === "read" && b.operation === "read" && a.customType !== b.customType) return false;
+				if (a.operation === "label" && b.operation === "label" && a.entryId !== b.entryId) return false;
+				break;
+			case "ui":
+				if (b.kind !== "ui" || a.operation !== b.operation) return false;
+				break;
+			case "subagent":
+				if (b.kind !== "subagent" || a.scope !== b.scope || a.agent !== b.agent || a.taskDigest !== b.taskDigest) {
+					return false;
+				}
+				break;
 		}
 	}
 	return true;
 }
 
+function builtinFeatureId(sourceInfo: SourceInfo): string | undefined {
+	if (sourceInfo.source !== "builtin" || !sourceInfo.path.startsWith("builtin:")) return undefined;
+	const id = sourceInfo.path.slice("builtin:".length);
+	return id.length > 0 ? id : undefined;
+}
+
 /** One session's approval policy and grants. */
 export class ApprovalGate {
 	private readonly options: ApprovalGateOptions;
+	private readonly featureTrust: FeatureTrust;
 	private readonly boundary: PathBoundary | undefined;
 	private readonly grants = new ApprovalGrantCache();
 	private readonly restrictedFolders: readonly string[];
@@ -214,6 +284,7 @@ export class ApprovalGate {
 
 	constructor(options: ApprovalGateOptions) {
 		this.options = options;
+		this.featureTrust = options.featureTrust ?? DEFAULT_FEATURE_TRUST;
 		this.promptTimeoutMs = options.promptTimeoutMs ?? DEFAULT_APPROVAL_PROMPT_TIMEOUT_MS;
 		let boundary: PathBoundary | undefined;
 		let restricted: string[] = [];
@@ -301,8 +372,8 @@ export class ApprovalGate {
 
 	private async prepare(entry: ApprovalToolEntry, base: PreparedBase): Promise<PrepareResult> {
 		const { resolved } = base;
-		const boundary = this.boundary;
-		if (boundary === undefined) {
+		const pathBoundary = this.boundary;
+		if (pathBoundary === undefined) {
 			return {
 				kind: "denied",
 				denial: toolErrorResult("permission_denied", "the approval boundary could not be initialized", {
@@ -313,6 +384,15 @@ export class ApprovalGate {
 				source: "setup",
 			};
 		}
+		const deny = (message: string): PrepareResult => ({
+			kind: "denied",
+			denial: toolErrorResult("permission_denied", message, {
+				source: "safety",
+				policyKey: resolved.policyKey,
+			}),
+			auditInput: base.auditInput,
+			source: "safety",
+		});
 
 		const needsPaths = resolved.tier !== "exec";
 		const builtinPathTool =
@@ -326,62 +406,96 @@ export class ApprovalGate {
 				targets.push({ kind: "command", command: target.command });
 				continue;
 			}
-			if (!needsPaths) continue;
-			try {
-				let candidate = target.path;
-				if (readTool) candidate = await resolveReadPathAsync(candidate, this.options.cwd);
-				let canonical = await boundary.canonicalize(candidate, this.options.cwd);
-				if (readTool) {
-					// The read tool resolves one more time if the canonical path is missing. Resolve the
-					// same variants here so the approved target is the path the tool actually opens.
-					const second = await resolveReadPathAsync(canonical, this.options.cwd);
-					if (!boundary.samePath(second, canonical)) {
-						canonical = await boundary.canonicalize(second, this.options.cwd);
+			if (target.kind === "path") {
+				if (!needsPaths) continue;
+				try {
+					let candidate = target.path;
+					if (readTool) candidate = await resolveReadPathAsync(candidate, this.options.cwd);
+					let canonical = await pathBoundary.canonicalize(candidate, this.options.cwd);
+					if (readTool) {
+						// The read tool resolves one more time if the canonical path is missing. Resolve the
+						// same variants here so the approved target is the path the tool actually opens.
+						const second = await resolveReadPathAsync(canonical, this.options.cwd);
+						if (!pathBoundary.samePath(second, canonical)) {
+							canonical = await pathBoundary.canonicalize(second, this.options.cwd);
+						}
 					}
+					targets.push({ kind: "path", path: canonical, scope: target.scope });
+					if (builtinPathTool && executionPath === undefined) executionPath = canonical;
+				} catch {
+					return deny("the target path could not be resolved safely");
 				}
-				targets.push({ kind: "path", path: canonical, scope: target.scope });
-				if (builtinPathTool && executionPath === undefined) executionPath = canonical;
-			} catch {
-				return {
-					kind: "denied",
-					denial: toolErrorResult("permission_denied", "the target path could not be resolved safely", {
-						source: "safety",
-						policyKey: resolved.policyKey,
-					}),
-					auditInput: base.auditInput,
-					source: "safety",
-				};
+				continue;
 			}
+			if (target.kind === "network") {
+				try {
+					targets.push({
+						kind: "network",
+						url: canonicalizeNetworkUrl(target.url, target.scope),
+						...(target.method === undefined ? {} : { method: target.method }),
+						scope: target.scope,
+					});
+				} catch {
+					return deny("the network target could not be resolved safely");
+				}
+				continue;
+			}
+			if (target.kind === "session") {
+				if (target.operation === "read") {
+					const featureId = builtinFeatureId(entry.sourceInfo);
+					if (
+						featureId === undefined ||
+						!this.featureTrust.hasFeatureId(featureId) ||
+						!target.customType.startsWith(`${featureId}.`)
+					) {
+						return deny("the session target is not owned by this feature");
+					}
+					targets.push({ kind: "session", operation: "read", customType: target.customType });
+				} else if (target.operation === "label") {
+					if (target.entryId.length === 0) return deny("the session label target is invalid");
+					targets.push({ kind: "session", operation: "label", entryId: target.entryId });
+				} else {
+					targets.push({ kind: "session", operation: "name" });
+				}
+				continue;
+			}
+			if (target.kind === "ui") {
+				targets.push({ kind: "ui", operation: target.operation });
+				continue;
+			}
+			if (!/^sha256:[0-9a-f]{64}$/.test(target.taskDigest)) return deny("the subagent target is invalid");
+			targets.push({
+				kind: "subagent",
+				agent: target.agent,
+				taskDigest: target.taskDigest,
+				scope: target.scope,
+			});
 		}
 		for (const path of resolved.restrictionPaths) {
 			if (!needsPaths) continue;
 			try {
-				restrictionPaths.push(await boundary.canonicalize(path, this.options.cwd));
+				restrictionPaths.push(await pathBoundary.canonicalize(path, this.options.cwd));
 			} catch {
-				return {
-					kind: "denied",
-					denial: toolErrorResult("permission_denied", "the target path could not be resolved safely", {
-						source: "safety",
-						policyKey: resolved.policyKey,
-					}),
-					auditInput: base.auditInput,
-					source: "safety",
-				};
+				return deny("the target path could not be resolved safely");
 			}
 		}
 
-		let readBoundary: "workspace" | "restricted" = "restricted";
-		if (resolved.tier === "read") {
-			const boundaryPaths = [
-				...targets.flatMap((target) => (target.kind === "path" ? [target.path] : [])),
-				...restrictionPaths,
-			];
-			const classified = boundaryPaths.map((path) => boundary.classify(path));
-			readBoundary =
-				classified.length > 0 &&
-				classified.every((classification) => classification.insideWorkspace && !classification.sensitive)
-					? "workspace"
-					: "restricted";
+		let boundary: ApprovalBoundary = "workspace";
+		const rank: Record<ApprovalBoundary, number> = { workspace: 0, restricted: 1, external: 2 };
+		const raise = (next: ApprovalBoundary) => {
+			if (rank[next] > rank[boundary]) boundary = next;
+		};
+		for (const target of targets) {
+			if (target.kind === "network" || target.kind === "subagent") {
+				raise("external");
+			} else if (target.kind === "path") {
+				const classification = pathBoundary.classify(target.path);
+				if (!classification.insideWorkspace || classification.sensitive) raise("restricted");
+			}
+		}
+		for (const path of restrictionPaths) {
+			const classification = pathBoundary.classify(path);
+			if (!classification.insideWorkspace || classification.sensitive) raise("restricted");
 		}
 
 		const restrictedHit =
@@ -389,9 +503,11 @@ export class ApprovalGate {
 			(targets.some(
 				(target) =>
 					target.kind === "path" &&
-					this.restrictedFolders.some((folder) => boundary.isWithin(folder, target.path)),
+					this.restrictedFolders.some((folder) => pathBoundary.isWithin(folder, target.path)),
 			) ||
-				restrictionPaths.some((path) => this.restrictedFolders.some((folder) => boundary.isWithin(folder, path))));
+				restrictionPaths.some((path) =>
+					this.restrictedFolders.some((folder) => pathBoundary.isWithin(folder, path)),
+				));
 
 		return {
 			kind: "prepared",
@@ -399,7 +515,7 @@ export class ApprovalGate {
 			policyKey: resolved.policyKey,
 			targets,
 			restrictionPaths,
-			readBoundary,
+			boundary,
 			argsKey: base.argsKey,
 			restricted: restrictedHit,
 			...(executionPath === undefined ? {} : { executionPath }),
@@ -524,7 +640,7 @@ export class ApprovalGate {
 			this.warnOnce();
 		}
 		this.ensureAudit();
-		const resolved = resolveToolApproval(entry.definition, entry.sourceInfo, args);
+		const resolved = resolveToolApproval(entry.definition, entry.sourceInfo, args, this.featureTrust);
 		let argsKey: string | undefined;
 		try {
 			argsKey = hash(stableJson(args));
@@ -558,9 +674,12 @@ export class ApprovalGate {
 
 		const prompt = this.options.getApprovalPrompt?.();
 		const approvalPromptAvailable = prompt?.isAvailable() === true;
-		const granted =
-			prepared.argsKey !== undefined &&
-			this.grants.matches(prepared.tier, entry.definition.name, prepared.argsKey, prepared.targets);
+		const granted = this.grants.matches(
+			prepared.tier,
+			entry.definition.name,
+			prepared.argsKey ?? "",
+			prepared.targets,
+		);
 
 		const outcome = resolveApproval({
 			tier: prepared.tier,
@@ -570,7 +689,7 @@ export class ApprovalGate {
 			rules: this.getRules(),
 			restricted: prepared.restricted,
 			granted,
-			readBoundary: prepared.readBoundary,
+			boundary: prepared.boundary,
 			setupFailure: this.setupFailure,
 			approvalPromptAvailable,
 		});
@@ -606,7 +725,7 @@ export class ApprovalGate {
 			toolName: entry.definition.name,
 			tier: prepared.tier,
 			policyKey: outcome.policyKey,
-			details: detailsFor(entry, args),
+			details: detailsFor(entry, args, prepared.targets),
 			...(outcome.reason === undefined ? {} : { reason: outcome.reason }),
 			canRemember: outcome.remember,
 		};
@@ -640,8 +759,11 @@ export class ApprovalGate {
 		}
 
 		// The approved target must still be the executed target. Re-derive and compare before
-		// handing control to the tool.
-		const after = await this.prepare(entry, base);
+		// handing control to the tool; a hook may have changed a target while the prompt was open.
+		const after = await this.prepare(entry, {
+			...base,
+			resolved: resolveToolApproval(entry.definition, entry.sourceInfo, args, this.featureTrust),
+		});
 		if (after.kind === "denied") {
 			this.resolveAudit(prepared.auditInput, "deny", "safety");
 			return { kind: "denied", result: after.denial };
@@ -654,7 +776,7 @@ export class ApprovalGate {
 					const next = after.restrictionPaths[index];
 					return next === undefined || !this.boundary?.samePath(path, next);
 				}) ||
-				prepared.readBoundary !== after.readBoundary ||
+				prepared.boundary !== after.boundary ||
 				(prepared.executionPath !== undefined &&
 					after.executionPath !== undefined &&
 					!this.boundary.samePath(prepared.executionPath, after.executionPath)))
@@ -669,8 +791,15 @@ export class ApprovalGate {
 			};
 		}
 
-		if (choice.choice === "session" && outcome.remember && after.argsKey !== undefined) {
-			this.grants.add(after.tier, entry.definition.name, after.argsKey, after.targets);
+		const pureSubagent =
+			after.targets.some((target) => target.kind === "subagent") &&
+			after.targets.every((target) => target.kind === "subagent" || target.kind === "ui");
+		if (
+			choice.choice === "session" &&
+			outcome.remember &&
+			(after.argsKey !== undefined || after.tier !== "exec" || pureSubagent)
+		) {
+			this.grants.add(after.tier, entry.definition.name, after.argsKey ?? "", after.targets);
 		}
 		this.resolveAudit(prepared.auditInput, "allow", "user");
 		return { kind: "allowed", args: executionArgs(args, after) };

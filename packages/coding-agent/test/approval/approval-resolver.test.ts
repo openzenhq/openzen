@@ -18,7 +18,7 @@ function input(overrides: Partial<ResolveApprovalInput> = {}): ResolveApprovalIn
 		rules: rules(),
 		restricted: false,
 		granted: false,
-		readBoundary: "workspace",
+		boundary: "workspace",
 		approvalPromptAvailable: true,
 		...overrides,
 	};
@@ -71,10 +71,10 @@ describe("approval resolver order", () => {
 			const outcome = resolveApproval(input({ tier, setupFailure: "broken rules" }));
 			expect(outcome).toMatchObject({ decision: "deny", source: "setup" });
 		}
-		const outsideRead = resolveApproval(
-			input({ tier: "read", readBoundary: "restricted", setupFailure: "broken rules" }),
-		);
-		expect(outsideRead).toMatchObject({ decision: "deny", source: "setup" });
+		for (const boundary of ["restricted", "external"] as const) {
+			const outsideRead = resolveApproval(input({ tier: "read", boundary, setupFailure: "broken rules" }));
+			expect(outsideRead).toMatchObject({ decision: "deny", source: "setup" });
+		}
 	});
 
 	it("keeps in-workspace reads usable after a setup failure", () => {
@@ -122,11 +122,13 @@ describe("approval mode table", () => {
 		expect(resolveApproval(input()).decision).toBe("allow");
 	});
 
-	it("always-ask prompts for outside or sensitive reads", () => {
-		expect(resolveApproval(input({ readBoundary: "restricted" }))).toMatchObject({
-			decision: "prompt",
-			source: "mode",
-		});
+	it("always-ask prompts for outside, sensitive, and external reads", () => {
+		for (const boundary of ["restricted", "external"] as const) {
+			expect(resolveApproval(input({ boundary }))).toMatchObject({
+				decision: "prompt",
+				source: "mode",
+			});
+		}
 	});
 
 	it("always-ask prompts for writes and exec", () => {
@@ -141,23 +143,36 @@ describe("approval mode table", () => {
 		expect(resolveApproval(input({ tier: "exec", mode: "write" })).decision).toBe("prompt");
 	});
 
-	it("write mode still prompts for outside reads", () => {
-		expect(resolveApproval(input({ tier: "read", readBoundary: "restricted", mode: "write" }))).toMatchObject({
+	it("write mode still prompts for outside and external reads", () => {
+		for (const boundary of ["restricted", "external"] as const) {
+			expect(resolveApproval(input({ tier: "read", boundary, mode: "write" }))).toMatchObject({
+				decision: "prompt",
+			});
+		}
+	});
+
+	it("write mode allows workspace and restricted writes but prompts for external writes", () => {
+		expect(resolveApproval(input({ tier: "write", boundary: "workspace", mode: "write" })).decision).toBe("allow");
+		expect(resolveApproval(input({ tier: "write", boundary: "restricted", mode: "write" })).decision).toBe("allow");
+		expect(resolveApproval(input({ tier: "write", boundary: "external", mode: "write" }))).toMatchObject({
 			decision: "prompt",
+			source: "mode",
 		});
 	});
 
 	it("yolo allows every tier and boundary", () => {
 		for (const tier of ["read", "write", "exec"] as const) {
-			for (const readBoundary of ["workspace", "restricted"] as const) {
-				expect(resolveApproval(input({ tier, readBoundary, mode: "yolo" })).decision).toBe("allow");
+			for (const boundary of ["workspace", "restricted", "external"] as const) {
+				expect(resolveApproval(input({ tier, boundary, mode: "yolo" })).decision).toBe("allow");
 			}
 		}
 	});
 
 	it("turns every ask into a deny when no prompt is available", () => {
 		for (const request of [
-			input({ readBoundary: "restricted", approvalPromptAvailable: false }),
+			input({ boundary: "restricted", approvalPromptAvailable: false }),
+			input({ boundary: "external", approvalPromptAvailable: false }),
+			input({ tier: "write", boundary: "external", approvalPromptAvailable: false }),
 			input({ tier: "write", approvalPromptAvailable: false }),
 			input({ tier: "exec", approvalPromptAvailable: false }),
 		]) {

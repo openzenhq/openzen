@@ -61,4 +61,114 @@ describe("session approval grants", () => {
 			]),
 		).toBe(false);
 	});
+
+	it("ignores UI targets for matching but still requires a real grant", () => {
+		const ui = { kind: "ui" as const, operation: "prompt" as const };
+		const uiOnly = new ApprovalGrantCache();
+		expect(uiOnly.matches("read", "ask", "k", [ui])).toBe(false);
+
+		const cache = cacheWith("read", [{ kind: "path", path: file, scope: "file" }]);
+		expect(cache.matches("read", "ask", "k", [ui, { kind: "path", path: file, scope: "file" }])).toBe(true);
+	});
+
+	it("covers network URLs by grant scope and method", () => {
+		const target = (url: string, scope: "url" | "origin" | "host", method?: string) => ({
+			kind: "network" as const,
+			url,
+			...(method === undefined ? {} : { method }),
+			scope,
+		});
+
+		const urlGrant = cacheWith("read", [target("https://example.com/a", "url", "GET")]);
+		expect(urlGrant.matches("read", "fetch", "k", [target("https://example.com/a", "url", "GET")])).toBe(true);
+		expect(urlGrant.matches("read", "fetch", "k", [target("https://example.com/a", "url", "POST")])).toBe(false);
+		expect(urlGrant.matches("read", "fetch", "k", [target("https://example.com/b", "url", "GET")])).toBe(false);
+
+		const originGrant = cacheWith("read", [target("https://example.com:8443/a", "origin", "GET")]);
+		expect(originGrant.matches("read", "fetch", "k", [target("https://example.com:8443/b", "url", "GET")])).toBe(
+			true,
+		);
+		expect(originGrant.matches("read", "fetch", "k", [target("https://example.com:9443/b", "url", "GET")])).toBe(
+			false,
+		);
+		expect(originGrant.matches("read", "fetch", "k", [target("https://example.com:8443", "host", "GET")])).toBe(
+			false,
+		);
+
+		const hostGrant = cacheWith("read", [target("https://example.com/a", "host")]);
+		expect(hostGrant.matches("read", "fetch", "k", [target("https://example.com:9443/b", "url", "POST")])).toBe(true);
+		expect(hostGrant.matches("read", "fetch", "k", [target("http://example.com/b", "url", "GET")])).toBe(false);
+
+		const writeGrant = cacheWith("write", [target("https://example.com/a", "url", "GET")]);
+		expect(writeGrant.matches("read", "fetch", "k", [target("https://example.com/a", "url", "GET")])).toBe(true);
+		const readGrant = cacheWith("read", [target("https://example.com/a", "url", "GET")]);
+		expect(readGrant.matches("write", "fetch", "k", [target("https://example.com/a", "url", "GET")])).toBe(false);
+	});
+
+	it("pins session grants to the name operation or one label entry", () => {
+		const name = { kind: "session" as const, operation: "name" as const };
+		const label = (entryId: string) => ({ kind: "session" as const, operation: "label" as const, entryId });
+		const cache = cacheWith("write", [name, label("entry-a")]);
+		expect(cache.matches("write", "name", "k", [name])).toBe(true);
+		expect(cache.matches("write", "label", "k", [label("entry-a")])).toBe(true);
+		expect(cache.matches("write", "label", "k", [label("entry-b")])).toBe(false);
+
+		const readTarget = { kind: "session" as const, operation: "read" as const, customType: "task.run" };
+		const readCache = cacheWith("read", [readTarget]);
+		expect(readCache.matches("read", "reader", "k", [readTarget])).toBe(false);
+	});
+
+	it("covers subagent grants at agent or task scope", () => {
+		const digest = `sha256:${"a".repeat(64)}`;
+		const other = `sha256:${"b".repeat(64)}`;
+		const agentTarget = (agent: string) => ({
+			kind: "subagent" as const,
+			agent,
+			taskDigest: digest,
+			scope: "agent" as const,
+		});
+		const taskTarget = (agent: string, taskDigest: string) => ({
+			kind: "subagent" as const,
+			agent,
+			taskDigest,
+			scope: "task" as const,
+		});
+
+		const agentGrant = cacheWith("exec", [agentTarget("researcher")]);
+		expect(agentGrant.matches("exec", "task", "k", [taskTarget("researcher", digest)])).toBe(true);
+		expect(agentGrant.matches("exec", "task", "k", [taskTarget("researcher", other)])).toBe(true);
+		expect(agentGrant.matches("exec", "task", "k", [taskTarget("other", digest)])).toBe(false);
+
+		const taskGrant = cacheWith("exec", [taskTarget("researcher", digest)]);
+		expect(taskGrant.matches("exec", "task", "k", [taskTarget("researcher", digest)])).toBe(true);
+		expect(taskGrant.matches("exec", "task", "k", [taskTarget("researcher", other)])).toBe(false);
+		expect(taskGrant.matches("exec", "task", "k", [agentTarget("researcher")])).toBe(false);
+	});
+
+	it("stores a pure subagent exec grant as target grants, not an args key", () => {
+		const digest = `sha256:${"c".repeat(64)}`;
+		const target = { kind: "subagent" as const, agent: "researcher", taskDigest: digest, scope: "task" as const };
+		const cache = new ApprovalGrantCache();
+		cache.add("exec", "task", "args-one", [target]);
+		expect(cache.matches("exec", "task", "args-two", [target])).toBe(true);
+	});
+
+	it("stores no session grant for a session.read target", () => {
+		const target = { kind: "session" as const, operation: "read" as const, customType: "task.run" };
+		const cache = new ApprovalGrantCache();
+		cache.add("read", "reader", "k", [target]);
+		expect(cache.snapshot()).toEqual([]);
+	});
+
+	it("stores no grant for a subagent target outside the exec tier", () => {
+		const target = {
+			kind: "subagent" as const,
+			agent: "researcher",
+			taskDigest: `sha256:${"d".repeat(64)}`,
+			scope: "task" as const,
+		};
+		const cache = new ApprovalGrantCache();
+		cache.add("write", "task", "k", [target]);
+		expect(cache.snapshot()).toEqual([]);
+	});
 });

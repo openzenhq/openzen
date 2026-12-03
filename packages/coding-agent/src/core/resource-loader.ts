@@ -795,7 +795,7 @@ export class DefaultResourceLoader implements ResourceLoader {
 					result.runtime,
 					path,
 				);
-				extension.hidden = true;
+				extension.hidden = builtin.hidden === true;
 				extension.replaceable = builtin.replaceable === true;
 				result.extensions.push(extension);
 			} catch (error) {

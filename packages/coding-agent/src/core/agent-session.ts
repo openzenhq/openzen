@@ -1649,6 +1649,8 @@ export class AgentSession {
 			description: definition.description,
 			parameters: definition.parameters,
 			promptGuidelines: definition.promptGuidelines,
+			...(definition.approval === undefined ? {} : { approval: definition.approval }),
+			...(definition.target === undefined ? {} : { target: definition.target }),
 			exposure: this._getToolExposure(definition.name),
 			...(definition.namespace ? { namespace: definition.namespace } : {}),
 			...(definition.annotations ? { annotations: { ...definition.annotations } } : {}),

@@ -44,7 +44,8 @@ packages/coding-agent/binaries/
 packages/env/bin/
 packages/env/daemon/target/
 todo.md
-plans/
+plans/*
+!plans/contracts-foundation.md
 # Local design docs (superpowers specs/plans and architecture ADRs) — keep out of the published tree
 /docs/
 .openzen/hf-sessions/

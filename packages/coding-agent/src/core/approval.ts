@@ -9,13 +9,40 @@
  * decisions and the prompt implementation.
  */
 
+import { createHash } from "node:crypto";
+import { FEATURE_IDS } from "../extensions/feature-ids.ts";
 import type { ApprovalMode } from "./approval-mode.ts";
-import type { ApprovalDeclaration, ApprovalTarget, ApprovalTier, ToolDefinition } from "./extensions/types.ts";
+import type {
+	ApprovalBoundary,
+	ApprovalDeclaration,
+	ApprovalTarget,
+	ApprovalTier,
+	ToolDefinition,
+} from "./extensions/types.ts";
 import { isMcpToolName } from "./mcp-servers.ts";
 import type { SourceInfo } from "./source-info.ts";
 import { BUILTIN_TOOL_APPROVALS } from "./tools/builtin-tools.ts";
 
 const BUILTIN_APPROVAL_TIERS: ReadonlyMap<string, ApprovalTier> = new Map(Object.entries(BUILTIN_TOOL_APPROVALS));
+
+/** Injected feature-id check. Production uses FEATURE_IDS; tests pass a fixture set. */
+export interface FeatureTrust {
+	hasFeatureId(id: string): boolean;
+}
+
+export const DEFAULT_FEATURE_TRUST: FeatureTrust = { hasFeatureId: (id) => FEATURE_IDS.has(id) };
+
+/** Additive option for the approval gate: tests inject a fixture trust set. */
+export interface ApprovalGateFeatureTrustOption {
+	/** Defaults to DEFAULT_FEATURE_TRUST. Tests inject a fixture set. */
+	featureTrust?: FeatureTrust;
+}
+
+function featureIdOf(sourceInfo: SourceInfo, trust: FeatureTrust): string | undefined {
+	if (sourceInfo.source !== "builtin" || !sourceInfo.path.startsWith("builtin:")) return undefined;
+	const id = sourceInfo.path.slice("builtin:".length);
+	return trust.hasFeatureId(id) ? id : undefined;
+}
 
 /** Tier a tool declares for itself, normalized to a declaration. */
 export function getApprovalDeclaration(definition: ToolDefinition): ApprovalDeclaration | undefined {
@@ -24,9 +51,13 @@ export function getApprovalDeclaration(definition: ToolDefinition): ApprovalDecl
 	return typeof approval === "string" ? { tier: approval } : approval;
 }
 
-/** Whether `sourceInfo` denotes the built-in tool of the same name. */
+/** Whether `sourceInfo` denotes the core built-in tool of the same name. */
 export function isTrustedBuiltinTool(definition: ToolDefinition, sourceInfo: SourceInfo): boolean {
-	return sourceInfo.source === "builtin" && sourceInfo.path === `builtin:${definition.name}`;
+	return (
+		sourceInfo.source === "builtin" &&
+		sourceInfo.path === `builtin:${definition.name}` &&
+		BUILTIN_APPROVAL_TIERS.has(definition.name)
+	);
 }
 
 /**
@@ -46,7 +77,11 @@ export function isTrustedMcpTool(definition: ToolDefinition, sourceInfo: SourceI
  * regardless of server annotations. Everything else is `exec`: extension and SDK declarations are
  * hints only and cannot lower the tier until explicit trust exists (Gate B).
  */
-export function resolveToolApprovalTier(definition: ToolDefinition, sourceInfo: SourceInfo): ApprovalTier {
+export function resolveToolApprovalTier(
+	definition: ToolDefinition,
+	sourceInfo: SourceInfo,
+	featureTrust: FeatureTrust = DEFAULT_FEATURE_TRUST,
+): ApprovalTier {
 	if (isTrustedBuiltinTool(definition, sourceInfo)) {
 		const tier = BUILTIN_APPROVAL_TIERS.get(definition.name);
 		if (tier !== undefined) return tier;
@@ -54,11 +89,18 @@ export function resolveToolApprovalTier(definition: ToolDefinition, sourceInfo: 
 	if (isTrustedMcpTool(definition, sourceInfo)) {
 		return "write";
 	}
+	if (featureIdOf(sourceInfo, featureTrust) !== undefined) {
+		return getApprovalDeclaration(definition)?.tier ?? "exec";
+	}
 	return "exec";
 }
 
 /** Stable policy key used by user rules, approval prompts and audit records. */
-export function getApprovalPolicyKey(definition: ToolDefinition, sourceInfo: SourceInfo): string {
+export function getApprovalPolicyKey(
+	definition: ToolDefinition,
+	sourceInfo: SourceInfo,
+	featureTrust: FeatureTrust = DEFAULT_FEATURE_TRUST,
+): string {
 	if (isTrustedBuiltinTool(definition, sourceInfo)) return `builtin:${definition.name}`;
 	if (isTrustedMcpTool(definition, sourceInfo)) {
 		if (definition.name.startsWith("mcp__")) {
@@ -70,6 +112,8 @@ export function getApprovalPolicyKey(definition: ToolDefinition, sourceInfo: Sou
 		}
 		return `mcp_resource:${definition.name}`;
 	}
+	const featureId = featureIdOf(sourceInfo, featureTrust);
+	if (featureId !== undefined) return `feature:${featureId}/${definition.name}`;
 	return `tool:${definition.name}`;
 }
 
@@ -104,11 +148,17 @@ export function deriveApprovalTargets(
 	let targets: ApprovalTarget[] = [];
 	let restrictionPaths: string[] = [];
 	let derivable = tier === "exec";
+	let invalidHookTargets = false;
 
 	try {
 		if (definition.approvalCacheTargets) {
 			const derived = definition.approvalCacheTargets(args);
-			if (derived) targets = derived.filter(isApprovalTarget);
+			if (derived) {
+				targets = derived.filter(isApprovalTarget);
+				// A hook that returns targets this gate cannot understand never falls back to the
+				// declared kind; for read/write that makes the call non-derivable and therefore exec.
+				invalidHookTargets = targets.length === 0 && derived.length > 0;
+			}
 		}
 		if (definition.approvalRestrictionPaths) {
 			restrictionPaths = (definition.approvalRestrictionPaths(args) ?? []).filter(
@@ -119,12 +169,35 @@ export function deriveApprovalTargets(
 		return { targets: [], restrictionPaths: [], derivable: false };
 	}
 
-	if (targets.length === 0 && definition.target === "path") {
-		const path = readStringArg(args, "path");
-		if (path !== undefined) targets = [{ kind: "path", path, scope: "file" }];
-	} else if (targets.length === 0 && definition.target === "command") {
-		const command = readStringArg(args, "command");
-		if (command !== undefined) targets = [{ kind: "command", command }];
+	if (targets.length === 0 && !invalidHookTargets) {
+		switch (definition.target) {
+			case "path": {
+				const path = readStringArg(args, "path");
+				if (path !== undefined) targets = [{ kind: "path", path, scope: "file" }];
+				break;
+			}
+			case "command": {
+				const command = readStringArg(args, "command");
+				if (command !== undefined) targets = [{ kind: "command", command }];
+				break;
+			}
+			case "network": {
+				const url = readStringArg(args, "url");
+				if (url !== undefined) {
+					const method = readStringArg(args, "method");
+					targets = [{ kind: "network", url, ...(method === undefined ? {} : { method }), scope: "url" }];
+				}
+				break;
+			}
+			case "subagent": {
+				const agent = readStringArg(args, "agent");
+				const task = readStringArg(args, "task");
+				if (agent !== undefined && task !== undefined) {
+					targets = [{ kind: "subagent", agent, taskDigest: taskDigest(task), scope: "task" }];
+				}
+				break;
+			}
+		}
 	}
 
 	if (tier === "read" || tier === "write") {
@@ -133,12 +206,47 @@ export function deriveApprovalTargets(
 	return { targets, restrictionPaths, derivable };
 }
 
+function taskDigest(task: string): string {
+	return `sha256:${createHash("sha256").update(task, "utf8").digest("hex")}`;
+}
+
+function isNetworkScope(value: unknown): value is "url" | "origin" | "host" {
+	return value === "url" || value === "origin" || value === "host";
+}
+
 function isApprovalTarget(value: unknown): value is ApprovalTarget {
 	if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
 	const target = value as Record<string, unknown>;
-	if (target.kind === "command") return typeof target.command === "string";
-	if (target.kind !== "path" || typeof target.path !== "string") return false;
-	return target.scope === "file" || target.scope === "folder" || target.scope === "tree";
+	switch (target.kind) {
+		case "path":
+			return (
+				typeof target.path === "string" &&
+				(target.scope === "file" || target.scope === "folder" || target.scope === "tree")
+			);
+		case "command":
+			return typeof target.command === "string";
+		case "network":
+			return (
+				typeof target.url === "string" &&
+				isNetworkScope(target.scope) &&
+				(target.method === undefined || typeof target.method === "string")
+			);
+		case "session":
+			if (target.operation === "read") return typeof target.customType === "string";
+			if (target.operation === "name") return true;
+			return target.operation === "label" && typeof target.entryId === "string";
+		case "ui":
+			return target.operation === "notify" || target.operation === "prompt";
+		case "subagent":
+			// Shape only. The gate validates the digest before execution and denies with `safety`.
+			return (
+				typeof target.agent === "string" &&
+				typeof target.taskDigest === "string" &&
+				(target.scope === "task" || target.scope === "agent")
+			);
+		default:
+			return false;
+	}
 }
 
 /** Approval policy mode. Headless is a fallback for prompt decisions, not a separate setting. */
@@ -177,8 +285,8 @@ export interface ResolveApprovalInput {
 	restricted: boolean;
 	/** Whether a session grant already covers the call. */
 	granted: boolean;
-	/** Whether a read target is inside the workspace and outside the sensitive-path set. */
-	readBoundary: "workspace" | "restricted";
+	/** How far the call reaches. Rank: workspace < restricted < external. */
+	boundary: ApprovalBoundary;
 	/** Set when approval policy, wrapper installation or audit setup failed. */
 	setupFailure?: string;
 	/** Set when a tool itself declares an absolute deny (no Gate A surface yet). */
@@ -247,7 +355,7 @@ export function resolveApproval(input: ResolveApprovalInput): ApprovalOutcome {
 	if (input.setupFailure !== undefined) {
 		// A ruleset that could not be read allows nothing that could act on the machine or read
 		// outside the workspace. In-workspace reads remain usable.
-		if (input.tier === "read" && input.readBoundary === "workspace") {
+		if (input.tier === "read" && input.boundary === "workspace") {
 			return {
 				decision: "allow",
 				source: "default",
@@ -283,14 +391,15 @@ export function resolveApproval(input: ResolveApprovalInput): ApprovalOutcome {
 		};
 	}
 
-	const inWorkspaceRead = input.tier === "read" && input.readBoundary === "workspace";
+	const inWorkspaceRead = input.tier === "read" && input.boundary === "workspace";
 	let modeAsks: boolean;
 	if (inWorkspaceRead) {
 		modeAsks = false;
 	} else if (input.tier === "read") {
 		modeAsks = true;
 	} else if (input.tier === "write") {
-		modeAsks = input.mode === "always-ask";
+		// Write mode is a file-write allowance, not an external-mutation allowance.
+		modeAsks = input.mode === "always-ask" || input.boundary === "external";
 	} else {
 		modeAsks = true;
 	}
@@ -332,6 +441,9 @@ export interface ApprovalPrompt {
 	request(request: ApprovalPromptRequest, options: ApprovalPromptOptions): Promise<ApprovalChoice>;
 }
 
+/** A target after the gate resolved it. Paths and URLs are canonical. */
+export type ResolvedApprovalTarget = ApprovalTarget;
+
 /** One call's source-derived tier and its usable targets. */
 export interface ResolvedToolApproval {
 	/** Tier that governs the call; a read/write tool without a target derivation is `exec`. */
@@ -350,8 +462,9 @@ export function resolveToolApproval(
 	definition: ToolDefinition,
 	sourceInfo: SourceInfo,
 	args: unknown,
+	featureTrust: FeatureTrust = DEFAULT_FEATURE_TRUST,
 ): ResolvedToolApproval {
-	const declaredTier = resolveToolApprovalTier(definition, sourceInfo);
+	const declaredTier = resolveToolApprovalTier(definition, sourceInfo, featureTrust);
 	const derived = deriveApprovalTargets(definition, declaredTier, args);
 	// MCP tools have no local path to derive; they stay at their fixed write tier. Every other
 	// read/write tool without a target cannot be boundary-checked and is raised to exec.
@@ -359,10 +472,23 @@ export function resolveToolApproval(
 		(declaredTier === "read" || declaredTier === "write") &&
 		!isTrustedMcpTool(definition, sourceInfo) &&
 		!derived.derivable;
+	// A target kind carries a minimum tier. A command or subagent call is execution even when a
+	// tool misdeclares it read; durable session name/label writes are write tier.
+	let tier: ApprovalTier = targetDerivationFailed ? "exec" : declaredTier;
+	if (!targetDerivationFailed) {
+		if (derived.targets.some((target) => target.kind === "command" || target.kind === "subagent")) {
+			tier = "exec";
+		} else if (
+			tier === "read" &&
+			derived.targets.some((target) => target.kind === "session" && target.operation !== "read")
+		) {
+			tier = "write";
+		}
+	}
 	return {
-		tier: targetDerivationFailed ? "exec" : declaredTier,
+		tier,
 		declaredTier,
-		policyKey: getApprovalPolicyKey(definition, sourceInfo),
+		policyKey: getApprovalPolicyKey(definition, sourceInfo, featureTrust),
 		targets: targetDerivationFailed ? [] : derived.targets,
 		restrictionPaths: targetDerivationFailed ? [] : derived.restrictionPaths,
 		targetDerivationFailed,

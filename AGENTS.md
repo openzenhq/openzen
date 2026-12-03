@@ -43,12 +43,26 @@
 ## Current Direction
 
 - Feature code lives in `packages/coding-agent/src/<feature>/`: one top-level directory per feature, not a shared `features/` group and not `core/extensions/builtin/`.
-- Each feature exports `default function (pi: ExtensionAPI)` from `index.ts` and is registered in `src/extensions/index.ts`.
+- Each feature exports `default function (pi: ExtensionAPI)` from `index.ts` and is registered in `src/extensions/index.ts` as a `FeatureModule`.
+- Every `FeatureModule.id` is listed in `src/extensions/feature-ids.ts`; the feature directory contains `provenance.json`, and `npm run check:features` validates the registry, manifest, reference pins, and baselines.
 - Port behavior from oh-my-pi/senpi into a complete vertical slice: domain, tool, UI, settings, tests, and provenance. Do not copy their runtime, native layer, JSX TUI, or build system.
 - Keep Node/TypeScript only: no Bun runtime, no native addons, no SQLite, and no second TUI. Use Node equivalents and the existing OpenZen components.
-- Before porting a feature, record its upstream source and commit plus every deviation in `UPSTREAM.md`.
+- Before porting a feature, record every reference source, commit, path, decision, and deviation in `packages/coding-agent/src/<feature>/provenance.json`. `UPSTREAM.md` is only the pi backport ledger.
 - Do not add feature-specific branches to `core/`. When a feature cannot be expressed through the extension API, add a generic seam with tests.
 - Do not copy whole core files (`agent-session.ts`, `extensions/*`, `modes/rpc/*`) from siblings. Extract the capability and adapt it to OpenZen's contracts.
+
+## Product Position
+
+OpenZen is its own long-term product. It is not an oh-my-pi or senpi adapter, compatibility layer, vendor tree, or glue package.
+
+- oh-my-pi and senpi are complete reference implementations. Use their designs, behavior, edge cases, and tests to save design time. Do not redo feature design from scratch to appear original.
+- Reuse reference code only when it is low-risk and high-benefit. Reused code must be adapted to OpenZen types, paths, naming, UI renderers, error semantics, and attribution; no whole-file copying. If it cannot be reused, write OpenZen-native code from the design.
+- Contracts serve OpenZen features. Derive each contract from what a feature needs; do not build an abstraction layer to fit oh-my-pi's or senpi's code shape.
+- When references conflict, choose what is best for OpenZen's long-term development. OpenZen's own contracts may change; "OpenZen wins" is not the default.
+- Do it now when doing it now and doing it in a subsequent cycle have the same benefit, or when delaying risks losing a convention. Do not accept a half-implementation followed by a subsequent refactor unless a hard technical dependency requires it.
+- The runtime boundary is fixed: Node/TypeScript, one runtime, Windows-first. No Bun runtime, native addon, SQLite, or second TUI.
+- The existing 124 foundation commits are not reverted or rewritten: identity, persistence, the approval gate, versioning, UI primitives, skills, and CI. Keep the internal `@openzenhq/pi-*` package names.
+- The workflow is: produce the nine-contract implementation plan first, not a feature inventory and not an oh-my-pi port plan; scan senpi (primary) and oh-my-pi (when its design is better) file by file; classify every contract decision as reuse-openzen (change an existing OpenZen implementation), reuse-reference (adapt reference code), adapt-design, rewrite-from-design, or reject; record external references in the feature's `provenance.json`; review the plan before implementation.
 
 ## Brand
 
@@ -69,6 +83,7 @@ User-visible identity comes from `packages/coding-agent/src/config.ts`: `APP_NAM
 
 - After code changes (not docs): `npm run check` (full output, no tail). It is read-only. Fix all errors, warnings, and infos before committing; use `npm run check:fix` for lint and formatting repairs, then rerun `npm run check`. Does not run tests.
 - `check:identity`, `check:docs` and `check:foundation` maintain reviewed baselines. `--update` shrinks only; adding an entry requires `--accept-new --reason <text>`. `npm run check` never passes either flag.
+- `check:features` validates every feature's `provenance.json` against the registry, `scripts/foundation/references.json`, the settings baseline, and the feature session-entry baseline. It reads TypeScript through the AST scanner and never executes feature code.
 - Run `npm run build` whenever something needs built output (`dist/`): tests or benchmarks that import built packages. `npm run build` refreshes model data from provider catalogs and needs network access; use `npm run build:offline` when `packages/ai/src/providers/data/` is already present. Never use a build to type check or lint: that is `npm run check`, the preferred check.
 - Never run `npm test` unless requested by the user.
 - Never run the full vitest suite directly: it includes e2e tests that activate when endpoint/auth env vars are present. For all non-e2e tests, run `./test.sh` from the repo root; it runs `packages/*` only and needs a POSIX shell. Without one, run a package's suite from that package's directory. Otherwise run specific tests from the package root:
