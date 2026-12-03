@@ -3,6 +3,9 @@
 OpenZen is a hard fork of [Pi](https://github.com/earendil-works/pi). It is not a GitHub fork and
 does not merge upstream branches; selected changes are copied by hand.
 
+This file is the pi base and backport ledger only. References to senpi or oh-my-pi are recorded in
+each feature's `packages/coding-agent/src/<feature>/provenance.json`, not here.
+
 ## Base
 
     repository: https://github.com/earendil-works/pi
