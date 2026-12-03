@@ -45,17 +45,51 @@ describe("detectTerminalTheme", () => {
 
 describe("theme color mode", () => {
 	it("uses terminal capabilities", () => {
-		setCapabilities({ images: null, trueColor: false, hyperlinks: false });
+		setCapabilities({
+			images: null,
+			trueColor: false,
+			hyperlinks: false,
+			colorDepth: "256",
+			unicode: true,
+			host: "unix",
+			tmux: false,
+		});
 		const ansi256Theme = getThemeByName("dark");
 		if (!ansi256Theme) throw new Error("dark theme not found");
 		expect(ansi256Theme.getColorMode()).toBe("256color");
 		expect(ansi256Theme.getFgAnsi("accent")).toMatch(/^\x1b\[38;5;\d+m$/);
 
-		setCapabilities({ images: null, trueColor: true, hyperlinks: false });
+		setCapabilities({
+			images: null,
+			trueColor: true,
+			hyperlinks: false,
+			colorDepth: "truecolor",
+			unicode: true,
+			host: "unix",
+			tmux: false,
+		});
 		const truecolorTheme = getThemeByName("dark");
 		if (!truecolorTheme) throw new Error("dark theme not found");
 		expect(truecolorTheme.getColorMode()).toBe("truecolor");
 		expect(truecolorTheme.getFgAnsi("accent")).toMatch(/^\x1b\[38;2;\d+;\d+;\d+m$/);
+	});
+
+	it("turns color off when capabilities request none", () => {
+		setCapabilities({
+			images: null,
+			trueColor: true,
+			hyperlinks: false,
+			colorDepth: "none",
+			unicode: true,
+			host: "unix",
+			tmux: false,
+		});
+		const noColorTheme = getThemeByName("dark");
+		if (!noColorTheme) throw new Error("dark theme not found");
+		expect(noColorTheme.getColorMode()).toBe("none");
+		expect(noColorTheme.fg("accent", "x")).toBe("x");
+		expect(noColorTheme.getFgAnsi("accent")).toBe("");
+		expect(noColorTheme.getBgAnsi("selectedBg")).toBe("");
 	});
 });
 

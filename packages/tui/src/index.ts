@@ -136,6 +136,7 @@ export {
 // Terminal image support
 export {
 	allocateImageId,
+	applyCapabilityOverrides,
 	type CellDimensions,
 	calculateImageRows,
 	deleteAllKittyImages,
@@ -163,6 +164,13 @@ export {
 	setCellDimensions,
 	type TerminalCapabilities,
 } from "./terminal-image.ts";
+// Terminal profile
+export {
+	type ColorDepth,
+	detectTerminalProfile,
+	type TerminalHost,
+	type TerminalProfile,
+} from "./terminal-profile.ts";
 export {
 	type Component,
 	Container,

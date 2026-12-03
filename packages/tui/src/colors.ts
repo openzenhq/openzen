@@ -22,7 +22,7 @@ export interface OklchColorValue {
 
 /** A concrete color. Every color can be converted to sRGB, so color math never fails. */
 export type Color = IndexedColor | RgbColorValue | OklchColorValue;
-export type TerminalColorMode = "256color" | "truecolor";
+export type TerminalColorMode = "none" | "256color" | "truecolor";
 export type ColorMixSpace = "oklch" | "srgb";
 
 export interface OklchChannels {
@@ -297,6 +297,7 @@ function rgbToAnsi256(color: RgbColor): number {
 }
 
 function colorAnsi(color: Color, mode: TerminalColorMode, background: boolean): string {
+	if (mode === "none") return "";
 	if (color.kind === "indexed") return `\x1b[${background ? 48 : 38};5;${color.index}m`;
 
 	const rgb = colorToRgb(color);

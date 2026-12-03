@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { TerminalColorMode } from "./colors.ts";
+import { type ColorDepth, detectTerminalProfile, type TerminalHost } from "./terminal-profile.ts";
 import { visibleWidth } from "./utils.ts";
 
 export type ImageProtocol = "kitty" | "iterm2" | null;
@@ -11,7 +12,14 @@ export interface TerminalCapabilities {
 	images: ImageProtocol;
 	trueColor: boolean;
 	hyperlinks: boolean;
+	/** Effective color depth: `none` is an explicit request to emit no color SGR. */
+	colorDepth: ColorDepth;
+	unicode: boolean;
+	host: TerminalHost;
+	tmux: boolean;
 }
+
+type EnvironmentCapabilities = Pick<TerminalCapabilities, "images" | "trueColor" | "hyperlinks">;
 
 export interface CellDimensions {
 	widthPx: number;
@@ -68,7 +76,7 @@ function probeTmuxHyperlinks(): boolean {
 	}
 }
 
-function detectCapabilitiesFromEnvironment(tmuxForwardsHyperlink: () => boolean): TerminalCapabilities {
+function detectCapabilitiesFromEnvironment(tmuxForwardsHyperlink: () => boolean): EnvironmentCapabilities {
 	const termProgram = process.env.TERM_PROGRAM?.toLowerCase() || "";
 	const terminalEmulator = process.env.TERMINAL_EMULATOR?.toLowerCase() || "";
 	const term = process.env.TERM?.toLowerCase() || "";
@@ -160,7 +168,32 @@ function parseBooleanCapabilityOverride(value: string | undefined): boolean | un
 	return value === "1" ? true : value === "0" ? false : undefined;
 }
 
+/**
+ * Effective color depth: a `none` base (NO_COLOR/TERM=dumb) is absolute, an explicit depth wins,
+ * otherwise the effective truecolor capability decides.
+ */
+function deriveColorDepth(base: ColorDepth, trueColor: boolean, explicit: ColorDepth | undefined): ColorDepth {
+	if (base === "none") return "none";
+	if (explicit !== undefined) return explicit;
+	return trueColor ? "truecolor" : "256";
+}
+
+/** Merge capability overrides and recompute the effective color depth. */
+export function applyCapabilityOverrides(
+	capabilities: TerminalCapabilities,
+	overrides: Partial<TerminalCapabilities>,
+): TerminalCapabilities {
+	const trueColor = overrides.trueColor ?? capabilities.trueColor;
+	return {
+		...capabilities,
+		...overrides,
+		trueColor,
+		colorDepth: deriveColorDepth(capabilities.colorDepth, trueColor, overrides.colorDepth),
+	};
+}
+
 export function detectCapabilities(tmuxForwardsHyperlink: () => boolean = probeTmuxHyperlinks): TerminalCapabilities {
+	const profile = detectTerminalProfile();
 	const hyperlinks = parseBooleanCapabilityOverride(process.env.OPENZEN_HYPERLINKS);
 	const detected = detectCapabilitiesFromEnvironment(
 		hyperlinks === undefined ? tmuxForwardsHyperlink : () => hyperlinks,
@@ -173,27 +206,35 @@ export function detectCapabilities(tmuxForwardsHyperlink: () => boolean = probeT
 				? null
 				: undefined;
 	const trueColor = parseBooleanCapabilityOverride(process.env.OPENZEN_TRUE_COLOR);
+	// Preserve the existing truecolor detection (known terminals may not set COLORTERM), while
+	// NO_COLOR/TERM=dumb stay absolute.
+	const effectiveTrueColor = trueColor ?? detected.trueColor;
 	return {
 		...detected,
 		...(images !== undefined ? { images } : {}),
 		...(trueColor !== undefined ? { trueColor } : {}),
 		...(hyperlinks !== undefined ? { hyperlinks } : {}),
+		colorDepth: deriveColorDepth(profile.colorDepth, effectiveTrueColor, undefined),
+		unicode: profile.unicode,
+		host: profile.host,
+		tmux: profile.tmux,
 	};
 }
 
 export function getCapabilities(): TerminalCapabilities {
 	if (!cachedCapabilities) {
 		const hyperlinks = capabilityOverrides.hyperlinks;
-		cachedCapabilities = {
-			...detectCapabilities(hyperlinks === undefined ? undefined : () => hyperlinks),
-			...capabilityOverrides,
-		};
+		cachedCapabilities = applyCapabilityOverrides(
+			detectCapabilities(hyperlinks === undefined ? undefined : () => hyperlinks),
+			capabilityOverrides,
+		);
 	}
 	return cachedCapabilities;
 }
 
 export function getTerminalColorMode(capabilities: TerminalCapabilities = getCapabilities()): TerminalColorMode {
-	return capabilities.trueColor ? "truecolor" : "256color";
+	if (capabilities.colorDepth === "none") return "none";
+	return capabilities.colorDepth === "truecolor" ? "truecolor" : "256color";
 }
 
 export function resetCapabilitiesCache(): void {
@@ -205,7 +246,11 @@ export function setCapabilityOverrides(overrides: Partial<TerminalCapabilities>)
 	if (
 		capabilityOverrides.images === overrides.images &&
 		capabilityOverrides.trueColor === overrides.trueColor &&
-		capabilityOverrides.hyperlinks === overrides.hyperlinks
+		capabilityOverrides.hyperlinks === overrides.hyperlinks &&
+		capabilityOverrides.colorDepth === overrides.colorDepth &&
+		capabilityOverrides.unicode === overrides.unicode &&
+		capabilityOverrides.host === overrides.host &&
+		capabilityOverrides.tmux === overrides.tmux
 	) {
 		return;
 	}
@@ -213,9 +258,24 @@ export function setCapabilityOverrides(overrides: Partial<TerminalCapabilities>)
 	cachedCapabilities = null;
 }
 
-/** Override the cached capabilities. Useful in tests to exercise both code paths. */
-export function setCapabilities(caps: TerminalCapabilities): void {
-	cachedCapabilities = caps;
+/**
+ * Override the cached capabilities. Useful in tests to exercise both code paths.
+ *
+ * The legacy image/truecolor/hyperlink fields are required; omitted profile fields default from
+ * `trueColor` so callers that only care about image or hyperlink behavior stay terse.
+ */
+export function setCapabilities(
+	caps: Pick<TerminalCapabilities, "images" | "trueColor" | "hyperlinks"> & Partial<TerminalCapabilities>,
+): void {
+	cachedCapabilities = {
+		images: caps.images,
+		trueColor: caps.trueColor,
+		hyperlinks: caps.hyperlinks,
+		colorDepth: caps.colorDepth ?? (caps.trueColor ? "truecolor" : "256"),
+		unicode: caps.unicode ?? true,
+		host: caps.host ?? "unix",
+		tmux: caps.tmux ?? false,
+	};
 }
 
 const KITTY_PREFIX = "\x1b_G";

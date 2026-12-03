@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added `detectTerminalProfile()` and the `TerminalProfile`, `ColorDepth`, and `TerminalHost` types. The profile reads color depth, Unicode preference, Windows/WSL/tmux host kind, and tmux presence from the environment without probing the terminal.
+- Added `colorDepth`, `unicode`, `host`, and `tmux` to `TerminalCapabilities`; the existing image/truecolor/hyperlink fields are unchanged.
+- Added `applyCapabilityOverrides()` to merge capability overrides and recompute the effective color depth. An explicit `colorDepth` override wins; `none` remains absolute.
+- Added a `none` value to `TerminalColorMode`. `NO_COLOR` (non-empty) and `TERM=dumb` now disable color SGR through the normal color helpers, and the default `ScrollView` scrollbar styles follow the same mode.
+
 ### Fixed
 
 - Fixed the TUI rendering without colors under GNU screen when an inherited `COLORTERM` advertised truecolor: screen drops 24-bit color unless its `truecolor` option is on, so Pi now uses 256 colors there unless `PI_TRUE_COLOR=1` or `terminal.trueColor` opts in ([#10618](https://github.com/earendil-works/pi/issues/10618), fix by [@dsanchezt22](https://github.com/dsanchezt22) in [dsanchezt22/pi#2](https://github.com/dsanchezt22/pi/pull/2))
