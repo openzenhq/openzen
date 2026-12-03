@@ -1,0 +1,20 @@
+{
+	"version": 1,
+	"repositories": {
+		"senpi": {
+			"url": "https://github.com/code-yeongyu/senpi",
+			"commit": "0ed4b06a232f555fa6689f95aee1dae32f7c2241",
+			"license": "MIT"
+		},
+		"oh-my-pi": {
+			"url": "https://github.com/can1357/oh-my-pi",
+			"commit": "8113bb7815e0196a30e170aa09e96325844c50c0",
+			"license": "MIT"
+		},
+		"pi": {
+			"url": "https://github.com/earendil-works/pi",
+			"commit": "b9aae35961ad04dac4eba04fd64e66678efe9d12",
+			"license": "MIT"
+		}
+	}
+}
