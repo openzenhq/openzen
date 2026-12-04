@@ -4,6 +4,8 @@ import type { ScrollViewScrollbar, TerminalCapabilities, WheelScrollLines } from
 import { createHash, randomUUID } from "crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync } from "fs";
 import { dirname, join } from "path";
+import type { Static, TObject } from "typebox";
+import { Value } from "typebox/value";
 import { isDeepStrictEqual } from "util";
 import { CONFIG_DIR_NAME, getAgentDir } from "../config.ts";
 import { workspaceFileMode, writeFileAtomicallySync } from "../utils/atomic-file.ts";
@@ -16,6 +18,13 @@ import {
 	serializeSettingsFile,
 	validateSettingsValues,
 } from "./config-validation.ts";
+import {
+	assertFeatureSettingsDefinition,
+	type FeatureSettingsDefinition,
+	type FeatureSettingsWriteResult,
+	migrateFeatureSettings,
+	getFeatureSettings as readFeatureSettings,
+} from "./feature-settings.ts";
 import { DEFAULT_HTTP_IDLE_TIMEOUT_MS, parseHttpIdleTimeoutMs } from "./http-dispatcher.ts";
 import { withSessionLockSync } from "./session-lock.ts";
 import { SETTINGS_DEFAULTS } from "./settings-defaults.ts";
@@ -387,6 +396,8 @@ export class SettingsManager {
 	private globalSettingsLoadFailed = false;
 	private projectSettingsLoadFailed = false;
 	private writeQueue: Promise<void> = Promise.resolve();
+	/** Serializes feature-settings writes so overlapping calls do not share modified marks/errors. */
+	private featureWriteQueue: Promise<void> = Promise.resolve();
 	private errors: SettingsError[];
 	private warnings: SettingsWarning[] = [];
 	private errorHandler: ((error: SettingsError) => void) | undefined;
@@ -492,6 +503,7 @@ export class SettingsManager {
 		const storage = new InMemorySettingsStorage();
 		const initialSettings = SettingsManager.migrateSettings(
 			structuredClone(settings) as Record<string, unknown>,
+			CURRENT_SETTINGS_VERSION,
 		).settings;
 		storage.withLock("global", () =>
 			serializeSettingsFile(initialSettings as Record<string, unknown>, CURRENT_SETTINGS_VERSION),
@@ -539,7 +551,10 @@ export class SettingsManager {
 				};
 			}
 
-			const { settings: migratedSettings, migrated } = SettingsManager.migrateSettings(parsedFile.settings);
+			const { settings: migratedSettings, migrated } = SettingsManager.migrateSettings(
+				parsedFile.settings,
+				version ?? 1,
+			);
 			const validation = validateSettingsValues(migratedSettings as Record<string, unknown>);
 			const warnings = [...parsedWarnings, ...formatSettingsIssues(validation.issues, displayPath)];
 			let finalContent = content;
@@ -601,7 +616,10 @@ export class SettingsManager {
 						);
 						return undefined;
 					}
-					const { settings: migratedSettings, migrated } = SettingsManager.migrateSettings(parsedFile.settings);
+					const { settings: migratedSettings, migrated } = SettingsManager.migrateSettings(
+						parsedFile.settings,
+						parsedFile.schemaVersion ?? 1,
+					);
 					const validation = validateSettingsValues(migratedSettings as Record<string, unknown>);
 					latestSettings = validation.settings as Settings;
 					warnings.push(...formatSettingsIssues([...parsedFile.issues, ...validation.issues], displayPath));
@@ -686,7 +704,10 @@ export class SettingsManager {
 	}
 
 	/** Migrate old settings format to new format. Returns whether any migration was applied. */
-	private static migrateSettings(settings: Record<string, unknown>): { settings: Settings; migrated: boolean } {
+	private static migrateSettings(
+		settings: Record<string, unknown>,
+		fromVersion: number,
+	): { settings: Settings; migrated: boolean } {
 		let migrated = false;
 
 		// Migrate queueMode -> steeringMode
@@ -765,12 +786,150 @@ export class SettingsManager {
 			delete retrySettings.maxDelayMs;
 		}
 
+		if (migrateFeatureSettings(settings, fromVersion)) migrated = true;
+
 		return { settings: settings as Settings, migrated };
 	}
 
 	/** A copy of the effective settings: global and project settings merged, with overrides. */
 	getSettings(): Settings {
 		return structuredClone(this.settings);
+	}
+
+	/** Effective value of one feature's settings, merged over its defaults. */
+	getFeatureSettings<TSchema extends TObject>(definition: FeatureSettingsDefinition<TSchema>): Static<TSchema> {
+		return readFeatureSettings(this.settings, definition);
+	}
+
+	/**
+	 * Validate and persist one feature's settings. Global is the default; a project write requires
+	 * project trust. Concurrent writes to the same namespace return `conflict` and keep the on-disk
+	 * value.
+	 */
+	setFeatureSettings<TSchema extends TObject>(
+		definition: FeatureSettingsDefinition<TSchema>,
+		value: Static<TSchema>,
+		options?: { scope?: "global" | "project" },
+	): Promise<FeatureSettingsWriteResult> {
+		// A SettingsManager owns shared modified-field sets and an error list. Two overlapping
+		// feature writes would snapshot each other's nested keys and consume each other's errors,
+		// so start each call only after the previous one has settled and cleared its marks.
+		const run = this.featureWriteQueue.then(
+			() => this.setFeatureSettingsNow(definition, value, options),
+			() => this.setFeatureSettingsNow(definition, value, options),
+		);
+		this.featureWriteQueue = run.then(
+			() => undefined,
+			() => undefined,
+		);
+		return run;
+	}
+
+	private async setFeatureSettingsNow<TSchema extends TObject>(
+		definition: FeatureSettingsDefinition<TSchema>,
+		value: Static<TSchema>,
+		options?: { scope?: "global" | "project" },
+	): Promise<FeatureSettingsWriteResult> {
+		assertFeatureSettingsDefinition(definition);
+
+		const issues: string[] = [];
+		for (const error of Value.Errors(definition.schema, value)) {
+			issues.push(error.instancePath ? `${error.instancePath}: ${error.message}` : error.message);
+		}
+		if (issues.length > 0) return { kind: "invalid", issues };
+		try {
+			const semantic = definition.validate?.(value) ?? [];
+			if (semantic.length > 0) return { kind: "invalid", issues: [...semantic] };
+		} catch (error) {
+			return { kind: "failed", message: error instanceof Error ? error.message : String(error) };
+		}
+
+		const scope = options?.scope ?? "global";
+		if (scope === "global") {
+			if (this.globalSettingsReadOnly) {
+				return {
+					kind: "readonly",
+					reason: `Settings file ${this.settingsPaths.global ?? "global settings"} is read-only`,
+				};
+			}
+			if (this.globalSettingsLoadError) {
+				return {
+					kind: "readonly",
+					reason: `Settings file ${this.settingsPaths.global ?? "global settings"} failed to load`,
+				};
+			}
+		} else {
+			if (!this.projectTrusted) return { kind: "readonly", reason: "Project is not trusted" };
+			if (this.projectSettingsReadOnly) {
+				return {
+					kind: "readonly",
+					reason: `Settings file ${this.settingsPaths.project ?? "project settings"} is read-only`,
+				};
+			}
+			if (this.projectSettingsLoadError) {
+				return {
+					kind: "readonly",
+					reason: `Settings file ${this.settingsPaths.project ?? "project settings"} failed to load`,
+				};
+			}
+		}
+
+		const errorStart = this.errors.length;
+		if (scope === "global") {
+			const features = this.featureObject(this.globalSettings);
+			features[definition.namespace] = structuredClone(value);
+			this.globalSettings.features = features as Settings["features"];
+			this.markModified("features", definition.namespace);
+			this.save();
+		} else {
+			this.updateProjectSettings(
+				"features",
+				(settings) => {
+					const features = this.featureObject(settings);
+					features[definition.namespace] = structuredClone(value);
+					settings.features = features as Settings["features"];
+				},
+				definition.namespace,
+			);
+		}
+		await this.flush();
+
+		const writeErrors = this.errors.slice(errorStart).filter((entry) => entry.scope === scope);
+		const conflict = writeErrors.find((entry) =>
+			entry.error.message.startsWith(`Settings field "features.${definition.namespace}" changed on disk`),
+		);
+		if (conflict) {
+			this.revertFeatureWrite(scope, definition.namespace);
+			return { kind: "conflict", namespace: definition.namespace };
+		}
+		const failure = writeErrors.find((entry) => entry !== conflict);
+		if (failure) {
+			this.revertFeatureWrite(scope, definition.namespace);
+			return { kind: "failed", message: failure.error.message };
+		}
+		return { kind: "saved" };
+	}
+
+	private featureObject(settings: Settings): Record<string, unknown> {
+		const features = settings.features;
+		return isMergeableObject(features) ? { ...features } : {};
+	}
+
+	private featureValue(settings: Settings, namespace: string): unknown {
+		const features = settings.features;
+		return isMergeableObject(features) ? features[namespace] : undefined;
+	}
+
+	/** Restore the in-memory layer to the value that is actually on disk after a failed write. */
+	private revertFeatureWrite(scope: SettingsScope, namespace: string): void {
+		const loaded = scope === "global" ? this.loadedGlobalSettings : this.loadedProjectSettings;
+		const target = scope === "global" ? this.globalSettings : this.projectSettings;
+		const features = this.featureObject(target);
+		const onDisk = this.featureValue(loaded, namespace);
+		if (onDisk === undefined) delete features[namespace];
+		else features[namespace] = structuredClone(onDisk);
+		target.features = features as Settings["features"];
+		this.settings = deepMergeSettings(this.globalSettings, this.projectSettings);
 	}
 
 	getGlobalSettings(): Settings {
@@ -1125,7 +1284,10 @@ export class SettingsManager {
 						`Settings file ${path} has schemaVersion ${parsedFile.schemaVersion}, newer than ${CURRENT_SETTINGS_VERSION}; refusing to write.`,
 					);
 				}
-				const { settings: migratedFileSettings, migrated } = SettingsManager.migrateSettings(parsedFile.settings);
+				const { settings: migratedFileSettings, migrated } = SettingsManager.migrateSettings(
+					parsedFile.settings,
+					parsedFile.schemaVersion ?? 1,
+				);
 				const validation = validateSettingsValues(migratedFileSettings as Record<string, unknown>);
 				const currentFileSettings = validation.settings as Settings;
 				const mergedSettings: Settings = { ...currentFileSettings };
@@ -1244,11 +1406,15 @@ export class SettingsManager {
 		});
 	}
 
-	private updateProjectSettings(field: keyof Settings, update: (settings: Settings) => void): void {
+	private updateProjectSettings(
+		field: keyof Settings,
+		update: (settings: Settings) => void,
+		nestedKey?: string,
+	): void {
 		this.assertProjectTrustedForWrite();
 		const projectSettings = structuredClone(this.projectSettings);
 		update(projectSettings);
-		this.markProjectModified(field);
+		this.markProjectModified(field, nestedKey);
 		this.saveProjectSettings(projectSettings);
 	}
 
