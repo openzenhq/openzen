@@ -11,6 +11,11 @@ export type JobStatus = "queued" | "running" | "completed" | "failed" | "cancell
 /** A result larger than this fails the job; the feature must spill the payload itself. */
 export const MAX_JOB_RESULT_BYTES = 262_144;
 export const MAX_JOB_RESULT_SUMMARY_CHARS = 4_096;
+/**
+ * Settled job handles kept for `get`/`list`. Older settled handles are evicted first; running and
+ * queued jobs are never evicted by this cap.
+ */
+export const MAX_RETAINED_SETTLED_JOBS = 256;
 /** Serialized progress details larger than this are dropped. */
 export const MAX_JOB_PROGRESS_DETAILS_BYTES = 8_192;
 export const JOB_CANCEL_SETTLE_TIMEOUT_MS = 5_000;

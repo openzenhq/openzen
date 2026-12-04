@@ -33,6 +33,12 @@ export type {
 	AppendEntryHandler,
 	// App keybindings (for custom editors)
 	AppKeybinding,
+	// Approval metadata (tool declarations)
+	ApprovalDeclaration,
+	ApprovalTarget,
+	ApprovalTargetKind,
+	ApprovalTargetScope,
+	ApprovalTier,
 	AutocompleteProviderFactory,
 	// Events - Tool (ToolCallEvent types)
 	BashToolCallEvent,
@@ -94,6 +100,7 @@ export type {
 	ExtensionFormValue,
 	ExtensionFormValues,
 	ExtensionHandler,
+	ExtensionJobRegistry,
 	ExtensionMode,
 	// Runtime
 	ExtensionRuntime,

@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { JobDisposedError, JobResultTooLargeError, JobWaitAbortedError, JobWaitTimeoutError } from "./errors.ts";
+import {
+	JobDisposedError,
+	JobResultNotSerializableError,
+	JobResultTooLargeError,
+	JobWaitAbortedError,
+	JobWaitTimeoutError,
+} from "./errors.ts";
 import {
 	JOB_CANCEL_SETTLE_TIMEOUT_MS,
 	JOB_PROGRESS_RECORD_INTERVAL_MS,
@@ -23,6 +29,7 @@ import {
 	MAX_JOB_PROGRESS_DETAILS_BYTES,
 	MAX_JOB_RESULT_BYTES,
 	MAX_JOB_RESULT_SUMMARY_CHARS,
+	MAX_RETAINED_SETTLED_JOBS,
 } from "./types.ts";
 
 export interface JobRegistryOptions {
@@ -38,8 +45,8 @@ export interface JobRegistryOptions {
 	onJobEvent?(event: JobEvent): void;
 }
 
-interface Waiter {
-	resolve(outcome: JobOutcome<unknown>): void;
+interface Waiter<T> {
+	resolve(outcome: JobOutcome<T>): void;
 	reject(error: Error): void;
 	timer?: ReturnType<typeof setTimeout>;
 	signal?: AbortSignal;
@@ -63,7 +70,7 @@ function resultBytes(result: JobResult): number {
 			structuredContent: result.structuredContent,
 		});
 	} catch {
-		throw new JobResultTooLargeError("Job result is not serializable");
+		throw new JobResultNotSerializableError();
 	}
 	return Buffer.byteLength(serialized, "utf8");
 }
@@ -86,13 +93,13 @@ function recordStart(descriptor: JobDescriptor): number {
 	return descriptor.createdAt;
 }
 
-class Job {
+class Job<T> {
 	readonly descriptor: JobDescriptor;
 	private readonly options: JobRegistryOptions;
-	private readonly spec: JobSpec<unknown>;
+	private readonly spec: JobSpec<T>;
 	private readonly abortController = new AbortController();
 	private statusValue: JobStatus = "queued";
-	private outcomeValue: JobOutcome<unknown> | undefined;
+	private outcomeValue: JobOutcome<T> | undefined;
 	private startedAt: number | undefined;
 	private endedAt: number | undefined;
 	private progress: JobProgress | undefined;
@@ -105,11 +112,11 @@ class Job {
 	private cancelReason: string | undefined;
 	private settledPromise: Promise<void>;
 	private resolveSettled!: () => void;
-	private readonly waiters = new Set<Waiter>();
+	private readonly waiters = new Set<Waiter<T>>();
 	private readonly eventListeners = new Set<(event: JobEvent) => void>();
 	private disposed = false;
 
-	constructor(descriptor: JobDescriptor, spec: JobSpec<unknown>, options: JobRegistryOptions) {
+	constructor(descriptor: JobDescriptor, spec: JobSpec<T>, options: JobRegistryOptions) {
 		this.descriptor = descriptor;
 		this.spec = spec;
 		this.options = options;
@@ -171,6 +178,10 @@ class Job {
 				this.settleCancelled();
 				return;
 			}
+			if (error instanceof JobResultNotSerializableError) {
+				this.fail({ message: error.message, code: "job_result_not_serializable" });
+				return;
+			}
 			if (error instanceof JobResultTooLargeError) {
 				this.fail({ message: error.message, code: "job_result_too_large" });
 				return;
@@ -215,7 +226,7 @@ class Job {
 		}
 	}
 
-	private settleCompleted(result: JobResult<unknown>): void {
+	private settleCompleted(result: JobResult<T>): void {
 		if (this.outcomeValue) return;
 		this.resultSummary = summarize(result);
 		this.settle(
@@ -274,7 +285,7 @@ class Job {
 		);
 	}
 
-	private settle(outcome: JobOutcome<unknown>, event: JobEvent): void {
+	private settle(outcome: JobOutcome<T>, event: JobEvent): void {
 		if (this.outcomeValue) return;
 		this.outcomeValue = outcome;
 		this.statusValue = outcome.status;
@@ -329,7 +340,7 @@ class Job {
 		this.options.onWarning?.(message);
 	}
 
-	private cleanupWaiter(waiter: Waiter): void {
+	private cleanupWaiter(waiter: Waiter<T>): void {
 		if (waiter.timer !== undefined) {
 			clearTimeout(waiter.timer);
 			waiter.timer = undefined;
@@ -341,7 +352,7 @@ class Job {
 		}
 	}
 
-	private removeWaiter(waiter: Waiter): void {
+	private removeWaiter(waiter: Waiter<T>): void {
 		this.cleanupWaiter(waiter);
 		this.waiters.delete(waiter);
 	}
@@ -350,7 +361,7 @@ class Job {
 		return this.statusValue;
 	}
 
-	outcome(): JobOutcome<unknown> | undefined {
+	outcome(): JobOutcome<T> | undefined {
 		return this.outcomeValue;
 	}
 
@@ -381,12 +392,12 @@ class Job {
 		}
 	}
 
-	wait(options: JobWaitOptions = {}): Promise<JobOutcome<unknown>> {
+	wait(options: JobWaitOptions = {}): Promise<JobOutcome<T>> {
 		if (this.outcomeValue) return Promise.resolve(this.outcomeValue);
 		const signal = options.signal;
 		if (signal?.aborted) return Promise.reject(new JobWaitAbortedError());
-		return new Promise<JobOutcome<unknown>>((resolve, reject) => {
-			const waiter: Waiter = { resolve, reject };
+		return new Promise<JobOutcome<T>>((resolve, reject) => {
+			const waiter: Waiter<T> = { resolve, reject };
 			if (options.timeoutMs !== undefined) {
 				waiter.timer = setTimeout(
 					() => {
@@ -466,7 +477,7 @@ class Job {
 		this.eventListeners.clear();
 	}
 
-	static restore(record: JobRecord, options: JobRegistryOptions): Job {
+	static restore(record: JobRecord, options: JobRegistryOptions): Job<unknown> {
 		const descriptor: JobDescriptor = {
 			id: record.id,
 			kind: record.kind,
@@ -475,13 +486,12 @@ class Job {
 			parentSessionId: options.getSessionId(),
 			createdAt: record.startedAt,
 		};
-		const job = new Job(
+		const job = new Job<unknown>(
 			descriptor,
 			{ kind: record.kind, label: record.label, run: () => ({ content: [] }) },
 			options,
 		);
 		job.startedAt = record.startedAt;
-		job.settleLost("Session restarted before the job finished");
 		return job;
 	}
 }
@@ -508,15 +518,43 @@ function isJobRecord(value: unknown): value is JobRecord {
 	return true;
 }
 
-/** A session-scoped registry. Jobs are process-local; restore only marks records lost. */
+/**
+ * A session-scoped registry. Jobs are process-local; restore only marks records lost.
+ *
+ * The registry retains at most `MAX_RETAINED_SETTLED_JOBS` settled handles. On overflow the
+ * oldest settled handle is evicted; a restored lost job counts as settled. Evicted ids disappear
+ * from both `get` and `list`. Running and queued jobs are never counted or evicted.
+ */
 export class SessionJobRegistry implements JobRegistry {
 	private readonly options: JobRegistryOptions;
-	private readonly jobs = new Map<JobId, Job>();
+	private readonly jobs = new Map<JobId, Job<unknown>>();
 	private readonly subscribers = new Set<(event: JobEvent) => void>();
+	/** Settled job ids in finish order; the front is the oldest eviction candidate. */
+	private readonly settled: JobId[] = [];
 	private disposed = false;
 
 	constructor(options: JobRegistryOptions) {
-		this.options = { ...options, onJobEvent: (event) => this.emit(event) };
+		this.options = {
+			...options,
+			onJobEvent: (event) => {
+				this.emit(event);
+				if (event.type === "job_finished") this.noteSettled(event.jobId);
+			},
+		};
+	}
+
+	private noteSettled(id: JobId): void {
+		if (this.settled.includes(id)) return;
+		this.settled.push(id);
+		this.evictSettled();
+	}
+
+	private evictSettled(): void {
+		while (this.settled.length > MAX_RETAINED_SETTLED_JOBS) {
+			const id = this.settled.shift();
+			if (id === undefined) return;
+			this.jobs.delete(id);
+		}
 	}
 
 	start<T>(spec: JobSpec<T>): JobHandle<T> {
@@ -545,16 +583,17 @@ export class SessionJobRegistry implements JobRegistry {
 			parentSessionId: this.options.getSessionId(),
 			createdAt: Date.now(),
 		};
-		const job = new Job(descriptor, spec, this.options);
+		const job = new Job<T>(descriptor, spec, this.options);
 		this.jobs.set(job.id, job);
 		job.start();
-		return job as unknown as JobHandle<T>;
+		return job;
 	}
 
 	get(id: JobId): JobHandle | undefined {
 		return this.jobs.get(id);
 	}
 
+	/** Snapshots of retained jobs only; an evicted settled handle is no longer listed. */
 	list(filter: { kind?: JobKind; status?: JobStatus } = {}): readonly JobSnapshot[] {
 		const snapshots: JobSnapshot[] = [];
 		for (const job of this.jobs.values()) {
@@ -620,7 +659,9 @@ export class SessionJobRegistry implements JobRegistry {
 			}
 			if (record.status !== "queued" && record.status !== "running") continue;
 			if (this.jobs.has(record.id)) continue;
-			this.jobs.set(record.id, Job.restore(record, this.options));
+			const job = Job.restore(record, this.options);
+			this.jobs.set(record.id, job);
+			job.settleLost("Session restarted before the job finished");
 		}
 	}
 
@@ -629,6 +670,7 @@ export class SessionJobRegistry implements JobRegistry {
 		this.disposed = true;
 		for (const job of this.jobs.values()) job.dispose();
 		this.jobs.clear();
+		this.settled.length = 0;
 		this.subscribers.clear();
 	}
 
