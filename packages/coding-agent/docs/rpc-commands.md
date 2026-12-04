@@ -178,12 +178,26 @@ Response:
     "sessionName": "my-feature-work",
     "autoCompactionEnabled": true,
     "messageCount": 5,
-    "pendingMessageCount": 0
+    "pendingMessageCount": 0,
+    "uiFormAvailable": false
   }
 }
 ```
 
-The `model` field is a full [Model](#model-object) object, or omitted when no model is selected. The `sessionName` field is the display name set via `set_session_name`, or omitted if not set.
+The `model` field is a full [Model](#model-object) object, or omitted when no model is selected. The `sessionName` field is the display name set via `set_session_name`, or omitted if not set. `uiFormAvailable` is true after the client sends `set_ui_support` with `forms: true`.
+
+### set_ui_support
+
+Declare which extension UI surfaces the client can render. Forms are opt-in; until the client declares support, `ctx.ui.form()` returns `unavailable` with reason `host_unsupported`.
+
+```json
+{"type": "set_ui_support", "forms": true}
+```
+
+Response:
+```json
+{"type": "response", "command": "set_ui_support", "success": true, "data": {"forms": true}}
+```
 
 ### get_messages
 

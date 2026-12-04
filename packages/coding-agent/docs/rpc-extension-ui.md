@@ -4,10 +4,13 @@ Extensions can request user interaction through `ctx.ui`. In RPC mode, supported
 
 There are two categories of extension UI methods:
 
-- **Dialog methods** (`select`, `confirm`, `input`, `editor`): emit an `extension_ui_request` on stdout and block until the client sends back an `extension_ui_response` on stdin with the matching `id`.
+- **Dialog methods** (`select`, `confirm`, `input`, `editor`, `form`): emit an `extension_ui_request` on stdout and block until the client sends back an `extension_ui_response` on stdin with the matching `id`.
 - **Fire-and-forget methods** (`notify`, `setStatus`, `setWidget`, `setTitle`, `set_editor_text`): emit an `extension_ui_request` on stdout but do not expect a response. The client can display the information or ignore it.
+- **Host-initiated dismissal** (`dismiss`): emitted when the agent aborts or times out a pending `form`. It does not expect a response; the client should close the dialog with the matching `id`.
 
-If a dialog method includes a `timeout` field, the agent-side will auto-resolve with a default value when the timeout expires. The client does not need to track timeouts.
+`form` is opt-in. The client must send `set_ui_support` with `{"forms": true}` before the agent will emit a form request; otherwise `ctx.ui.form()` returns `unavailable` with reason `host_unsupported`. `get_state` reports the current declaration as `uiFormAvailable`.
+
+If a dialog method includes a `timeout` field, the agent-side will auto-resolve with a default value when the timeout expires. The client does not need to track timeouts, but it should close a form when it receives the matching `dismiss` request.
 
 ## Limitations
 
@@ -94,6 +97,58 @@ Open a multi-line text editor with optional prefilled content.
 
 Expected response: `extension_ui_response` with `value` (the edited text) or `cancelled: true`.
 
+### form
+
+Show a structured form after the client declared `set_ui_support` with `forms: true`. The request contains serializable fields (`text`, `number`, `select`, `confirm`); the client draws and validates them, then returns a `formResult`.
+
+```json
+{
+  "type": "extension_ui_request",
+  "id": "uuid-5",
+  "method": "form",
+  "form": {
+    "title": "Deploy",
+    "fields": [
+      {"kind": "text", "id": "name", "label": "Name", "required": true},
+      {"kind": "select", "id": "env", "label": "Environment", "options": [{"value": "dev", "label": "Development"}, {"value": "prod", "label": "Production"}]}
+    ]
+  },
+  "timeout": 30000,
+  "timeoutAction": "cancel"
+}
+```
+
+Expected response: an `extension_ui_response` with a `formResult`:
+
+```json
+{
+  "type": "extension_ui_response",
+  "id": "uuid-5",
+  "formResult": {
+    "status": "submitted",
+    "values": {"name": "Ada", "env": "dev"},
+    "timedOut": false
+  }
+}
+```
+
+`formResult` can also be `{"status":"cancelled","reason":"user"|"abort"|"timeout"}`. The client must validate before submitting; the agent validates the submitted values against the request at the wire boundary and treats an invalid submission as `host_unsupported`. Text values are always strings, confirm values are always booleans, multi-select values are always string arrays, and an omitted optional number stays omitted.
+
+### dismiss
+
+Tell the client to close a pending dialog. The agent emits this for a form when its signal aborts or its host timeout fires. No response is expected.
+
+```json
+{
+  "type": "extension_ui_request",
+  "id": "uuid-5",
+  "method": "dismiss",
+  "reason": "timeout"
+}
+```
+
+The `reason` is `"abort"` or `"timeout"`. The client should close the matching request; a later `extension_ui_response` for that id is ignored.
+
 ### notify
 
 Display a notification. Fire-and-forget, no response expected.
@@ -171,7 +226,7 @@ Set the text in the input editor. Fire-and-forget.
 
 ## Responses to Pi
 
-Responses are sent for dialog methods only (`select`, `confirm`, `input`, `editor`). The `id` must match the request.
+Responses are sent for dialog methods only (`select`, `confirm`, `input`, `editor`, `form`). The `id` must match the request.
 
 ### Value response (select, input, editor)
 
@@ -185,9 +240,19 @@ Responses are sent for dialog methods only (`select`, `confirm`, `input`, `edito
 {"type": "extension_ui_response", "id": "uuid-2", "confirmed": true}
 ```
 
+### Form response (form)
+
+```json
+{
+  "type": "extension_ui_response",
+  "id": "uuid-5",
+  "formResult": {"status": "submitted", "values": {"name": "Ada"}, "timedOut": false}
+}
+```
+
 ### Cancellation response (any dialog)
 
-Dismiss any dialog method. The extension receives `undefined` (for select/input/editor) or `false` (for confirm).
+Dismiss any dialog method. The extension receives `undefined` (for select/input/editor), `false` (for confirm), or `{"status":"cancelled","reason":"user"}` (for form).
 
 ```json
 {"type": "extension_ui_response", "id": "uuid-3", "cancelled": true}
