@@ -1,5 +1,5 @@
 import { Type } from "typebox";
-import type { ExtensionAPI } from "../../../src/core/extensions/types.ts";
+import type { ExtensionAPI, UIPromptKind } from "../../../src/core/extensions/types.ts";
 import type { JobResult, JobRunContext } from "../../../src/core/jobs/types.ts";
 import type { FeatureManifest } from "../../../src/extensions/feature-manifest.ts";
 import type { FeatureModule } from "../../../src/extensions/index.ts";
@@ -10,6 +10,9 @@ const execTool = { approval: "exec", target: "none" } as const;
 
 /** Set when a nested fixture tool observes the job's cancel/timeout signal. */
 export const fixtureNestedAborts: string[] = [];
+
+/** UI prompt events observed by the fixture extension. */
+export const fixtureUIPromptEvents: Array<{ type: "start" | "end"; kind: UIPromptKind }> = [];
 
 function text(value: string) {
 	return { content: [{ type: "text" as const, text: value }], details: {} };
@@ -33,6 +36,13 @@ function runFixtureJob(ctx: JobRunContext, delayMs: number): Promise<JobResult> 
 }
 
 export const fixtureFactory = (pi: ExtensionAPI): void => {
+	pi.on("ui_prompt_start", (event) => {
+		fixtureUIPromptEvents.push({ type: "start", kind: event.kind });
+	});
+	pi.on("ui_prompt_end", (event) => {
+		fixtureUIPromptEvents.push({ type: "end", kind: event.kind });
+	});
+
 	pi.registerTool({
 		name: "fixture_lookup",
 		label: "Fixture lookup",
@@ -70,6 +80,43 @@ export const fixtureFactory = (pi: ExtensionAPI): void => {
 					{ once: true },
 				);
 			}),
+	});
+
+	pi.registerTool({
+		name: "fixture_form",
+		label: "Fixture form",
+		description: "Ask the user for fixture values through the form UI.",
+		parameters: Type.Object({}),
+		...execTool,
+		execute: async (_toolCallId, _params, _signal, _onUpdate, ctx) => {
+			const result = await ctx.ui.form({
+				title: "Fixture form",
+				description: "Values for the end-to-end harness.",
+				fields: [
+					{ kind: "text", id: "note", label: "Note", required: true },
+					{ kind: "text", id: "secret", label: "Secret", secret: true },
+					{ kind: "number", id: "count", label: "Count", integer: true, min: 0 },
+					{
+						kind: "select",
+						id: "choice",
+						label: "Choice",
+						options: [
+							{ value: "a", label: "A" },
+							{ value: "b", label: "B" },
+						],
+						defaultValue: "a",
+					},
+					{ kind: "confirm", id: "confirm", label: "Confirm", defaultValue: true },
+				],
+			});
+			if (result.status !== "submitted") return text(`form:${result.status}`);
+			const note = result.values.note;
+			const entryId = ctx.session.append(fixtureNoteEntry, { text: typeof note === "string" ? note : "" });
+			return {
+				content: [{ type: "text" as const, text: `form:submitted entry:${entryId} timedOut:${result.timedOut}` }],
+				details: { entryId, timedOut: result.timedOut },
+			};
+		},
 	});
 
 	pi.registerTool({
@@ -193,6 +240,7 @@ export const fixtureManifest: FeatureManifest = {
 	sessionEntries: ["fixture.note"],
 	tools: [
 		{ name: "fixture_lookup", approval: "read", target: "path" },
+		{ name: "fixture_form", approval: "exec", target: "none" },
 		{ name: "fixture_slow", approval: "exec", target: "none" },
 		{ name: "fixture_record", approval: "exec", target: "none" },
 		{ name: "fixture_setting", approval: "exec", target: "none" },
