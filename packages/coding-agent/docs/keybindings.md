@@ -88,12 +88,14 @@ The dedicated history actions browse prompt history regardless of cursor positio
 | `tui.input.newLine` | `shift+enter`, `ctrl+j` | Insert new line |
 | `tui.input.submit` | `enter` | Submit input |
 | `tui.input.tab` | `tab` | Tab or autocomplete |
+| `tui.input.tabBack` | `shift+tab` | Previous field |
 | `tui.input.copy` | `ctrl+c` | Copy selection |
 | `tui.select.up` | `up` | Move selection up |
 | `tui.select.down` | `down` | Move selection down |
 | `tui.select.pageUp` | `pageUp` | Page up in list |
 | `tui.select.pageDown` | `pageDown` | Page down in list |
 | `tui.select.confirm` | `enter` | Confirm selection |
+| `tui.select.toggle` | `space` | Toggle selection |
 | `tui.select.cancel` | `escape`, `ctrl+c` | Cancel selection |
 
 #### Fullscreen
