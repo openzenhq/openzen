@@ -147,6 +147,8 @@ export interface BranchSummaryEntry<T = unknown> extends SessionEntryBase {
 export interface CustomEntry<T = unknown> extends SessionEntryBase {
 	type: "custom";
 	customType: string;
+	/** Per-customType data version. Absent on entries written before this contract; read as 0. */
+	schemaVersion?: number;
 	data?: T;
 }
 
@@ -1523,10 +1525,11 @@ export class SessionManager {
 	}
 
 	/** Append a custom entry (for extensions) as child of current leaf, then advance leaf. Returns entry id. */
-	appendCustomEntry(customType: string, data?: unknown): string {
+	appendCustomEntry(customType: string, data?: unknown, options?: { schemaVersion?: number }): string {
 		const entry: CustomEntry = {
 			type: "custom",
 			customType,
+			...(options?.schemaVersion === undefined ? {} : { schemaVersion: options.schemaVersion }),
 			data,
 			id: generateId(this.byId),
 			parentId: this.leafId,
