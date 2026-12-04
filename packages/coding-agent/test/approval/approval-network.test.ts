@@ -237,9 +237,19 @@ describe("network approval targets", () => {
 			{ url: "http://192.168.1.10/a", method: "GET" },
 			undefined,
 		);
+		for (const [index, url] of [
+			"http://127.0.0.1:8080/a",
+			"http://192.168.1.1:8080/a",
+			"http://[::1]:8080/a",
+		].entries()) {
+			await gate.authorize(builtinEntry(privateTool, "task"), `port-${index}`, { url, method: "GET" }, undefined);
+		}
 		expect(prompt.requests.map((request) => request.details)).toEqual([
 			"example.com (public host)",
 			"192.168.1.10 (private host)",
+			"127.0.0.1:8080 (private host)",
+			"192.168.1.1:8080 (private host)",
+			"[::1]:8080 (private host)",
 		]);
 	});
 

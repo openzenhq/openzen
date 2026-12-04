@@ -346,8 +346,10 @@ export class PathBoundary {
 
 	/** Whether two canonical paths name the same target under their volume's case behavior. */
 	samePath(left: string, right: string): boolean {
-		if (parse(left).root !== parse(right).root) return false;
 		const caseInsensitive = this.caseInsensitiveFor(left);
+		const leftRoot = comparisonKey(parse(left).root, caseInsensitive);
+		const rightRoot = comparisonKey(parse(right).root, caseInsensitive);
+		if (leftRoot !== rightRoot) return false;
 		return comparisonKey(left, caseInsensitive) === comparisonKey(right, caseInsensitive);
 	}
 
@@ -358,8 +360,25 @@ export class PathBoundary {
 
 	/** Whether a canonical path is `parent` or below it. */
 	isWithin(parent: string, canonicalPath: string): boolean {
-		if (parse(parent).root !== parse(canonicalPath).root) return false;
-		return isWithinRoot(canonicalPath, parent, this.caseInsensitiveFor(parent));
+		const caseInsensitive = this.caseInsensitiveFor(parent);
+		const parentRoot = comparisonKey(parse(parent).root, caseInsensitive);
+		const pathRoot = comparisonKey(parse(canonicalPath).root, caseInsensitive);
+		if (parentRoot !== pathRoot) return false;
+		return isWithinRoot(canonicalPath, parent, caseInsensitive);
+	}
+
+	/** Whether a canonical path is exactly one level below `parent`, under the volume's case rules. */
+	isDirectChild(parent: string, canonicalPath: string): boolean {
+		const caseInsensitive = this.caseInsensitiveFor(parent);
+		const parentRoot = comparisonKey(parse(parent).root, caseInsensitive);
+		const pathRoot = comparisonKey(parse(canonicalPath).root, caseInsensitive);
+		if (parentRoot !== pathRoot) return false;
+		const parentKey = comparisonKey(parent, caseInsensitive);
+		const pathKey = comparisonKey(canonicalPath, caseInsensitive);
+		const prefix = parentKey.endsWith(sep) ? parentKey : `${parentKey}${sep}`;
+		if (!pathKey.startsWith(prefix)) return false;
+		const rest = pathKey.slice(prefix.length);
+		return rest.length > 0 && !rest.includes(sep);
 	}
 }
 

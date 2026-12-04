@@ -1,6 +1,9 @@
+import { rmSync } from "node:fs";
 import { join, sep } from "node:path";
-import { describe, expect, it } from "vitest";
-import { ApprovalGrantCache } from "../../src/core/approval-cache.ts";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ApprovalGrantCache, type PathComparator } from "../../src/core/approval-cache.ts";
+import { PathBoundary } from "../../src/core/path-boundary.ts";
+import { makeDirs } from "./approval-test-helpers.ts";
 
 const base = join(sep, "workspace");
 const file = join(base, "src", "file.ts");
@@ -50,6 +53,11 @@ describe("session approval grants", () => {
 		expect(cache.matches("exec", "bash", "same-args", [])).toBe(true);
 		expect(cache.matches("exec", "bash", "git status && rm -rf build", [])).toBe(false);
 		expect(cache.matches("exec", "powershell", "same-args", [])).toBe(false);
+	});
+
+	it("compares paths exactly when no boundary comparator is supplied", () => {
+		const cache = cacheWith("read", [{ kind: "path", path: "/Notes/a.txt", scope: "file" }]);
+		expect(cache.matches("read", "read", "k", [{ kind: "path", path: "/notes/a.txt", scope: "file" }])).toBe(false);
 	});
 
 	it("requires every target of a call to be covered", () => {
@@ -170,5 +178,70 @@ describe("session approval grants", () => {
 		const cache = new ApprovalGrantCache();
 		cache.add("write", "task", "k", [target]);
 		expect(cache.snapshot()).toEqual([]);
+	});
+});
+
+describe.skipIf(process.platform !== "win32")("case-insensitive path grants", () => {
+	let root: string;
+	let cwd: string;
+	let agentDir: string;
+
+	beforeEach(() => {
+		({ root, cwd, agentDir } = makeDirs("openzen-grant-case-"));
+	});
+
+	afterEach(() => {
+		rmSync(root, { recursive: true, force: true });
+	});
+
+	function boundaryCache(): ApprovalGrantCache {
+		const boundary = new PathBoundary({ workspaceRoots: [cwd], homeDir: agentDir });
+		const comparator: PathComparator = {
+			samePath: (left, right) => boundary.samePath(left, right),
+			isWithin: (parent, path) => boundary.isWithin(parent, path),
+			isDirectChild: (parent, path) => boundary.isDirectChild(parent, path),
+		};
+		return new ApprovalGrantCache(comparator);
+	}
+
+	function addPath(cache: ApprovalGrantCache, path: string, scope: "file" | "folder" | "tree"): void {
+		cache.add("read", "read", "k", [{ kind: "path", path, scope }]);
+	}
+
+	it("covers the same file approved with different case", () => {
+		const approved = join(cwd, "Notes", "a.txt");
+		const cache = boundaryCache();
+		addPath(cache, approved, "file");
+
+		expect(cache.matches("read", "read", "k", [{ kind: "path", path: approved.toLowerCase(), scope: "file" }])).toBe(
+			true,
+		);
+	});
+
+	it("covers a direct child of an approved folder with different case", () => {
+		const folder = join(cwd, "Notes");
+		const cache = boundaryCache();
+		addPath(cache, folder, "folder");
+
+		expect(
+			cache.matches("read", "read", "k", [{ kind: "path", path: join(cwd, "notes", "a.txt"), scope: "file" }]),
+		).toBe(true);
+		expect(
+			cache.matches("read", "read", "k", [
+				{ kind: "path", path: join(cwd, "notes", "nested", "a.txt"), scope: "file" },
+			]),
+		).toBe(false);
+	});
+
+	it("covers a nested path of an approved tree with different case", () => {
+		const folder = join(cwd, "Notes");
+		const cache = boundaryCache();
+		addPath(cache, folder, "tree");
+
+		expect(
+			cache.matches("read", "read", "k", [
+				{ kind: "path", path: join(cwd, "notes", "nested", "a.txt"), scope: "file" },
+			]),
+		).toBe(true);
 	});
 });
