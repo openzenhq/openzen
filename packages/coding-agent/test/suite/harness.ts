@@ -17,6 +17,7 @@ import type {
 } from "@openzenhq/pi-ai/compat";
 import { registerFauxProvider, streamSimple } from "@openzenhq/pi-ai/compat";
 import { AgentSession, type AgentSessionEvent } from "../../src/core/agent-session.ts";
+import type { FeatureTrust } from "../../src/core/approval.ts";
 import { AuthStorage } from "../../src/core/auth-storage.ts";
 import type { ExtensionRunner, ExtensionUIContext } from "../../src/core/extensions/index.ts";
 import { convertToLlm } from "../../src/core/messages.ts";
@@ -122,6 +123,10 @@ export interface HarnessOptions {
 	modelsJson?: Record<string, unknown>;
 	/** Session to continue, for example to test a resume. Default: a new in-memory session. */
 	sessionManager?: SessionManager;
+	/** Non-fatal persistence, job, and backup warnings. */
+	onWarning?: (message: string) => void;
+	/** Feature-id trust for approval tests that load `builtin:<fixture-id>` tools. */
+	featureTrust?: FeatureTrust;
 }
 
 export interface Harness {
@@ -247,6 +252,8 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
 		allowedToolNames: options.allowedToolNames,
 		excludedToolNames: options.excludedToolNames,
 		extensionRunnerRef,
+		onWarning: options.onWarning,
+		featureTrust: options.featureTrust,
 	});
 
 	const events: AgentSessionEvent[] = [];
