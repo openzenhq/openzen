@@ -9,6 +9,7 @@ import { loadExtensions } from "../../src/core/extensions/loader.ts";
 import { SessionManager } from "../../src/core/session-manager.ts";
 import { CURRENT_SESSION_VERSION } from "../../src/core/session-versions.ts";
 import { type Settings, SettingsManager } from "../../src/core/settings-manager.ts";
+import { CURRENT_SETTINGS_VERSION } from "../../src/core/settings-schema.ts";
 import { toJsonEvent } from "../../src/modes/json-event.ts";
 import { createHarness, getMessageText, getToolResult, type Harness } from "../suite/harness.ts";
 import { createTestResourceLoader } from "../utilities.ts";
@@ -64,7 +65,10 @@ describe("clock canary", () => {
 		// 1. Settings migration: a legacy file without an envelope gets the current version and keeps
 		// the canary's unknown key, which the runtime then exposes.
 		const settingsManager = SettingsManager.create(settingsRoot, agentDir);
-		expect(readSettings(path)).toEqual({ schemaVersion: 1, clock: { enabled: true } });
+		expect(readSettings(path)).toEqual({
+			schemaVersion: CURRENT_SETTINGS_VERSION,
+			clock: { enabled: true },
+		});
 		expect(
 			settingsManager
 				.drainWarnings()
@@ -77,7 +81,11 @@ describe("clock canary", () => {
 		// A normal save keeps the unknown canary key.
 		settingsManager.setTheme("light");
 		await settingsManager.flush();
-		expect(readSettings(path)).toMatchObject({ schemaVersion: 1, clock: { enabled: true }, theme: "light" });
+		expect(readSettings(path)).toMatchObject({
+			schemaVersion: CURRENT_SETTINGS_VERSION,
+			clock: { enabled: true },
+			theme: "light",
+		});
 
 		// 2. Policy: an untrusted extension tool is exec, so always-ask without a UI denies it.
 		const denyHarness = await createHarness({

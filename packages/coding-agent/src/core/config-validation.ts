@@ -255,12 +255,15 @@ function visitValue(
  * Validate known settings leaves against the runtime schema. Only the smallest invalid known value
  * is removed; unknown keys and valid siblings are untouched. This never throws on user data.
  */
-export function validateSettingsValues(settings: Record<string, unknown>): SettingsValidationResult {
+export function validateSettingsValues(
+	settings: Record<string, unknown>,
+	schema: unknown = SettingsSchema,
+): SettingsValidationResult {
 	const issues: SettingsValidationIssue[] = [];
-	collectUnknownKeys(SettingsSchema, settings, "", issues);
+	collectUnknownKeys(schema, settings, "", issues);
 	const pruned: string[] = [];
 	try {
-		visitValue(SettingsSchema, settings, "", () => {}, pruned, issues);
+		visitValue(schema, settings, "", () => {}, pruned, issues);
 	} catch {
 		// Validation is best-effort on damaged user data; the file is left usable.
 	}

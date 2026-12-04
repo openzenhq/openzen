@@ -90,6 +90,7 @@ export type {
 	ExtensionMode,
 	// Runtime
 	ExtensionRuntime,
+	ExtensionSessionContext,
 	ExtensionShortcut,
 	ExtensionToolContext,
 	ExtensionUIContext,

@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { ENV_AGENT_DIR } from "../src/config.ts";
 import { collectDoctorReport, type DoctorOptions, doctorExitCode } from "../src/core/doctor.ts";
+import { CURRENT_SETTINGS_VERSION } from "../src/core/settings-schema.ts";
 
 const temporaryDirectories: string[] = [];
 
@@ -123,7 +124,10 @@ describe("doctor report", () => {
 
 	it("warns about a newer read-only settings file while reporting its approval mode", () => {
 		const { agentDir, projectDir, settingsPath } = createDirectories();
-		const content = JSON.stringify({ schemaVersion: 2, approvalMode: "yolo" });
+		const content = JSON.stringify({
+			schemaVersion: CURRENT_SETTINGS_VERSION + 1,
+			approvalMode: "yolo",
+		});
 		writeFileSync(settingsPath, content);
 
 		const report = collectDoctorReport(baseOptions(agentDir, projectDir));

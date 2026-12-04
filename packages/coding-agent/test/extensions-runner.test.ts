@@ -20,10 +20,12 @@ import type {
 	ExtensionActions,
 	ExtensionContextActions,
 	ExtensionFactory,
+	ExtensionSessionContext,
 	ExtensionUIContext,
 	MarkdownMessageType,
 	ProviderConfig,
 } from "../src/core/extensions/types.ts";
+import { noOpJobRegistry } from "../src/core/jobs/registry.ts";
 import { KeybindingsManager, type KeyId } from "../src/core/keybindings.ts";
 import type { ModelRegistry } from "../src/core/model-registry.ts";
 import type { ScopedModel } from "../src/core/model-resolver.ts";
@@ -90,6 +92,8 @@ describe("ExtensionRunner", () => {
 		getActiveTools: () => [],
 		getAllTools: () => [],
 		getSettings: () => ({}),
+		getFeatureSettings: () => ({}) as never,
+		setFeatureSettings: async () => ({ kind: "saved" }) as const,
 		setActiveTools: () => {},
 		refreshTools: () => {},
 		getCommands: () => [],
@@ -100,6 +104,10 @@ describe("ExtensionRunner", () => {
 
 	const extensionContextActions: ExtensionContextActions = {
 		getModel: () => undefined,
+		getAgentDir: () => tempDir,
+		getSettings: () => ({}),
+		getSession: () => ({}) as ExtensionSessionContext,
+		getJobRegistry: () => noOpJobRegistry,
 		isIdle: () => true,
 		isProjectTrusted: () => true,
 		getSignal: () => undefined,

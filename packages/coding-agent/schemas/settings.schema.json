@@ -7,7 +7,7 @@
     "schemaVersion": {
       "type": "integer",
       "minimum": 1,
-      "default": 1,
+      "default": 2,
       "description": "Settings file format version written by OpenZen. Not part of the runtime settings."
     },
     "$schema": {
@@ -152,6 +152,12 @@
           "description": "Per-tool approval rules keyed by tool name or policy key. A deny in any settings layer is absolute; allow never relaxes the approval mode."
         }
       }
+    },
+    "features": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false,
+      "description": "Feature settings, keyed by feature namespace."
     },
     "compaction": {
       "type": "object",
