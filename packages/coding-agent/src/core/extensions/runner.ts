@@ -14,10 +14,13 @@ import type { KeyId } from "@openzenhq/pi-tui";
 import { type Theme, theme } from "../../modes/interactive/theme/theme.ts";
 import type { CacheWarmingAction } from "../cache-warmer.ts";
 import type { ResourceDiagnostic } from "../diagnostics.ts";
+import { noOpJobRegistry } from "../jobs/registry.ts";
+import type { JobRegistry } from "../jobs/types.ts";
 import type { KeybindingsConfig } from "../keybindings.ts";
 import type { ModelRegistry } from "../model-registry.ts";
 import type { ScopedModel } from "../model-resolver.ts";
 import type { SessionManager } from "../session-manager.ts";
+import type { Settings } from "../settings-manager.ts";
 import {
 	type BuildSystemPromptOptions,
 	buildSystemPrompt,
@@ -55,6 +58,7 @@ import type {
 	ExtensionFlag,
 	ExtensionMode,
 	ExtensionRuntime,
+	ExtensionSessionContext,
 	ExtensionShortcut,
 	ExtensionToolContext,
 	ExtensionUIContext,
@@ -329,6 +333,42 @@ export async function emitProjectTrustEvent(
 	return { errors };
 }
 
+const EMPTY_SETTINGS: Settings = Object.freeze({});
+
+function unboundSessionError(): never {
+	throw new Error("Extension session is not bound");
+}
+
+const unboundExtensionSession: ExtensionSessionContext = {
+	get id(): string {
+		return unboundSessionError();
+	},
+	get file(): string | undefined {
+		return unboundSessionError();
+	},
+	get cwd(): string {
+		return unboundSessionError();
+	},
+	getName(): string | undefined {
+		return unboundSessionError();
+	},
+	setName(): void {
+		unboundSessionError();
+	},
+	getLabel(): string | undefined {
+		return unboundSessionError();
+	},
+	setLabel(): void {
+		unboundSessionError();
+	},
+	entries(): never {
+		return unboundSessionError();
+	},
+	append(): never {
+		return unboundSessionError();
+	},
+};
+
 const noOpUIContext: ExtensionUIContext = {
 	select: async () => undefined,
 	confirm: async () => false,
@@ -373,6 +413,10 @@ export class ExtensionRunner {
 	private errorListeners: Set<ExtensionErrorListener> = new Set();
 	private getModel: () => Model<any> | undefined = () => undefined;
 	private getScopedModels: () => readonly ScopedModel[] = () => [];
+	private getAgentDirFn: () => string = () => this.cwd;
+	private getSettingsFn: () => Settings = () => EMPTY_SETTINGS;
+	private getSessionFn: () => ExtensionSessionContext = () => unboundExtensionSession;
+	private getJobRegistryFn: () => JobRegistry = () => noOpJobRegistry;
 	private isIdleFn: () => boolean = () => true;
 	private isProjectTrustedFn: () => boolean = () => true;
 	private getSignalFn: () => AbortSignal | undefined = () => undefined;
@@ -440,6 +484,8 @@ export class ExtensionRunner {
 		this.runtime.getActiveTools = actions.getActiveTools;
 		this.runtime.getAllTools = actions.getAllTools;
 		this.runtime.getSettings = actions.getSettings;
+		this.runtime.getFeatureSettings = actions.getFeatureSettings;
+		this.runtime.setFeatureSettings = actions.setFeatureSettings;
 		this.runtime.setActiveTools = actions.setActiveTools;
 		this.runtime.refreshTools = actions.refreshTools;
 		this.runtime.getCommands = actions.getCommands;
@@ -451,6 +497,10 @@ export class ExtensionRunner {
 		// Context actions (required)
 		this.getModel = contextActions.getModel;
 		this.getScopedModels = contextActions.getScopedModels;
+		this.getAgentDirFn = contextActions.getAgentDir;
+		this.getSettingsFn = contextActions.getSettings;
+		this.getSessionFn = contextActions.getSession;
+		this.getJobRegistryFn = contextActions.getJobRegistry;
 		this.isIdleFn = contextActions.isIdle;
 		this.isProjectTrustedFn = contextActions.isProjectTrusted;
 		this.getSignalFn = contextActions.getSignal;
@@ -897,10 +947,23 @@ export class ExtensionRunner {
 		const runner = this;
 		const getModel = this.getModel;
 		const getScopedModels = this.getScopedModels;
+		// Eager values: one stable settings view for the duration of this handler/tool call.
+		const agentDir = this.getAgentDirFn();
+		const settings = this.getSettingsFn();
 		return {
+			agentDir,
+			settings,
 			get ui() {
 				runner.assertActive();
 				return runner.uiContext;
+			},
+			get jobs() {
+				runner.assertActive();
+				return runner.getJobRegistryFn();
+			},
+			get session() {
+				runner.assertActive();
+				return runner.getSessionFn();
 			},
 			get mode() {
 				runner.assertActive();
