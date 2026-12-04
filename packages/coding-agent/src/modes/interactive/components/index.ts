@@ -11,6 +11,7 @@ export { CustomMessageComponent } from "./custom-message.ts";
 export { type RenderDiffOptions, renderDiff } from "./diff.ts";
 export { DynamicBorder } from "./dynamic-border.ts";
 export { ExtensionEditorComponent } from "./extension-editor.ts";
+export { ExtensionFormComponent, type ExtensionFormComponentOptions } from "./extension-form.ts";
 export { ExtensionInputComponent } from "./extension-input.ts";
 export { ExtensionSelectorComponent } from "./extension-selector.ts";
 export {
