@@ -25,6 +25,8 @@ export {
 	parseSkillBlocks,
 	type SessionStats,
 } from "./core/agent-session.ts";
+// Feature runtime contracts
+export type { FeatureTrust } from "./core/approval.ts";
 export { readStoredCredential } from "./core/auth-storage.ts";
 export type { CacheWarmingDecision, CacheWarmingStatus } from "./core/cache-warmer.ts";
 // Compaction
@@ -108,6 +110,7 @@ export type {
 	ExtensionFlag,
 	ExtensionHandler,
 	ExtensionRuntime,
+	ExtensionSessionContext,
 	ExtensionShortcut,
 	ExtensionToolContext,
 	ExtensionUIContext,
@@ -221,8 +224,43 @@ export {
 	wrapRegisteredTool,
 	wrapRegisteredTools,
 } from "./core/extensions/index.ts";
+export {
+	defineFeatureSessionEntry,
+	type FeatureSessionEntry,
+	type FeatureSessionEntryIssue,
+	type FeatureSessionEntryMigration,
+	type FeatureSessionReadResult,
+	readFeatureSessionEntries,
+	type StoredFeatureSessionEntry,
+} from "./core/feature-session-entries.ts";
+export {
+	defineFeatureSettings,
+	type FeatureSettingsDefinition,
+	type FeatureSettingsMigration,
+	type FeatureSettingsWriteResult,
+	getFeatureSettings,
+} from "./core/feature-settings.ts";
 // Footer data provider (git branch + extension statuses - data not otherwise available to extensions)
 export type { ReadonlyFooterDataProvider } from "./core/footer-data-provider.ts";
+export type {
+	JobDescriptor,
+	JobError,
+	JobEvent,
+	JobHandle,
+	JobId,
+	JobKind,
+	JobLiveness,
+	JobOutcome,
+	JobProgress,
+	JobRecord,
+	JobRegistry,
+	JobResult,
+	JobRunContext,
+	JobSnapshot,
+	JobSpec,
+	JobStatus,
+	JobWaitOptions,
+} from "./core/jobs/types.ts";
 export type { RegisteredMcpServer } from "./core/mcp-servers.ts";
 export { convertToLlm } from "./core/messages.ts";
 export { ModelRegistry } from "./core/model-registry.ts";
