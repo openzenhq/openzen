@@ -1,6 +1,7 @@
-import { type Static, type TSchemaOptions, Type } from "typebox";
+import { type Static, type TObject, type TSchema, type TSchemaOptions, Type } from "typebox";
 import { APP_NAME } from "../config.ts";
 import { APPROVAL_MODES } from "./approval-mode.ts";
+import { FEATURE_SETTINGS, type FeatureSettings } from "./feature-settings-registry.ts";
 import { ModelThinkingLevelSchema } from "./pi-ai-schemas.ts";
 import { SETTINGS_DEFAULTS } from "./settings-defaults.ts";
 
@@ -253,8 +254,21 @@ const SkillsInputSchema = Type.Union(
 	{ description: "Local skill file paths or directories." },
 );
 
+/** Compose the fixed `features` object from the registered feature definitions. */
+export function buildFeatureSettingsSchema(
+	definitions: Readonly<Record<string, { readonly schema: TSchema }>>,
+): TObject {
+	const properties = Object.fromEntries(
+		Object.entries(definitions).map(([namespace, definition]) => [namespace, definition.schema]),
+	);
+	return Type.Object(properties, {
+		additionalProperties: false,
+		description: "Feature settings, keyed by feature namespace.",
+	});
+}
+
 /** Current settings file format version written by this build. */
-export const CURRENT_SETTINGS_VERSION = 1;
+export const CURRENT_SETTINGS_VERSION = 2;
 
 const settingsProperties = {
 	$schema: Type.Optional(Type.String({ description: "JSON Schema reference." })),
@@ -297,6 +311,7 @@ const settingsProperties = {
 	theme: Type.Optional(Type.String()),
 	approvalMode: Type.Optional(ApprovalModeSchema),
 	tools: Type.Optional(ToolApprovalSettingsSchema),
+	features: Type.Optional(buildFeatureSettingsSchema(FEATURE_SETTINGS)),
 	compaction: Type.Optional(CompactionSettingsSchema),
 	branchSummary: Type.Optional(BranchSummarySettingsSchema),
 	retry: Type.Optional(RetrySettingsSchema),
@@ -552,7 +567,8 @@ export type FullscreenExitOutput = NonNullable<SettingsInput["fullscreenExitOutp
 export type TuiMode = NonNullable<SettingsInput["tuiMode"]>;
 export type CacheWarmingMode = NonNullable<SettingsInput["cacheWarming"]>;
 export interface Settings
-	extends Omit<SettingsInput, "queueMode" | "retry" | "showCacheMissNotices" | "skills" | "websockets"> {
+	extends Omit<SettingsInput, "queueMode" | "retry" | "showCacheMissNotices" | "skills" | "websockets" | "features"> {
 	retry?: RetrySettings;
 	skills?: string[];
+	features?: FeatureSettings;
 }
