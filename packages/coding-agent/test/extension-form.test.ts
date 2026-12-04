@@ -175,6 +175,25 @@ describe("extension form request validation", () => {
 			},
 			message: /default/i,
 		},
+		{
+			name: "select default on a disabled option",
+			request: {
+				title: "Select",
+				fields: [
+					{
+						kind: "select",
+						id: "choice",
+						label: "Choice",
+						options: [
+							{ value: "a", label: "A" },
+							{ value: "b", label: "B", disabled: true },
+						],
+						defaultValue: "b",
+					},
+				],
+			},
+			message: /disabled/i,
+		},
 	];
 
 	for (const { name, request, message } of invalidRequests) {
@@ -623,6 +642,40 @@ describe("extension form validation predicates", () => {
 			multiple: ["a", "b"],
 			confirmed: true,
 		});
+	});
+
+	it("rejects submitted disabled select options but accepts enabled ones", () => {
+		const request: ExtensionFormRequest = {
+			title: "Disabled options",
+			fields: [
+				{
+					kind: "select",
+					id: "single",
+					label: "Single",
+					options: [
+						{ value: "a", label: "A" },
+						{ value: "b", label: "B", disabled: true },
+					],
+				},
+				{
+					kind: "select",
+					id: "multiple",
+					label: "Multiple",
+					multiple: true,
+					options: [
+						{ value: "a", label: "A" },
+						{ value: "b", label: "B", disabled: true },
+					],
+				},
+			],
+		};
+
+		expect(validateExtensionFormDraft(request, { single: "b", multiple: ["a"] }).errors.single).toMatch(/choose/i);
+		expect(validateExtensionFormDraft(request, { single: "a", multiple: ["a", "b"] }).errors.multiple).toMatch(
+			/choose/i,
+		);
+		expect(validateExtensionFormValues(request, { single: "b", multiple: ["a"] })).toMatch(/single/i);
+		expect(validateExtensionFormValues(request, { single: "a", multiple: ["a"] })).toBeUndefined();
 	});
 
 	it("omits an empty optional number and keeps empty text", () => {

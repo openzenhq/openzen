@@ -32,6 +32,11 @@ function optionValues(field: Extract<ExtensionFormField, { kind: "select" }>): S
 	return new Set(field.options.map((option) => option.value));
 }
 
+/** Options a submission may choose. Disabled options are display-only. */
+function enabledOptionValues(field: Extract<ExtensionFormField, { kind: "select" }>): Set<string> {
+	return new Set(field.options.filter((option) => option.disabled !== true).map((option) => option.value));
+}
+
 function defaultSelectValues(field: Extract<ExtensionFormField, { kind: "select" }>): readonly string[] {
 	const value = field.defaultValue;
 	if (value === undefined) return [];
@@ -71,6 +76,7 @@ export function assertValidExtensionFormRequest(request: ExtensionFormRequest): 
 				throw new Error(`Select field ${field.id} must have at least one option`);
 			}
 			const values = optionValues(field);
+			const enabled = enabledOptionValues(field);
 			const seen = new Set<string>();
 			for (const option of field.options) {
 				if (seen.has(option.value)) {
@@ -81,6 +87,9 @@ export function assertValidExtensionFormRequest(request: ExtensionFormRequest): 
 			for (const value of defaultSelectValues(field)) {
 				if (!values.has(value)) {
 					throw new Error(`Select field ${field.id} has a default outside its options: ${value}`);
+				}
+				if (!enabled.has(value)) {
+					throw new Error(`Select field ${field.id} has a default on a disabled option: ${value}`);
 				}
 			}
 		}
@@ -174,7 +183,7 @@ function validateSelectField(
 	field: Extract<ExtensionFormField, { kind: "select" }>,
 	draft: ExtensionFormDraftValue,
 ): { value?: ExtensionFormValue; error?: string } {
-	const allowed = optionValues(field);
+	const allowed = enabledOptionValues(field);
 
 	if (field.multiple === true) {
 		const values = Array.isArray(draft) ? draft : [];
@@ -321,7 +330,12 @@ export function isExtensionFormResult(value: unknown): value is ExtensionFormRes
 		return Object.values(values as Record<string, unknown>).every(isFormValue);
 	}
 	if (candidate.status === "cancelled") {
-		return candidate.reason === "user" || candidate.reason === "abort" || candidate.reason === "timeout";
+		return (
+			candidate.reason === "user" ||
+			candidate.reason === "abort" ||
+			candidate.reason === "timeout" ||
+			candidate.reason === "invalid"
+		);
 	}
 	if (candidate.status === "unavailable") {
 		return candidate.reason === "headless" || candidate.reason === "host_unsupported";

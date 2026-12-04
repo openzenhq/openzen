@@ -247,7 +247,58 @@ describe("RPC form capability", () => {
 				formResult: { status: "submitted", values: {}, timedOut: false },
 			});
 
-			await expect(pending).resolves.toEqual({ status: "unavailable", reason: "host_unsupported" });
+			await expect(pending).resolves.toEqual({ status: "cancelled", reason: "invalid" });
+		} finally {
+			await cleanup();
+		}
+	});
+
+	it("maps a disabled select submission to cancelled/invalid", async () => {
+		const { runtimeHost, cleanup } = await startRpcMode();
+		try {
+			await send({ id: "support", type: "set_ui_support", forms: true });
+			await waitForRecord((record) => record.id === "support" && record.command === "set_ui_support");
+
+			const selectRequest: ExtensionFormRequest = {
+				title: "Disabled option",
+				fields: [
+					{
+						kind: "select",
+						id: "choice",
+						label: "Choice",
+						options: [
+							{ value: "a", label: "A" },
+							{ value: "b", label: "B", disabled: true },
+						],
+						defaultValue: "a",
+					},
+				],
+			};
+			const pending = uiContext(runtimeHost).form(selectRequest);
+			const request = await waitForRecord((record) => record.method === "form");
+			await send({
+				type: "extension_ui_response",
+				id: request.id,
+				formResult: { status: "submitted", values: { choice: "b" }, timedOut: false },
+			});
+
+			await expect(pending).resolves.toEqual({ status: "cancelled", reason: "invalid" });
+		} finally {
+			await cleanup();
+		}
+	});
+
+	it("maps a bare cancelled response to cancelled/user", async () => {
+		const { runtimeHost, cleanup } = await startRpcMode();
+		try {
+			await send({ type: "set_ui_support", forms: true });
+			await waitForRecord((record) => record.command === "set_ui_support");
+
+			const pending = uiContext(runtimeHost).form(formRequest);
+			const request = await waitForRecord((record) => record.method === "form");
+			await send({ type: "extension_ui_response", id: request.id, cancelled: true });
+
+			await expect(pending).resolves.toEqual({ status: "cancelled", reason: "user" });
 		} finally {
 			await cleanup();
 		}

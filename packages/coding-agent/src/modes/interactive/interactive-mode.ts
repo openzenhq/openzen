@@ -2482,9 +2482,10 @@ export class InteractiveMode {
 		const shortcuts = extensionRunner.getShortcuts(this.keybindings.getEffectiveConfig());
 		if (shortcuts.size === 0) return;
 
-		// Create a context for shortcut handlers
+		// Create a context for shortcut handlers. The runner's UI context emits ui_prompt_start/end;
+		// the raw createExtensionUIContext() does not, so shortcut dialogs would be invisible to extensions.
 		const createContext = (): ExtensionContext => ({
-			ui: this.createExtensionUIContext(),
+			ui: extensionRunner.getUIContext(),
 			mode: "tui",
 			hasUI: true,
 			cwd: this.sessionManager.getCwd(),

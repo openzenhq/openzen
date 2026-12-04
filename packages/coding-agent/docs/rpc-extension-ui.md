@@ -132,7 +132,7 @@ Expected response: an `extension_ui_response` with a `formResult`:
 }
 ```
 
-`formResult` can also be `{"status":"cancelled","reason":"user"|"abort"|"timeout"}`. The client must validate before submitting; the agent validates the submitted values against the request at the wire boundary and treats an invalid submission as `host_unsupported`. Text values are always strings, confirm values are always booleans, multi-select values are always string arrays, and an omitted optional number stays omitted.
+`formResult` can also be `{"status":"cancelled","reason":"user"|"abort"|"timeout"|"invalid"}`, or the client can send the bare cancellation response `{"type":"extension_ui_response","id":"uuid-5","cancelled":true}`, which the extension receives as `{"status":"cancelled","reason":"user"}`. The client must validate before submitting; the agent validates the submitted values against the request at the wire boundary and treats an invalid or malformed submission as `{"status":"cancelled","reason":"invalid"}`. `unavailable` is reserved for a host that cannot draw forms. Text values are always strings, confirm values are always booleans, multi-select values are always string arrays, and an omitted optional number stays omitted. An option with `"disabled": true` is display-only: it cannot be a default and cannot be submitted.
 
 ### dismiss
 

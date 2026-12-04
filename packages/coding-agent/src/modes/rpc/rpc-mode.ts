@@ -251,10 +251,15 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 
 			pendingExtensionRequests.set(id, {
 				resolve: (response: RpcExtensionUIResponse) => {
+					// The client's own "dismiss this dialog" response is distinct from a form result.
+					if ("cancelled" in response && response.cancelled === true) {
+						finish({ status: "cancelled", reason: "user" });
+						return;
+					}
 					if ("formResult" in response && isExtensionFormResult(response.formResult)) {
 						if (response.formResult.status === "submitted") {
 							if (validateExtensionFormValues(request, response.formResult.values) !== undefined) {
-								finish({ status: "unavailable", reason: "host_unsupported" });
+								finish({ status: "cancelled", reason: "invalid" });
 								return;
 							}
 							finish({
@@ -265,9 +270,10 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 							return;
 						}
 						finish(response.formResult);
-					} else {
-						finish({ status: "unavailable", reason: "host_unsupported" });
+						return;
 					}
+					// Malformed responses are client errors, not a missing host capability.
+					finish({ status: "cancelled", reason: "invalid" });
 				},
 				reject: (error: Error) => {
 					if (settled) return;
