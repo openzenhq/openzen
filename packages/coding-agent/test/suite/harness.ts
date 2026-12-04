@@ -19,7 +19,13 @@ import { registerFauxProvider, streamSimple } from "@openzenhq/pi-ai/compat";
 import { AgentSession, type AgentSessionEvent } from "../../src/core/agent-session.ts";
 import type { FeatureTrust } from "../../src/core/approval.ts";
 import { AuthStorage } from "../../src/core/auth-storage.ts";
-import type { ExtensionRunner, ExtensionUIContext } from "../../src/core/extensions/index.ts";
+import { assertValidExtensionFormRequest } from "../../src/core/extensions/form.ts";
+import type {
+	ExtensionFormRequest,
+	ExtensionFormResult,
+	ExtensionRunner,
+	ExtensionUIContext,
+} from "../../src/core/extensions/index.ts";
 import { convertToLlm } from "../../src/core/messages.ts";
 import { SessionManager } from "../../src/core/session-manager.ts";
 import type { Settings } from "../../src/core/settings-manager.ts";
@@ -72,12 +78,36 @@ export function getToolResult(harness: Harness, toolName: string): ToolResultMes
 	return result;
 }
 
+export interface TestUiContextOptions {
+	/** Scripted form results, consumed in order; the last one repeats. */
+	formResponses?: readonly ExtensionFormResult[];
+	/** Captures every form request the extension makes. */
+	formRequests?: ExtensionFormRequest[];
+	/** Returned when no scripted form result is available. Default: unavailable/headless. */
+	fallbackFormResult?: ExtensionFormResult;
+}
+
 /** An extension UI context that does nothing, with `overrides` applied. */
-export function createTestUiContext(overrides: Partial<ExtensionUIContext> = {}): ExtensionUIContext {
+export function createTestUiContext(
+	overrides: Partial<ExtensionUIContext> = {},
+	options: TestUiContextOptions = {},
+): ExtensionUIContext {
+	let formIndex = 0;
 	return {
 		select: async () => undefined,
 		confirm: async () => false,
 		input: async () => undefined,
+		form: async (request) => {
+			assertValidExtensionFormRequest(request);
+			options.formRequests?.push(request);
+			const responses = options.formResponses;
+			if (!responses || responses.length === 0) {
+				return options.fallbackFormResult ?? { status: "unavailable", reason: "headless" };
+			}
+			const response = responses[Math.min(formIndex, responses.length - 1)];
+			formIndex++;
+			return response ?? { status: "unavailable", reason: "headless" };
+		},
 		notify: () => {},
 		onTerminalInput: () => () => {},
 		setStatus: () => {},
