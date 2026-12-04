@@ -7,13 +7,17 @@ import { test } from "node:test";
 import {
 	checkEnvAllowlist,
 	checkEnvironmentAccesses,
+	checkFeatureSessionEntries,
 	checkSessionEntryVersions,
 	checkSettingsMigrations,
 	checkToolApprovals,
 	checkToolTargets,
+	collectFeatureMigrationNames,
+	collectFeatureSettingsMigrationNames,
 	collectSettingsKeys,
 	extractMigrateSettingsNames,
 	hashSchemaShape,
+	updateFeatureEntrySnapshot,
 	updateSessionSnapshot,
 	updateSettingsSnapshot,
 } from "./check-foundation.mjs";
@@ -54,6 +58,52 @@ test("collectSettingsKeys walks properties and stops at record boundaries", () =
 		[...keys.keys()],
 		["a", "b", "c", "c.d", "u", "rec", "open"],
 	);
+});
+
+test("accepting the first feature namespace does not rewrite the features container hash", () => {
+	const schema = {
+		type: "object",
+		properties: {
+			features: { type: "object", additionalProperties: false, properties: {} },
+		},
+	};
+	const baseline = snapshotOf(schema);
+	schema.properties.features.properties.fixture = {
+		type: "object",
+		properties: { limit: { type: "number", default: 1 } },
+	};
+
+	const keys = collectSettingsKeys(schema);
+	assert.equal(keys.get("features").shapeHash, baseline.keys.features.shapeHash);
+	assert.equal(keys.has("features.fixture"), true);
+	assert.equal(keys.has("features.fixture.limit"), true);
+
+	const problems = checkSettingsMigrations({
+		schema,
+		baseline,
+		retirements: emptyRetirements(),
+		migrationNames: new Set(),
+	});
+	assert.equal(
+		problems.some((problem) => problem.kind === "setting-type-changed" && problem.detail === "features"),
+		false,
+	);
+	assert.equal(
+		problems.some((problem) => problem.kind === "setting-new" && problem.detail === "features.fixture"),
+		true,
+	);
+
+	const updated = updateSettingsSnapshot({
+		schema,
+		snapshot: baseline,
+		retirements: emptyRetirements(),
+		migrationNames: new Set(),
+		acceptNew: true,
+		reason: "add fixture settings",
+	});
+	assert.deepEqual(updated.blocked, []);
+	assert.equal(updated.snapshot.keys.features.shapeHash, baseline.keys.features.shapeHash);
+	assert.equal(updated.snapshot.keys["features.fixture"].reason, "add fixture settings");
 });
 
 test("new optional settings keys require --accept-new with a reason", () => {
@@ -528,6 +578,196 @@ test("a missing session snapshot is only created with --accept-new and a reason"
 	assert.equal(result.snapshot.currentVersion, 3);
 });
 
+const featureEntryDefinitions = {
+	"core.job": { customType: "core.job", version: 1, migrations: [] },
+};
+const featureEntrySnapshot = {
+	version: 1,
+	entries: { "core.job": { version: 1, feature: "core", reason: "job lifecycle record" } },
+	retired: [],
+};
+
+test("feature session entries match their reviewed baseline", () => {
+	assert.deepEqual(
+		checkFeatureSessionEntries({
+			definitions: featureEntryDefinitions,
+			snapshot: featureEntrySnapshot,
+		}),
+		[],
+	);
+	assert.deepEqual(
+		checkFeatureSessionEntries({ definitions: {}, snapshot: undefined }),
+		[],
+	);
+});
+
+test("new feature session entries require --accept-new with a reason", () => {
+	const definitions = {
+		...featureEntryDefinitions,
+		"task.run": { customType: "task.run", version: 1, migrations: [] },
+	};
+	const problems = checkFeatureSessionEntries({ definitions, snapshot: featureEntrySnapshot });
+	assert.equal(problems.some((problem) => problem.kind === "feature-entry-new"), true);
+
+	let result = updateFeatureEntrySnapshot({
+		definitions,
+		snapshot: featureEntrySnapshot,
+		acceptNew: false,
+		reason: "add task.run",
+	});
+	assert.equal(result.blocked.some((problem) => problem.kind === "feature-entry-new"), true);
+
+	result = updateFeatureEntrySnapshot({
+		definitions,
+		snapshot: featureEntrySnapshot,
+		acceptNew: true,
+		reason: "add task.run",
+	});
+	assert.deepEqual(result.blocked, []);
+	assert.equal(result.snapshot.entries["task.run"].reason, "add task.run");
+	assert.equal(result.snapshot.entries["task.run"].feature, "task");
+});
+
+test("feature session entry version changes need a named migration", () => {
+	const unnamed = Object.defineProperty(() => undefined, "name", { value: "" });
+	const versioned = {
+		"core.job": {
+			customType: "core.job",
+			version: 2,
+			migrations: [
+				{ from: 0, to: 1, migrate: function migrateCoreJobV0ToV1() {} },
+				{ from: 1, to: 2, migrate: unnamed },
+			],
+		},
+	};
+	const problems = checkFeatureSessionEntries({ definitions: versioned, snapshot: featureEntrySnapshot });
+	assert.equal(problems.some((problem) => problem.kind === "feature-entry-version-changed"), true);
+	assert.equal(problems.some((problem) => problem.kind === "feature-entry-migration-missing"), true);
+
+	let result = updateFeatureEntrySnapshot({
+		definitions: versioned,
+		snapshot: featureEntrySnapshot,
+		acceptNew: true,
+		reason: "version 2",
+	});
+	assert.equal(result.blocked.some((problem) => problem.kind === "feature-entry-migration-missing"), true);
+
+	const named = {
+		"core.job": {
+			customType: "core.job",
+			version: 2,
+			migrations: [
+				{ from: 0, to: 1, migrate: function migrateCoreJobV0ToV1() {} },
+				{ from: 1, to: 2, migrate: function migrateCoreJobV1ToV2() {} },
+			],
+		},
+	};
+	result = updateFeatureEntrySnapshot({
+		definitions: named,
+		snapshot: featureEntrySnapshot,
+		acceptNew: true,
+		reason: "version 2",
+	});
+	assert.deepEqual(result.blocked, []);
+	assert.equal(result.snapshot.entries["core.job"].version, 2);
+});
+
+test("feature settings migrations are collected from the registry", () => {
+	const named = {
+		fixture: {
+			namespace: "fixture",
+			migrations: [{ from: 1, to: 2, migrate: function migrateFixtureSettingsV1ToV2() {} }],
+		},
+	};
+	const result = collectFeatureSettingsMigrationNames(named);
+	assert.equal(result.names.has("migrateFixtureSettingsV1ToV2"), true);
+	assert.deepEqual(result.problems, []);
+
+	const unnamed = Object.defineProperty(() => undefined, "name", { value: "" });
+	const missing = collectFeatureSettingsMigrationNames({
+		fixture: { namespace: "fixture", migrations: [{ from: 1, to: 2, migrate: unnamed }] },
+	});
+	assert.equal(missing.problems.some((problem) => problem.kind === "feature-migration-unnamed"), true);
+
+	// An inline arrow gets the inferred name "migrate"; it is not a descriptive named function.
+	const inline = collectFeatureSettingsMigrationNames({
+		fixture: { namespace: "fixture", migrations: [{ from: 1, to: 2, migrate: (raw) => raw }] },
+	});
+	assert.equal(inline.problems.some((problem) => problem.kind === "feature-migration-unnamed"), true);
+
+	const mismatch = collectFeatureSettingsMigrationNames({
+		fixture: { namespace: "other", migrations: [] },
+	});
+	assert.equal(
+		mismatch.problems.some((problem) => problem.kind === "feature-settings-definition-invalid"),
+		true,
+	);
+});
+
+test("feature migration names are collected from definitions", () => {
+	const named = {
+		"task.run": {
+			customType: "task.run",
+			version: 2,
+			migrations: [{ from: 0, to: 1, migrate: function migrateTaskRunV0ToV1() {} }],
+		},
+	};
+	const result = collectFeatureMigrationNames(named);
+	assert.equal(result.names.has("migrateTaskRunV0ToV1"), true);
+	assert.deepEqual(result.problems, []);
+
+	const unnamed = Object.defineProperty(() => undefined, "name", { value: "" });
+	const missing = collectFeatureMigrationNames({
+		"task.run": { customType: "task.run", version: 1, migrations: [{ from: 0, to: 1, migrate: unnamed }] },
+	});
+	assert.equal(missing.problems.some((problem) => problem.kind === "feature-migration-unnamed"), true);
+
+	const inline = collectFeatureMigrationNames({
+		"task.run": { customType: "task.run", version: 1, migrations: [{ from: 0, to: 1, migrate: (data) => data }] },
+	});
+	assert.equal(inline.problems.some((problem) => problem.kind === "feature-migration-unnamed"), true);
+});
+
+test("removed feature session entries need a retirement row", () => {
+	const definitions = featureEntryDefinitions;
+	const snapshot = structuredClone(featureEntrySnapshot);
+	snapshot.entries["task.old"] = { version: 1, feature: "task", reason: "old" };
+
+	let result = updateFeatureEntrySnapshot({ definitions, snapshot, acceptNew: true, reason: "remove" });
+	assert.equal(result.blocked.some((problem) => problem.kind === "feature-entry-removed"), true);
+
+	snapshot.retired = [{ customType: "task.old", reason: "replaced" }];
+	result = updateFeatureEntrySnapshot({ definitions, snapshot, acceptNew: false, reason: "" });
+	assert.deepEqual(result.blocked, []);
+	assert.equal(Object.hasOwn(result.snapshot.entries, "task.old"), false);
+});
+
+test("malformed feature session-entry baselines fail closed", () => {
+	for (const malformed of [
+		{ version: 2, entries: {}, retired: [] },
+		{ version: 1, entries: [] },
+		{ version: 1, entries: { "core.job": { version: 1, feature: "core" } } },
+		{ version: 1, entries: {}, retired: [{}] },
+	]) {
+		const problems = checkFeatureSessionEntries({
+			definitions: featureEntryDefinitions,
+			snapshot: malformed,
+		});
+		assert.equal(problems.some((problem) => problem.kind === "feature-entry-baseline-invalid"), true);
+
+		let result;
+		assert.doesNotThrow(() => {
+			result = updateFeatureEntrySnapshot({
+				definitions: featureEntryDefinitions,
+				snapshot: malformed,
+				acceptNew: true,
+				reason: "should not write",
+			});
+		});
+		assert.ok(result.blocked.length > 0);
+	}
+});
+
 const envAllowlist = {
 	version: 1,
 	names: ["HOME", "TERM"],
@@ -662,6 +902,23 @@ function createCliFixture(t) {
 		settingsManager: join(root, "packages", "coding-agent", "src", "core", "settings-manager.ts"),
 		sessionVersions: join(root, "packages", "coding-agent", "src", "core", "session-versions.ts"),
 		builtinTools: join(root, "packages", "coding-agent", "src", "core", "tools", "builtin-tools.ts"),
+		featureSessionRegistry: join(
+			root,
+			"packages",
+			"coding-agent",
+			"src",
+			"core",
+			"feature-session-entries-registry.ts",
+		),
+		featureSessionBaseline: join(root, "scripts", "foundation", "feature-session-entries.json"),
+		featureSettingsRegistry: join(
+			root,
+			"packages",
+			"coding-agent",
+			"src",
+			"core",
+			"feature-settings-registry.ts",
+		),
 	};
 	writeJsonFile(files.schema, schema);
 	writeJsonFile(files.settingsBaseline, { version: 1, keys });
@@ -699,6 +956,21 @@ export const BUILTIN_TOOL_APPROVALS = { read: "read" };
 export const BUILTIN_TOOL_TARGETS = { read: "path" };
 `,
 	);
+	mkdirSync(dirname(files.featureSessionRegistry), { recursive: true });
+	writeFileSync(
+		files.featureSessionRegistry,
+		`export const FEATURE_SESSION_ENTRIES = {
+	"core.job": { customType: "core.job", version: 1, migrations: [] },
+} as const;
+`,
+	);
+	writeJsonFile(files.featureSessionBaseline, {
+		version: 1,
+		entries: { "core.job": { version: 1, feature: "core", reason: "fixture" } },
+		retired: [],
+	});
+	mkdirSync(dirname(files.featureSettingsRegistry), { recursive: true });
+	writeFileSync(files.featureSettingsRegistry, "export const FEATURE_SETTINGS = {} as const;\n");
 	return { root, files };
 }
 
