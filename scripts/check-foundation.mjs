@@ -30,6 +30,21 @@ const SETTINGS_RETIREMENTS_PATH = ["scripts", "foundation", "settings-retirement
 const SETTINGS_MANAGER_PATH = ["packages", "coding-agent", "src", "core", "settings-manager.ts"];
 const SESSION_BASELINE_PATH = ["scripts", "foundation", "session-entries.json"];
 const SESSION_REGISTRY_PATH = ["packages", "coding-agent", "src", "core", "session-versions.ts"];
+const FEATURE_SESSION_REGISTRY_PATH = [
+	"packages",
+	"coding-agent",
+	"src",
+	"core",
+	"feature-session-entries-registry.ts",
+];
+const FEATURE_SESSION_BASELINE_PATH = ["scripts", "foundation", "feature-session-entries.json"];
+const FEATURE_SETTINGS_REGISTRY_PATH = [
+	"packages",
+	"coding-agent",
+	"src",
+	"core",
+	"feature-settings-registry.ts",
+];
 const ENV_ALLOWLIST_PATH = ["scripts", "foundation", "env-allowlist.json"];
 const IDENTITY_BASELINE_PATH = ["scripts", "foundation", "identity-baseline.json"];
 const TOOL_REGISTRY_PATH = ["packages", "coding-agent", "src", "core", "tools", "builtin-tools.ts"];
@@ -136,8 +151,12 @@ export function collectSettingsKeys(schema) {
 			const key = prefix === "" ? name : `${prefix}.${name}`;
 			const required = requiredNames.has(name);
 			const hasDefault = nodeHasDefault(child, schema);
+			// Feature namespaces are tracked as their own keys. Hash only the fixed `features`
+			// container shape so adding the first namespace does not look like a container type
+			// change that --accept-new cannot clear.
+			const hashNode = prefix === "" && name === "features" ? { ...child, properties: {} } : child;
 			keys.set(key, {
-				shapeHash: hashSchemaShape({ required, hasDefault, node: child }, schema),
+				shapeHash: hashSchemaShape({ required, hasDefault, node: hashNode }, schema),
 				required,
 				hasDefault,
 			});
@@ -327,6 +346,299 @@ export function checkSessionEntryVersions({ currentVersion, introduced, snapshot
 		problems.push({ kind: "session-entry-unrecorded", detail: `${tag}@${version}` });
 	}
 	return problems;
+}
+
+function isPlainObject(value) {
+	return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isNonEmptyString(value) {
+	return typeof value === "string" && value.trim().length > 0;
+}
+
+function migrationName(migration) {
+	const name = migration?.migrate?.name;
+	// An inline arrow assigned to `migrate` also reports the inferred name "migrate"; that is not
+	// the descriptive named function the baseline guard requires.
+	return typeof name === "string" && name.length > 0 && name !== "migrate" ? name : undefined;
+}
+
+function featureOfCustomType(customType) {
+	return customType.split(".")[0] ?? "";
+}
+
+function validateFeatureEntryDefinition(customType, definition, problems) {
+	if (!isPlainObject(definition)) {
+		problems.push({ kind: "feature-entry-definition-invalid", detail: customType });
+		return undefined;
+	}
+	if (definition.customType !== customType) {
+		problems.push({ kind: "feature-entry-definition-invalid", detail: `${customType}: customType mismatch` });
+	}
+	if (!Number.isInteger(definition.version) || definition.version < 1) {
+		problems.push({ kind: "feature-entry-definition-invalid", detail: `${customType}: version` });
+		return undefined;
+	}
+	if (!Array.isArray(definition.migrations)) {
+		problems.push({ kind: "feature-entry-definition-invalid", detail: `${customType}: migrations` });
+		return undefined;
+	}
+	let expectedFrom = 0;
+	for (const migration of definition.migrations) {
+		if (
+			!isPlainObject(migration) ||
+			!Number.isInteger(migration.from) ||
+			!Number.isInteger(migration.to) ||
+			migration.from !== expectedFrom ||
+			migration.to !== migration.from + 1 ||
+			migration.to > definition.version
+		) {
+			problems.push({ kind: "feature-entry-definition-invalid", detail: `${customType}: migration chain` });
+			return undefined;
+		}
+		if (migrationName(migration) === undefined) {
+			problems.push({
+				kind: "feature-migration-unnamed",
+				detail: `${customType}:${migration.from}->${migration.to}`,
+			});
+		}
+		expectedFrom = migration.to;
+	}
+	return definition;
+}
+
+/** Collect named feature-settings migrations; unnamed or mismatched definitions are review problems. */
+export function collectFeatureSettingsMigrationNames(definitions) {
+	const names = new Set();
+	const problems = [];
+	for (const [namespace, definition] of Object.entries(definitions ?? {})) {
+		if (!isPlainObject(definition)) {
+			problems.push({ kind: "feature-settings-definition-invalid", detail: namespace });
+			continue;
+		}
+		if (definition.namespace !== namespace) {
+			problems.push({
+				kind: "feature-settings-definition-invalid",
+				detail: `${namespace}: namespace mismatch`,
+			});
+		}
+		if (!Array.isArray(definition.migrations)) {
+			problems.push({ kind: "feature-settings-definition-invalid", detail: `${namespace}: migrations` });
+			continue;
+		}
+		for (const migration of definition.migrations) {
+			if (!isPlainObject(migration)) {
+				problems.push({ kind: "feature-settings-definition-invalid", detail: `${namespace}: migration` });
+				continue;
+			}
+			const name = migrationName(migration);
+			if (name === undefined) {
+				problems.push({
+					kind: "feature-migration-unnamed",
+					detail: `${namespace}:${String(migration.from)}->${String(migration.to)}`,
+				});
+			} else {
+				names.add(name);
+			}
+		}
+	}
+	return { names, problems };
+}
+
+/** Collect named feature migration functions; unnamed migrations are a review problem. */
+export function collectFeatureMigrationNames(definitions) {
+	const names = new Set();
+	const problems = [];
+	for (const [customType, definition] of Object.entries(definitions ?? {})) {
+		const valid = validateFeatureEntryDefinition(customType, definition, problems);
+		if (!valid) continue;
+		for (const migration of valid.migrations) {
+			const name = migrationName(migration);
+			if (name !== undefined) names.add(name);
+		}
+	}
+	return { names, problems };
+}
+
+function validateFeatureEntrySnapshot(snapshot) {
+	if (!isPlainObject(snapshot) || snapshot.version !== 1) {
+		return [{ kind: "feature-entry-baseline-invalid", detail: "snapshot version must be 1" }];
+	}
+	if (!isPlainObject(snapshot.entries)) {
+		return [{ kind: "feature-entry-baseline-invalid", detail: "snapshot entries must be an object" }];
+	}
+	const problems = [];
+	for (const [customType, entry] of Object.entries(snapshot.entries)) {
+		if (
+			!isPlainObject(entry) ||
+			!Number.isInteger(entry.version) ||
+			entry.version < 1 ||
+			!isNonEmptyString(entry.feature) ||
+			!isNonEmptyString(entry.reason)
+		) {
+			problems.push({ kind: "feature-entry-baseline-invalid", detail: customType });
+		}
+	}
+	const retired = snapshot.retired ?? [];
+	if (!Array.isArray(retired)) {
+		problems.push({ kind: "feature-entry-baseline-invalid", detail: "retired must be an array" });
+	} else {
+		for (const row of retired) {
+			if (!isPlainObject(row) || !isNonEmptyString(row.customType) || !isNonEmptyString(row.reason)) {
+				problems.push({ kind: "feature-entry-baseline-invalid", detail: "retired row" });
+			}
+		}
+	}
+	return problems;
+}
+
+/** Check the live typed-entry registry against its reviewed snapshot. */
+export function checkFeatureSessionEntries({ definitions, snapshot }) {
+	const problems = [];
+	const { problems: definitionProblems } = collectFeatureMigrationNames(definitions);
+	problems.push(...definitionProblems);
+
+	if (snapshot !== undefined) {
+		problems.push(...validateFeatureEntrySnapshot(snapshot));
+	} else if (Object.keys(definitions ?? {}).length > 0) {
+		problems.push({ kind: "feature-entry-baseline-missing", detail: "feature-session-entries.json" });
+	}
+
+	const entries = isPlainObject(snapshot?.entries) ? snapshot.entries : {};
+	const retired = new Set(
+		(Array.isArray(snapshot?.retired) ? snapshot.retired : [])
+			.filter((row) => isPlainObject(row) && isNonEmptyString(row.customType))
+			.map((row) => row.customType),
+	);
+
+	for (const [customType, definition] of Object.entries(definitions ?? {})) {
+		if (!isPlainObject(definition) || !Number.isInteger(definition.version)) continue;
+		const recorded = entries[customType];
+		if (recorded === undefined) {
+			problems.push({ kind: "feature-entry-new", detail: customType });
+			continue;
+		}
+		if (isPlainObject(recorded) && recorded.version !== definition.version) {
+			problems.push({
+				kind: "feature-entry-version-changed",
+				detail: `${customType}: ${String(recorded.version)} -> ${definition.version}`,
+			});
+			const migrated = (definition.migrations ?? []).some(
+				(migration) =>
+					isPlainObject(migration) &&
+					migration.to === definition.version &&
+					migrationName(migration) !== undefined,
+			);
+			if (!migrated) {
+				problems.push({
+					kind: "feature-entry-migration-missing",
+					detail: `${customType}@${definition.version}`,
+				});
+			}
+		}
+	}
+
+	for (const customType of Object.keys(entries)) {
+		if (Object.hasOwn(definitions ?? {}, customType)) continue;
+		if (!retired.has(customType)) {
+			problems.push({ kind: "feature-entry-removed", detail: customType });
+		}
+	}
+	for (const customType of retired) {
+		if (Object.hasOwn(definitions ?? {}, customType)) {
+			problems.push({ kind: "feature-entry-retired-live", detail: customType });
+		}
+	}
+	return problems;
+}
+
+/** Produce the next feature session-entry snapshot; nothing is written unless `blocked` is empty. */
+export function updateFeatureEntrySnapshot({ definitions, snapshot, acceptNew, reason }) {
+	const blocked = [];
+	const { problems: definitionProblems } = collectFeatureMigrationNames(definitions);
+	blocked.push(...definitionProblems);
+
+	const snapshotProblems = snapshot === undefined ? [] : validateFeatureEntrySnapshot(snapshot);
+	if (snapshotProblems.length > 0) {
+		return { snapshot: null, blocked: [...blocked, ...snapshotProblems] };
+	}
+
+	const acceptedReason = acceptNew && isNonEmptyString(reason) ? reason : "";
+	const entries = {};
+	const priorEntries = isPlainObject(snapshot?.entries) ? snapshot.entries : {};
+	const retired = new Set(
+		(Array.isArray(snapshot?.retired) ? snapshot.retired : [])
+			.filter((row) => isPlainObject(row) && isNonEmptyString(row.customType))
+			.map((row) => row.customType),
+	);
+
+	for (const [customType, definition] of Object.entries(definitions ?? {})) {
+		if (!isPlainObject(definition) || !Number.isInteger(definition.version)) continue;
+		if (retired.has(customType)) {
+			blocked.push({ kind: "feature-entry-retired-live", detail: customType });
+			continue;
+		}
+		const recorded = priorEntries[customType];
+		if (isPlainObject(recorded) && recorded.version === definition.version) {
+			entries[customType] = {
+				version: definition.version,
+				feature: isNonEmptyString(recorded.feature) ? recorded.feature : featureOfCustomType(customType),
+				reason: recorded.reason,
+			};
+			continue;
+		}
+		if (isPlainObject(recorded) && recorded.version !== definition.version) {
+			const migrated = (definition.migrations ?? []).some(
+				(migration) =>
+					isPlainObject(migration) &&
+					migration.to === definition.version &&
+					migrationName(migration) !== undefined,
+			);
+			if (!migrated) {
+				blocked.push({
+					kind: "feature-entry-migration-missing",
+					detail: `${customType}@${definition.version}`,
+				});
+				continue;
+			}
+			if (acceptedReason === "") {
+				blocked.push({
+					kind: "feature-entry-version-changed",
+					detail: `${customType}: ${String(recorded.version)} -> ${definition.version}`,
+				});
+				continue;
+			}
+			entries[customType] = {
+				version: definition.version,
+				feature: featureOfCustomType(customType),
+				reason: acceptedReason,
+			};
+			continue;
+		}
+		if (acceptedReason === "") {
+			blocked.push({ kind: "feature-entry-new", detail: customType });
+			continue;
+		}
+		entries[customType] = {
+			version: definition.version,
+			feature: featureOfCustomType(customType),
+			reason: acceptedReason,
+		};
+	}
+
+	for (const customType of Object.keys(priorEntries)) {
+		if (Object.hasOwn(definitions ?? {}, customType)) continue;
+		if (!retired.has(customType)) {
+			blocked.push({ kind: "feature-entry-removed", detail: customType });
+		}
+	}
+
+	const sortedEntries = {};
+	for (const customType of Object.keys(entries).sort()) sortedEntries[customType] = entries[customType];
+	return {
+		snapshot: { version: 1, entries: sortedEntries, retired: Array.isArray(snapshot?.retired) ? snapshot.retired : [] },
+		blocked,
+	};
 }
 
 /** Produce the next session snapshot; nothing is written unless `blocked` is empty. */
@@ -608,6 +920,28 @@ async function loadToolRegistry(root) {
 	return { names, approvals, targets };
 }
 
+async function loadFeatureSessionRegistry(root) {
+	const file = join(root, ...FEATURE_SESSION_REGISTRY_PATH);
+	if (!existsSync(file)) throw new Error(`feature session-entry registry not found: ${file}`);
+	const module = await import(pathToFileURL(file).href);
+	const definitions = module.FEATURE_SESSION_ENTRIES;
+	if (!isPlainObject(definitions)) {
+		throw new Error(`invalid feature session-entry registry: ${file}`);
+	}
+	return definitions;
+}
+
+async function loadFeatureSettingsRegistry(root) {
+	const file = join(root, ...FEATURE_SETTINGS_REGISTRY_PATH);
+	if (!existsSync(file)) throw new Error(`feature settings registry not found: ${file}`);
+	const module = await import(pathToFileURL(file).href);
+	const definitions = module.FEATURE_SETTINGS;
+	if (!isPlainObject(definitions)) {
+		throw new Error(`invalid feature settings registry: ${file}`);
+	}
+	return definitions;
+}
+
 function relativePath(root, file) {
 	return relative(root, file).replaceAll("\\", "/");
 }
@@ -701,13 +1035,23 @@ async function runCli(args) {
 	const settingsBaseline = existsSync(settingsBaselinePath)
 		? loadJson(settingsBaselinePath, "settings baseline")
 		: undefined;
-	const migrationNames = loadMigrationNames(root);
-
 	const sessionBaselinePath = join(root, ...SESSION_BASELINE_PATH);
 	const sessionSnapshot = existsSync(sessionBaselinePath)
 		? loadJson(sessionBaselinePath, "session entry snapshot")
 		: undefined;
 	const { currentVersion, introduced } = await loadSessionRegistry(root);
+	const featureSessionBaselinePath = join(root, ...FEATURE_SESSION_BASELINE_PATH);
+	const featureSessionSnapshot = existsSync(featureSessionBaselinePath)
+		? loadJson(featureSessionBaselinePath, "feature session-entry baseline")
+		: undefined;
+	const featureSessionDefinitions = await loadFeatureSessionRegistry(root);
+	const featureSettingsDefinitions = await loadFeatureSettingsRegistry(root);
+	const featureSettingsMigrations = collectFeatureSettingsMigrationNames(featureSettingsDefinitions);
+	const settingsMigrationNames = loadMigrationNames(root);
+	const migrationNames =
+		settingsMigrationNames === null
+			? null
+			: new Set([...settingsMigrationNames, ...featureSettingsMigrations.names]);
 	const envAllowlist = loadJson(join(root, ...ENV_ALLOWLIST_PATH), "environment allowlist");
 	const envAllowlistProblems = checkEnvAllowlist(envAllowlist);
 	// A malformed allowlist is already reported; skip the access audit rather than
@@ -741,11 +1085,22 @@ async function runCli(args) {
 		acceptNew,
 		reason: values.reason ?? "",
 	};
+	const featureEntryInput = {
+		definitions: featureSessionDefinitions,
+		snapshot: featureSessionSnapshot,
+		acceptNew,
+		reason: values.reason ?? "",
+	};
 
 	if (!update && !acceptNew) {
 		const problems = [
 			...checkSettingsMigrations({ schema, baseline: settingsBaseline, retirements, migrationNames }),
 			...checkSessionEntryVersions({ currentVersion, introduced, snapshot: sessionSnapshot }),
+			...checkFeatureSessionEntries({
+				definitions: featureSessionDefinitions,
+				snapshot: featureSessionSnapshot,
+			}),
+			...featureSettingsMigrations.problems,
 			...envAllowlistProblems,
 			...envProblems,
 			...identityProblems,
@@ -761,9 +1116,12 @@ async function runCli(args) {
 
 	const settingsResult = updateSettingsSnapshot(settingsInput);
 	const sessionResult = updateSessionSnapshot(sessionInput);
+	const featureEntryResult = updateFeatureEntrySnapshot(featureEntryInput);
 	const blocked = [
 		...settingsResult.blocked,
 		...sessionResult.blocked,
+		...featureEntryResult.blocked,
+		...featureSettingsMigrations.problems,
 		...envAllowlistProblems,
 		...envProblems,
 		...identityProblems,
@@ -777,6 +1135,9 @@ async function runCli(args) {
 	if (blocked.length > 0) return 1;
 	writeJson(settingsBaselinePath, settingsResult.snapshot);
 	writeJson(sessionBaselinePath, sessionResult.snapshot);
+	if (featureEntryResult.snapshot !== null) {
+		writeJson(featureSessionBaselinePath, featureEntryResult.snapshot);
+	}
 	return 0;
 }
 
