@@ -5,7 +5,11 @@
  * definitions and aggregates them. It throws at module load on a mismatched key, a duplicate, or
  * an invalid namespace. The feature session-entry baseline is validated by check-foundation.
  */
-import { CORE_JOB_ENTRY, isFeatureSessionEntryType } from "./feature-session-entries.ts";
+import {
+	CORE_JOB_ENTRY,
+	isFeatureSessionEntryType,
+	registerFeatureSessionEntryDefinitions,
+} from "./feature-session-entries.ts";
 
 export function assertFeatureSessionEntriesRegistry(
 	definitions: Readonly<Record<string, { readonly customType: string }>>,
@@ -30,3 +34,5 @@ export const FEATURE_SESSION_ENTRIES = {
 } as const;
 
 assertFeatureSessionEntriesRegistry(FEATURE_SESSION_ENTRIES);
+
+registerFeatureSessionEntryDefinitions(FEATURE_SESSION_ENTRIES);

@@ -120,8 +120,16 @@ import {
 	wrapRegisteredTools,
 } from "./extensions/index.ts";
 import { type BeforeAgentStartTrigger, emitSessionShutdownEvent } from "./extensions/runner.ts";
-import { CORE_JOB_ENTRY, type FeatureSessionEntry, readFeatureSessionEntries } from "./feature-session-entries.ts";
+import {
+	assertFeatureSessionEntryDefinition,
+	CORE_JOB_ENTRY,
+	type FeatureSessionEntry,
+	readFeatureSessionEntries,
+	registerFeatureSessionEntryDefinitions,
+} from "./feature-session-entries.ts";
+import { FEATURE_SESSION_ENTRIES } from "./feature-session-entries-registry.ts";
 import type { FeatureSettingsDefinition } from "./feature-settings.ts";
+import { NoActiveTurnError } from "./jobs/errors.ts";
 import { SessionJobRegistry } from "./jobs/registry.ts";
 import type { JobProgress, JobRecord, JobRegistry, JobRunContext } from "./jobs/types.ts";
 import { createToolNameMatcher, isMcpToolName } from "./mcp-servers.ts";
@@ -177,6 +185,10 @@ import { type RecoveryCandidate, WorkspaceBackupStore } from "./workspace-backup
  * the runtime would take them as an explicit API key instead of the stored OAuth login (#11520).
  */
 const runtimeStreamFunctions = new WeakMap<StreamFn, ModelRuntime>();
+
+// The facade validates definitions at append/read time. Register the production map at module
+// init so a session created before any feature module loads still resolves core entries.
+registerFeatureSessionEntryDefinitions(FEATURE_SESSION_ENTRIES);
 
 /** Mark `streamFn` as resolving auth through `modelRuntime` on its own. */
 export function markRuntimeStreamFunction(streamFn: StreamFn, modelRuntime: ModelRuntime): void {
@@ -510,6 +522,8 @@ export class AgentSession {
 	// Extension system
 	private _extensionRunner!: ExtensionRunner;
 	private _turnIndex = 0;
+	/** True between turn_start and turn_end; executeTool refuses calls outside it. */
+	private _activeTurn = false;
 	private readonly _entryIdsByMessage = new WeakMap<object, string>();
 	private readonly _boundaryDispatchedMessages = new WeakSet<object>();
 	private _lastAssistantMessage: AssistantMessage | undefined;
@@ -890,6 +904,7 @@ export class AgentSession {
 		args: unknown,
 		options: ExecuteToolOptions,
 	): Promise<AgentToolCallOutcome> {
+		if (!this._activeTurn) throw new NoActiveTurnError();
 		this._nestedToolCalls ??= new NestedToolCallRunner({
 			getTools: () => this._getCallableTools(),
 			isSequential: () => this.agent.toolExecution === "sequential",
@@ -1469,10 +1484,13 @@ export class AgentSession {
 	private async _emitExtensionEvent(event: AgentEvent): Promise<void> {
 		if (event.type === "agent_start") {
 			this._turnIndex = 0;
+			this._activeTurn = false;
 			await this._extensionRunner.emit({ type: "agent_start" });
 		} else if (event.type === "agent_end") {
+			this._activeTurn = false;
 			await this._extensionRunner.emit({ type: "agent_end", messages: event.messages });
 		} else if (event.type === "turn_start") {
+			this._activeTurn = true;
 			const extensionEvent: TurnStartEvent = {
 				type: "turn_start",
 				turnIndex: this._turnIndex,
@@ -1480,6 +1498,7 @@ export class AgentSession {
 			};
 			await this._extensionRunner.emit(extensionEvent);
 		} else if (event.type === "turn_end") {
+			this._activeTurn = false;
 			if (event.message.role === "assistant" && !this._boundaryDispatchedMessages.delete(event.message)) {
 				await this._dispatchTurnEndBoundary(event.message, event.toolResults);
 			}
@@ -1668,6 +1687,7 @@ export class AgentSession {
 			},
 			entries<T>(definition: FeatureSessionEntry<T>, options?: { leafId?: string }) {
 				assertActive();
+				assertFeatureSessionEntryDefinition(definition);
 				return readFeatureSessionEntries(agentSession.sessionManager, definition, options);
 			},
 			append<T>(definition: FeatureSessionEntry<T>, data: T): string {
@@ -1680,6 +1700,7 @@ export class AgentSession {
 
 	private _appendFeatureEntry<T>(definition: FeatureSessionEntry<T>, data: T): string {
 		this._assertExtensionSessionActive();
+		assertFeatureSessionEntryDefinition(definition);
 		if (!Value.Check(definition.schema, data)) {
 			throw new Error(`Invalid data for feature session entry "${definition.customType}"`);
 		}
@@ -1707,6 +1728,7 @@ export class AgentSession {
 		}
 
 		this._extensionSessionActive = false;
+		this._activeTurn = false;
 		this._jobRegistry.dispose();
 		this._extensionRunner.invalidate(
 			"This extension ctx is stale after session replacement or reload. Do not use a captured pi or command ctx after ctx.newSession(), ctx.fork(), ctx.switchSession(), or ctx.reload(). For newSession, fork, and switchSession, move post-replacement work into withSession and use the ctx passed to withSession. For reload, do not use the old ctx after await ctx.reload().",

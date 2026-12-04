@@ -201,7 +201,7 @@ export type ExtensionFormValues = Readonly<Record<string, ExtensionFormValue>>;
 /** Result of an extension form request. */
 export type ExtensionFormResult =
 	| { status: "submitted"; values: ExtensionFormValues; timedOut: boolean }
-	| { status: "cancelled"; reason: "user" | "abort" | "timeout" }
+	| { status: "cancelled"; reason: "user" | "abort" | "timeout" | "invalid" }
 	| { status: "unavailable"; reason: "headless" | "host_unsupported" };
 
 /** Options for an extension form request. */
@@ -439,6 +439,12 @@ export interface CompactOptions {
  */
 export type ExtensionMode = "tui" | "rpc" | "json" | "print";
 
+/**
+ * The job surface an extension context exposes. Restoring, disposing, and cancelling all jobs stay
+ * on AgentSession's registry; an extension can only start, observe, and cancel its own work.
+ */
+export type ExtensionJobRegistry = Pick<JobRegistry, "start" | "get" | "list" | "cancel" | "getLiveness" | "subscribe">;
+
 export interface ExtensionContext {
 	/** UI methods for user interaction */
 	ui: ExtensionUIContext;
@@ -453,7 +459,7 @@ export interface ExtensionContext {
 	/** Effective settings snapshot for this handler/tool call. */
 	settings: Settings;
 	/** Session-scoped background work. */
-	jobs: JobRegistry;
+	jobs: ExtensionJobRegistry;
 	/** Writable, typed session surface for feature state. */
 	session: ExtensionSessionContext;
 	/** Session manager (read-only) */
