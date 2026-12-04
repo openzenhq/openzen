@@ -1,5 +1,6 @@
 import { type Component, Container, Text } from "@openzenhq/pi-tui";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import type { ExtensionFormRequest, ExtensionFormResult } from "../src/core/extensions/types.ts";
 import { InteractiveMode } from "../src/modes/interactive/interactive-mode.ts";
 import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 
@@ -28,6 +29,7 @@ type DialogMethods = {
 		opts?: { blockedKind?: "permission" | "question" | "auth" },
 	): Promise<string | undefined>;
 	showExtensionConfirm(title: string, message: string, opts?: { signal?: AbortSignal }): Promise<boolean>;
+	showExtensionForm(request: ExtensionFormRequest, opts?: { signal?: AbortSignal }): Promise<ExtensionFormResult>;
 	showExtensionCustom<T>(
 		factory: (tui: unknown, theme: unknown, keybindings: unknown, done: (result: T) => void) => Component,
 		options?: {
@@ -342,5 +344,54 @@ describe("InteractiveMode extension dialogs", () => {
 		await expect(confirmed).resolves.toBe(true);
 		expect(context.focused).toBe(customEditor);
 		expect(context.editorContainer.children).toEqual([customEditor]);
+	});
+
+	it("shows a form as a question dialog and restores the editor after submit", async () => {
+		const context = createContext();
+		const form = context.showExtensionForm({
+			title: "Form title\nDetails",
+			fields: [{ kind: "text", id: "name", label: "Name", defaultValue: "Ada" }],
+		});
+
+		expect(context.programStatus.setBlocked).toHaveBeenLastCalledWith("extension-dialog", {
+			kind: "question",
+			message: "Form title",
+		});
+
+		context.focused?.handleInput?.("\r");
+
+		await expect(form).resolves.toEqual({
+			status: "submitted",
+			values: { name: "Ada" },
+			timedOut: false,
+		});
+		expect(context.focused).toBe(context.editor);
+	});
+
+	it("moves focus forward with Tab and backward with Shift+Tab", async () => {
+		const context = createContext();
+		const form = context.showExtensionForm({
+			title: "Form focus",
+			fields: [
+				{ kind: "text", id: "first", label: "First" },
+				{ kind: "text", id: "second", label: "Second" },
+			],
+		});
+		const component = context.focused;
+
+		component?.handleInput?.("\t");
+		component?.handleInput?.("B");
+		component?.handleInput?.("\x1b[Z");
+		component?.handleInput?.("A");
+		component?.handleInput?.("\t");
+		component?.handleInput?.("\r");
+		component?.handleInput?.("\r");
+
+		await expect(form).resolves.toEqual({
+			status: "submitted",
+			values: { first: "A", second: "B" },
+			timedOut: false,
+		});
+		expect(context.focused).toBe(context.editor);
 	});
 });
