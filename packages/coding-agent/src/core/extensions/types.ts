@@ -56,14 +56,17 @@ import type {
 	ProgramStatus,
 	TUI,
 } from "@openzenhq/pi-tui";
-import type { Static, TSchema } from "typebox";
+import type { Static, TObject, TSchema } from "typebox";
 import type { Theme } from "../../modes/interactive/theme/theme.ts";
 import type { BashResult } from "../bash-executor.ts";
 import type { CacheWarmingDecisionEvent, CacheWarmingDecisionEventResult } from "../cache-warmer.ts";
 import type { CompactionPreparation, CompactionResult } from "../compaction/index.ts";
 import type { EventBus } from "../event-bus.ts";
 import type { ExecOptions, ExecResult } from "../exec.ts";
+import type { FeatureSessionEntry, FeatureSessionReadResult } from "../feature-session-entries.ts";
+import type { FeatureSettingsDefinition, FeatureSettingsWriteResult } from "../feature-settings.ts";
 import type { ReadonlyFooterDataProvider } from "../footer-data-provider.ts";
+import type { JobRegistry } from "../jobs/types.ts";
 import type { KeybindingsManager } from "../keybindings.ts";
 import type { McpServerConfig, McpServerRegistry, RegisteredMcpServer } from "../mcp-servers.ts";
 import type { CustomMessage } from "../messages.ts";
@@ -360,6 +363,14 @@ export interface ExtensionContext {
 	hasUI: boolean;
 	/** Current working directory */
 	cwd: string;
+	/** Session-scoped agent state directory (settings, sessions, audit, jobs). */
+	agentDir: string;
+	/** Effective settings snapshot for this handler/tool call. */
+	settings: Settings;
+	/** Session-scoped background work. */
+	jobs: JobRegistry;
+	/** Writable, typed session surface for feature state. */
+	session: ExtensionSessionContext;
 	/** Session manager (read-only) */
 	sessionManager: ReadonlySessionManager;
 	/** Model registry for API key resolution */
@@ -409,6 +420,24 @@ export interface ExecuteToolOptions {
  * A tool wrapped with `wrapToolDefinition()` without a context factory, such as a built-in tool
  * created with `createBashTool()` and run in a plain `Agent` or called directly, gets no context.
  */
+/**
+ * Writable, typed session surface for feature state. `sessionManager` stays read-only; this
+ * facade is the supported write path for typed custom entries and labels.
+ */
+export interface ExtensionSessionContext {
+	readonly id: string;
+	readonly file: string | undefined;
+	readonly cwd: string;
+	getName(): string | undefined;
+	setName(name: string | undefined): void;
+	getLabel(entryId: string): string | undefined;
+	setLabel(entryId: string, label: string | undefined): void;
+	/** Active-branch entries of one feature type, oldest first. */
+	entries<T>(definition: FeatureSessionEntry<T>, options?: { leafId?: string }): FeatureSessionReadResult<T>;
+	/** Validate, append, and return the new entry id. Throws on invalid data. */
+	append<T>(definition: FeatureSessionEntry<T>, data: T): string;
+}
+
 export interface ExtensionToolContext extends ExtensionContext {
 	/** Tools {@link executeTool} can call. */
 	readonly tools: readonly AgentTool[];
@@ -1918,6 +1947,16 @@ export interface ExtensionAPI {
 	/** Get a copy of the effective settings (global and project settings merged, with overrides). */
 	getSettings(): Settings;
 
+	/** Effective value of one feature's settings, merged over its defaults. */
+	getFeatureSettings<TSchema extends TObject>(definition: FeatureSettingsDefinition<TSchema>): Static<TSchema>;
+
+	/** Validate and persist one feature's settings. */
+	setFeatureSettings<TSchema extends TObject>(
+		definition: FeatureSettingsDefinition<TSchema>,
+		value: Static<TSchema>,
+		options?: { scope?: "global" | "project" },
+	): Promise<FeatureSettingsWriteResult>;
+
 	/**
 	 * Set the active tools by name. Unknown and `hidden` tools are ignored. Tools with `codemode` or
 	 * `deferred` exposure stay callable from codemode scripts whether active or not.
@@ -2280,6 +2319,16 @@ export type GetAllToolsHandler = () => ToolInfo[];
 
 export type GetSettingsHandler = () => Settings;
 
+export type GetFeatureSettingsHandler = <TSchema extends TObject>(
+	definition: FeatureSettingsDefinition<TSchema>,
+) => Static<TSchema>;
+
+export type SetFeatureSettingsHandler = <TSchema extends TObject>(
+	definition: FeatureSettingsDefinition<TSchema>,
+	value: Static<TSchema>,
+	options?: { scope?: "global" | "project" },
+) => Promise<FeatureSettingsWriteResult>;
+
 export type GetCommandsHandler = () => SlashCommandInfo[];
 
 export type SetActiveToolsHandler = (toolNames: string[]) => void;
@@ -2348,6 +2397,8 @@ export interface ExtensionActions {
 	getActiveTools: GetActiveToolsHandler;
 	getAllTools: GetAllToolsHandler;
 	getSettings: GetSettingsHandler;
+	getFeatureSettings: GetFeatureSettingsHandler;
+	setFeatureSettings: SetFeatureSettingsHandler;
 	setActiveTools: SetActiveToolsHandler;
 	refreshTools: RefreshToolsHandler;
 	getCommands: GetCommandsHandler;
@@ -2363,6 +2414,14 @@ export interface ExtensionActions {
 export interface ExtensionContextActions {
 	getModel: () => Model<any> | undefined;
 	getScopedModels: () => readonly ScopedModel[];
+	/** Resolved for this session. */
+	getAgentDir: () => string;
+	/** One effective settings snapshot. */
+	getSettings: () => Settings;
+	/** Session facade bound to the current session. */
+	getSession: () => ExtensionSessionContext;
+	/** Session-scoped job registry. */
+	getJobRegistry: () => JobRegistry;
 	isIdle: () => boolean;
 	isProjectTrusted: () => boolean;
 	getSignal: () => AbortSignal | undefined;
