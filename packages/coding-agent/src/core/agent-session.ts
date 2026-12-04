@@ -57,12 +57,14 @@ import {
 	resetApiProviders,
 	streamSimple,
 } from "@openzenhq/pi-ai/compat";
+import type { Static, TObject } from "typebox";
+import { Value } from "typebox/value";
 import { getThemeByName, theme } from "../modes/interactive/theme/theme.ts";
 import { stripFrontmatter } from "../utils/frontmatter.ts";
 import { processImage } from "../utils/image-process.ts";
 import { sleep } from "../utils/sleep.ts";
 import { normalizeToolResultImages } from "../utils/tool-result-images.ts";
-import type { ApprovalPrompt } from "./approval.ts";
+import type { ApprovalPrompt, FeatureTrust } from "./approval.ts";
 import { ApprovalGate, createSetupDenialTool, wrapToolWithApproval } from "./approval-wrapper.ts";
 import { formatNoApiKeyFoundMessage, formatNoModelSelectedMessage } from "./auth-guidance.ts";
 import { type BashResult, executeBashWithOperations } from "./bash-executor.ts";
@@ -93,6 +95,7 @@ import {
 	type ExtensionErrorListener,
 	type ExtensionMode,
 	ExtensionRunner,
+	type ExtensionSessionContext,
 	type ExtensionUIContext,
 	type InputSource,
 	type MessageEndEvent,
@@ -117,6 +120,10 @@ import {
 	wrapRegisteredTools,
 } from "./extensions/index.ts";
 import { type BeforeAgentStartTrigger, emitSessionShutdownEvent } from "./extensions/runner.ts";
+import { CORE_JOB_ENTRY, type FeatureSessionEntry, readFeatureSessionEntries } from "./feature-session-entries.ts";
+import type { FeatureSettingsDefinition } from "./feature-settings.ts";
+import { SessionJobRegistry } from "./jobs/registry.ts";
+import type { JobProgress, JobRecord, JobRegistry, JobRunContext } from "./jobs/types.ts";
 import { createToolNameMatcher, isMcpToolName } from "./mcp-servers.ts";
 import { type BashExecutionMessage, type CustomMessage, convertToLlm } from "./messages.ts";
 import { ModelRegistry } from "./model-registry.ts";
@@ -347,6 +354,11 @@ export interface AgentSessionConfig {
 	sessionStartEvent?: SessionStartEvent;
 	/** Non-fatal persistence warnings (skipped backups, storage fallbacks) for the host to surface. */
 	onWarning?: (message: string) => void;
+	/**
+	 * Feature-id trust used by the approval gate. Defaults to `DEFAULT_FEATURE_TRUST`; tests inject
+	 * fixture ids so `builtin:<fixture-id>` tools resolve like production feature tools.
+	 */
+	featureTrust?: FeatureTrust;
 }
 
 export interface ExtensionBindings {
@@ -516,6 +528,7 @@ export class AgentSession {
 	/** One gate for the session, reused across registry refreshes so grants survive late registration. */
 	private _approvalGate: ApprovalGate | undefined;
 	private _approvalPrompt: ApprovalPrompt | undefined;
+	private _featureTrust: FeatureTrust | undefined;
 	private _extensionRunnerRef?: { current?: ExtensionRunner };
 	private _initialActiveToolNames?: string[];
 	/**
@@ -569,6 +582,9 @@ export class AgentSession {
 	/** Per-session workspace backup store, rebuilt with the tools on each `_buildRuntime`. */
 	private _workspaceBackupStore: WorkspaceBackupStore | undefined;
 	private readonly _onWarning: ((message: string) => void) | undefined;
+	private readonly _jobRegistry: SessionJobRegistry;
+	private _extensionSession: ExtensionSessionContext | undefined;
+	private _extensionSessionActive = true;
 
 	constructor(config: AgentSessionConfig) {
 		this.agent = config.agent;
@@ -597,8 +613,28 @@ export class AgentSession {
 		this._baseToolsOverride = config.baseToolsOverride;
 		this._sessionStartEvent = config.sessionStartEvent ?? { type: "session_start", reason: "startup" };
 		this._onWarning = config.onWarning;
+		this._featureTrust = config.featureTrust;
 		// Route storage warnings (sameFile fallback) through the same sink as backup warnings.
 		if (this._onWarning) this.sessionManager.setWarningHandler(this._onWarning);
+
+		this._jobRegistry = new SessionJobRegistry({
+			getSessionId: () => this.sessionManager.getSessionId(),
+			createContext: (jobId, signal, reportProgress) => this._createJobRunContext(jobId, signal, reportProgress),
+			appendRecord: (record) => {
+				this.sessionManager.appendCustomEntry(CORE_JOB_ENTRY.customType, record, {
+					schemaVersion: CORE_JOB_ENTRY.version,
+				});
+			},
+			onWarning: (message) => this._warnJobs(message),
+			onListenerError: (error) => {
+				this._extensionRunner?.emitError({
+					extensionPath: "<jobs>",
+					event: "job_event",
+					error: error.message,
+					stack: error.stack,
+				});
+			},
+		});
 
 		// Always subscribe to agent events for internal handling
 		// (session persistence, extensions, auto-compaction, retry logic)
@@ -615,6 +651,7 @@ export class AgentSession {
 			includeAllExtensionTools: true,
 		});
 		if (this._usesDefaultTools) this._restoreToolsFromTranscript(this._defaultToolModifiers);
+		this._restoreJobs();
 	}
 
 	get modelRuntime(): ModelRuntime {
@@ -1534,6 +1571,126 @@ export class AgentSession {
 		}
 	}
 
+	/** Session-scoped job registry. Jobs are process-local and cancelled on dispose. */
+	get jobRegistry(): JobRegistry {
+		return this._jobRegistry;
+	}
+
+	/** Writable, typed session facade bound to this session. */
+	get extensionSession(): ExtensionSessionContext {
+		return this._getExtensionSession();
+	}
+
+	private _warnJobs(message: string): void {
+		if (this._onWarning) {
+			this._onWarning(message);
+			return;
+		}
+		this._extensionRunner?.emitError({ extensionPath: "<jobs>", event: "job", error: message });
+	}
+
+	private _restoreJobs(): void {
+		// This runs before bindExtensions/session_start; feature subscribers cannot observe the
+		// restore events yet, so they read the appended lost records through the session facade.
+		const result = readFeatureSessionEntries(this.sessionManager, CORE_JOB_ENTRY);
+		for (const issue of result.issues) {
+			this._warnJobs(`Skipping invalid ${issue.customType} entry ${issue.entryId}: ${issue.message}`);
+		}
+		const latest = new Map<string, JobRecord>();
+		for (const entry of result.entries) latest.set(entry.data.id, entry.data);
+		this._jobRegistry.restore([...latest.values()]);
+	}
+
+	private _createJobRunContext(
+		jobId: string,
+		signal: AbortSignal,
+		reportProgress: (progress: JobProgress) => void,
+	): JobRunContext {
+		return {
+			jobId,
+			signal,
+			cwd: this._cwd,
+			agentDir: this._agentDir,
+			model: this.model,
+			ui: this._extensionRunner.getUIContext(),
+			settings: this.settingsManager.getSettings(),
+			session: this._getExtensionSession(),
+			reportProgress,
+			executeTool: (name, args, options) =>
+				this._executeNestedToolCall(`job:${jobId}`, name, args, {
+					...options,
+					signal: options?.signal ?? signal,
+				}),
+		};
+	}
+
+	private _assertExtensionSessionActive(): void {
+		if (!this._extensionSessionActive) {
+			throw new Error(
+				"This extension session facade is stale after session disposal. Do not use a captured ctx.session after the session is disposed.",
+			);
+		}
+	}
+
+	private _getExtensionSession(): ExtensionSessionContext {
+		this._assertExtensionSessionActive();
+		if (this._extensionSession) return this._extensionSession;
+		const agentSession = this;
+		const assertActive = () => agentSession._assertExtensionSessionActive();
+		this._extensionSession = {
+			get id() {
+				assertActive();
+				return agentSession.sessionManager.getSessionId();
+			},
+			get file() {
+				assertActive();
+				return agentSession.sessionManager.getSessionFile();
+			},
+			get cwd() {
+				assertActive();
+				return agentSession._cwd;
+			},
+			getName: () => {
+				assertActive();
+				return agentSession.sessionManager.getSessionName();
+			},
+			setName: (name) => {
+				assertActive();
+				agentSession.setSessionName(name ?? "");
+			},
+			getLabel: (entryId) => {
+				assertActive();
+				return agentSession.sessionManager.getLabel(entryId);
+			},
+			setLabel: (entryId, label) => {
+				assertActive();
+				agentSession.setEntryLabel(entryId, label);
+			},
+			entries<T>(definition: FeatureSessionEntry<T>, options?: { leafId?: string }) {
+				assertActive();
+				return readFeatureSessionEntries(agentSession.sessionManager, definition, options);
+			},
+			append<T>(definition: FeatureSessionEntry<T>, data: T): string {
+				assertActive();
+				return agentSession._appendFeatureEntry(definition, data);
+			},
+		};
+		return this._extensionSession;
+	}
+
+	private _appendFeatureEntry<T>(definition: FeatureSessionEntry<T>, data: T): string {
+		this._assertExtensionSessionActive();
+		if (!Value.Check(definition.schema, data)) {
+			throw new Error(`Invalid data for feature session entry "${definition.customType}"`);
+		}
+		const entryId = this.sessionManager.appendCustomEntry(definition.customType, data, {
+			schemaVersion: definition.version,
+		});
+		const entry = this.sessionManager.getEntry(entryId);
+		if (entry) this._emit({ type: "entry_appended", entry });
+		return entryId;
+	}
+
 	/**
 	 * Remove all listeners and disconnect from agent.
 	 * Call this when completely done with the session.
@@ -1549,6 +1706,8 @@ export class AgentSession {
 			// Dispose must succeed even if an abort hook throws.
 		}
 
+		this._extensionSessionActive = false;
+		this._jobRegistry.dispose();
 		this._extensionRunner.invalidate(
 			"This extension ctx is stale after session replacement or reload. Do not use a captured pi or command ctx after ctx.newSession(), ctx.fork(), ctx.switchSession(), or ctx.reload(). For newSession, fork, and switchSession, move post-replacement work into withSession and use the ctx passed to withSession. For reload, do not use the old ctx after await ctx.reload().",
 		);
@@ -3679,11 +3838,18 @@ export class AgentSession {
 					return this.sessionManager.getSessionName();
 				},
 				setLabel: (entryId, label) => {
-					this.sessionManager.appendLabelChange(entryId, label);
+					this.setEntryLabel(entryId, label);
 				},
 				getActiveTools: () => this.getActiveToolNames(),
 				getAllTools: () => this.getAllTools(),
 				getSettings: () => this.settingsManager.getSettings(),
+				getFeatureSettings: <TSchema extends TObject>(definition: FeatureSettingsDefinition<TSchema>) =>
+					this.settingsManager.getFeatureSettings(definition),
+				setFeatureSettings: <TSchema extends TObject>(
+					definition: FeatureSettingsDefinition<TSchema>,
+					value: Static<TSchema>,
+					options?: { scope?: "global" | "project" },
+				) => this.settingsManager.setFeatureSettings(definition, value, options),
 				setActiveTools: (toolNames) => this.setActiveToolsByName(toolNames),
 				refreshTools: () => this._refreshToolRegistry(),
 				getCommands,
@@ -3698,6 +3864,10 @@ export class AgentSession {
 			{
 				getModel: () => this.model,
 				getScopedModels: () => this._scopedModels,
+				getAgentDir: () => this._agentDir,
+				getSettings: () => this.settingsManager.getSettings(),
+				getSession: () => this._getExtensionSession(),
+				getJobRegistry: () => this._jobRegistry,
 				isIdle: () => this.isIdle,
 				isProjectTrusted: () => this.settingsManager.isProjectTrusted(),
 				getSignal: () => this.agent.signal,
@@ -3862,6 +4032,7 @@ export class AgentSession {
 			settingsManager: this.settingsManager,
 			getApprovalPrompt: () => this._approvalPrompt,
 			onWarning: this._onWarning,
+			...(this._featureTrust === undefined ? {} : { featureTrust: this._featureTrust }),
 		});
 		return this._approvalGate;
 	}
@@ -3953,6 +4124,7 @@ export class AgentSession {
 		const oldRunner = this._extensionRunner;
 		const previousFlagValues = oldRunner.getFlagValues();
 		await emitSessionShutdownEvent(oldRunner, { type: "session_shutdown", reason: "reload" });
+		await this._jobRegistry.cancelAll();
 		oldRunner.invalidate();
 		const getDefaultTools = () =>
 			this._usesDefaultTools
@@ -4233,6 +4405,11 @@ export class AgentSession {
 		const event = { type: "session_info_changed", name: this.sessionManager.getSessionName() } as const;
 		this._emit(event);
 		void this._extensionRunner.emit(event);
+	}
+
+	/** Set or clear a label on an entry. Labels stay global by entry id. */
+	setEntryLabel(entryId: string, label: string | undefined): void {
+		this.sessionManager.appendLabelChange(entryId, label);
 	}
 
 	// =========================================================================
