@@ -175,6 +175,12 @@
       "hasDefault": false,
       "reason": "W0 initial settings snapshot"
     },
+    "features": {
+      "shapeHash": "sha256:7d5cd3004c2e6ab1e31f038d175f695848c13c1cd54ab618a45efaadb88cf83f",
+      "required": false,
+      "hasDefault": false,
+      "reason": "M2 feature settings namespace (settings version 2)"
+    },
     "followUpMode": {
       "shapeHash": "sha256:1952c41b69cd6f3a55296100af5bad7261c8cb425ca451dd70ab13c298a8191b",
       "required": false,
