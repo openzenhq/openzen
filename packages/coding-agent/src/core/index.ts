@@ -68,6 +68,7 @@ export {
 	type ExtensionFlag,
 	type ExtensionHandler,
 	ExtensionRunner,
+	type ExtensionSessionContext,
 	type ExtensionShortcut,
 	type ExtensionUIContext,
 	type InlineExtension,
