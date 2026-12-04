@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "entries": {
+    "core.job": {
+      "version": 1,
+      "feature": "core",
+      "reason": "M2 typed feature session entries: core.job job lifecycle record"
+    }
+  },
+  "retired": []
+}
