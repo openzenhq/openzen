@@ -21,6 +21,17 @@ the base commit and how upstream changes are taken.
   density, ASCII/Unicode symbol presets, and full/reduced/none motion. Existing components are not migrated yet.
 - Added a plain-text frame baseline harness for the current shell at 80x24 and 120x40, regular and fullscreen, in
   color and no-color modes.
+- Extension features can declare namespaced settings with `defineFeatureSettings`: schema, defaults, and a
+  contiguous migration chain. `ctx.session.append()` and `ctx.session.entries()` write and read versioned custom
+  entries defined with `defineFeatureSessionEntry`; `pi.appendEntry()` remains the untyped escape hatch.
+- Feature tools can declare structured approval targets for network, session, UI, and subagent resources. A
+  `FeatureTrust` decides which first-party features keep their declared tier; grants and audit cover the new kinds.
+- Extension UI forms: `ctx.ui.form()` accepts serializable text, number, select, and confirm fields and returns
+  submitted, cancelled, or unavailable. RPC clients opt in with `set_ui_support { forms: true }`.
+- The feature test harness (`createFeatureHarness`) runs a fixture feature through the real builtin path, approval
+  gate, job registry, session facade, settings, and forms without a real provider.
+- Feature settings now record a per-namespace schema version (`featureSettingsVersions`), so each feature can migrate
+  its own settings independently of the settings-file version.
 
 ### Changed
 
@@ -39,6 +50,29 @@ the base commit and how upstream changes are taken.
   the flat list; the `/skills` picker and manually entered `/skill:<name>` commands work regardless.
 - A skill invocation renders as a header line inside the prompt block instead of a separate message with its own
   background. Several skills share one header line (`[skill] a, b`) and expand to each body in order.
+- The settings file is now schema version 3. Existing version 2 files migrate automatically with a `.bak`. A file
+  with a feature namespace written by a newer build is read-only in that scope: the loader warns, reads defaults,
+  and refuses writes instead of merging or overwriting the newer data.
+- `ctx.session.append()` and `ctx.session.entries()` require the definition to be registered with the same custom
+  type, schema, and version. A stale definition fails instead of reading newer data.
+- `ctx.jobs.executeTool()` requires an active turn and returns `no_active_turn` from a detached job callback.
+- RPC form results that are valid JSON but invalid against the request now resolve `cancelled/invalid` instead of
+  `unavailable/host_unsupported`. Disabled select options are display-only and cannot be submitted.
+- The job registry counts only settled handles toward its 256-entry retention cap. Running and queued jobs are never
+  evicted, so starting many jobs cannot drop a completed result.
+- Session and UI tools must derive their approval target from a hook; the feature harness rejects a manifest that
+  declares them without `targetDerivation: "hook"`, an unregistered command, or a job kind owned by another feature.
+
+### Fixed
+
+- Approval target comparison fails closed for an unknown target kind and compares Windows volume roots
+  case-insensitively. A target change after a prompt can no longer compare equal by accident.
+- A newer-build feature namespace is no longer merged field by field or overwritten by an older build; the scope is
+  read-only and the file is left unchanged.
+- `setFeatureSettings` snapshots the caller's value, so mutating the object after the call no longer changes stored
+  state.
+- `check:features` resolves the reference HEAD through `git rev-parse` with loose-ref and packed-ref fallbacks, so
+  reference pins validate in linked worktrees and packed-ref clones.
 
 ## [0.0.1] - 2026-11-29
 
