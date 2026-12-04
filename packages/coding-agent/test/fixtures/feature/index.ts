@@ -43,6 +43,11 @@ export const fixtureFactory = (pi: ExtensionAPI): void => {
 		fixtureUIPromptEvents.push({ type: "end", kind: event.kind });
 	});
 
+	pi.registerCommand("fixture-status", {
+		description: "Report the fixture feature status.",
+		handler: async () => {},
+	});
+
 	pi.registerTool({
 		name: "fixture_lookup",
 		label: "Fixture lookup",
@@ -51,6 +56,17 @@ export const fixtureFactory = (pi: ExtensionAPI): void => {
 		approval: "read",
 		target: "path",
 		execute: async (_toolCallId, params) => text(`lookup ${params.path}`),
+	});
+
+	pi.registerTool({
+		name: "fixture_session_read",
+		label: "Fixture session read",
+		description: "Read a typed fixture entry through a hook-derived approval target.",
+		parameters: Type.Object({}),
+		approval: "read",
+		target: "session",
+		approvalCacheTargets: () => [{ kind: "session", operation: "read", customType: "fixture.note" }],
+		execute: async () => text("session read"),
 	});
 
 	pi.registerTool({
@@ -240,6 +256,7 @@ export const fixtureManifest: FeatureManifest = {
 	sessionEntries: ["fixture.note"],
 	tools: [
 		{ name: "fixture_lookup", approval: "read", target: "path" },
+		{ name: "fixture_session_read", approval: "read", target: "session", targetDerivation: "hook" },
 		{ name: "fixture_form", approval: "exec", target: "none" },
 		{ name: "fixture_slow", approval: "exec", target: "none" },
 		{ name: "fixture_record", approval: "exec", target: "none" },
@@ -249,6 +266,6 @@ export const fixtureManifest: FeatureManifest = {
 		{ name: "fixture_job_cancel", approval: "exec", target: "none" },
 		{ name: "fixture_job_liveness", approval: "exec", target: "none" },
 	],
-	commands: [],
+	commands: ["fixture-status"],
 	jobs: ["fixture.work"],
 };

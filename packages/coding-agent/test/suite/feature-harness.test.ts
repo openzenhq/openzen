@@ -53,6 +53,74 @@ describe("feature harness", () => {
 		}
 	});
 
+	it("rejects a hook target declaration without approvalCacheTargets", async () => {
+		const manifest = structuredClone(fixtureManifest);
+		const lookup = manifest.tools.find((tool) => tool.name === "fixture_lookup");
+		if (!lookup) throw new Error("fixture manifest lost fixture_lookup");
+		lookup.targetDerivation = "hook";
+		const harness = await createFeatureHarness({
+			feature: fixtureFeature,
+			manifest,
+			settingsDefinitions: [fixtureSettings],
+			sessionEntryDefinitions: [fixtureNoteEntry],
+		});
+		try {
+			expect(() => harness.assertManifest()).toThrow(/approvalCacheTargets/);
+		} finally {
+			harness.cleanup();
+		}
+	});
+
+	it("rejects a session target without a hook derivation", async () => {
+		const manifest = structuredClone(fixtureManifest);
+		const sessionRead = manifest.tools.find((tool) => tool.name === "fixture_session_read");
+		if (!sessionRead) throw new Error("fixture manifest lost fixture_session_read");
+		delete sessionRead.targetDerivation;
+		const harness = await createFeatureHarness({
+			feature: fixtureFeature,
+			manifest,
+			settingsDefinitions: [fixtureSettings],
+			sessionEntryDefinitions: [fixtureNoteEntry],
+		});
+		try {
+			expect(() => harness.assertManifest()).toThrow(/targetDerivation/);
+		} finally {
+			harness.cleanup();
+		}
+	});
+
+	it("rejects a job kind outside the feature namespace", async () => {
+		const manifest = structuredClone(fixtureManifest);
+		manifest.jobs = ["other.work"];
+		const harness = await createFeatureHarness({
+			feature: fixtureFeature,
+			manifest,
+			settingsDefinitions: [fixtureSettings],
+			sessionEntryDefinitions: [fixtureNoteEntry],
+		});
+		try {
+			expect(() => harness.assertManifest()).toThrow(/other\.work/);
+		} finally {
+			harness.cleanup();
+		}
+	});
+
+	it("rejects a manifest command that is not registered", async () => {
+		const manifest = structuredClone(fixtureManifest);
+		manifest.commands = ["fixture-missing"];
+		const harness = await createFeatureHarness({
+			feature: fixtureFeature,
+			manifest,
+			settingsDefinitions: [fixtureSettings],
+			sessionEntryDefinitions: [fixtureNoteEntry],
+		});
+		try {
+			expect(() => harness.assertManifest()).toThrow(/fixture-missing is not registered/);
+		} finally {
+			harness.cleanup();
+		}
+	});
+
 	it("uses the injected feature trust for a builtin:<id> read tool", async () => {
 		const harness = await createFeatureHarness({
 			feature: fixtureFeature,

@@ -11,7 +11,7 @@ import type { ExtensionFormRequest, ExtensionFormResult } from "../../src/core/e
 import {
 	type FeatureSessionEntry,
 	type FeatureSessionReadResult,
-	readFeatureSessionEntries,
+	setFeatureSessionEntryDefinitionsForTests,
 } from "../../src/core/feature-session-entries.ts";
 import { FEATURE_SESSION_ENTRIES } from "../../src/core/feature-session-entries-registry.ts";
 import {
@@ -120,6 +120,12 @@ function assertFeatureManifest(
 		if (target !== declared.target) {
 			throw new Error(`Manifest tool ${declared.name} declares target ${declared.target}, registered ${target}`);
 		}
+		if ((declared.target === "session" || declared.target === "ui") && declared.targetDerivation !== "hook") {
+			throw new Error(`Manifest tool ${declared.name} targets ${declared.target} without targetDerivation "hook"`);
+		}
+		if (declared.targetDerivation === "hook" && typeof definition.approvalCacheTargets !== "function") {
+			throw new Error(`Manifest tool ${declared.name} declares a hook target but has no approvalCacheTargets`);
+		}
 		const resolvedTier = resolveToolApprovalTier(definition, info.sourceInfo, trust);
 		if (resolvedTier !== declared.approval) {
 			throw new Error(
@@ -145,6 +151,21 @@ function assertFeatureManifest(
 			throw new Error(`Manifest session entry ${customType} has no registered or fixture definition`);
 		}
 	}
+
+	const registeredCommands = new Set(
+		harness.session.extensionRunner.getRegisteredCommands().map((command) => command.name),
+	);
+	for (const command of manifest.commands) {
+		if (!registeredCommands.has(command)) {
+			throw new Error(`Manifest command ${command} is not registered`);
+		}
+	}
+
+	for (const job of manifest.jobs) {
+		if (!job.startsWith(`${options.feature.id}.`) && !job.startsWith("core.")) {
+			throw new Error(`Manifest job ${job} is not owned by ${options.feature.id}`);
+		}
+	}
 }
 
 export async function createFeatureHarness(options: FeatureHarnessOptions): Promise<FeatureHarness> {
@@ -164,6 +185,9 @@ export async function createFeatureHarness(options: FeatureHarnessOptions): Prom
 	// Install the production definitions plus the fixture's; production tests use the same map.
 	const restoreDefinitions = setFeatureSettingsDefinitionsForTests(
 		Object.fromEntries(settingsDefinitions.map((definition) => [definition.namespace, definition])),
+	);
+	const restoreEntryDefinitions = setFeatureSessionEntryDefinitionsForTests(
+		Object.fromEntries(sessionEntryDefinitions.map((definition) => [definition.customType, definition])),
 	);
 	const prompt = new ScriptedApprovalPrompt(options.approvalChoices ?? ["deny"]);
 	const formRequests: ExtensionFormRequest[] = [];
@@ -189,6 +213,7 @@ export async function createFeatureHarness(options: FeatureHarnessOptions): Prom
 			sessionManager: options.sessionManager,
 		});
 	} catch (error) {
+		restoreEntryDefinitions();
 		restoreDefinitions();
 		throw error;
 	}
@@ -199,6 +224,7 @@ export async function createFeatureHarness(options: FeatureHarnessOptions): Prom
 		await harness.session.bindExtensions({ approvalPrompt: prompt, uiContext, mode: "tui" });
 	} catch (error) {
 		unsubscribeJobs();
+		restoreEntryDefinitions();
 		restoreDefinitions();
 		harness.cleanup();
 		throw error;
@@ -209,6 +235,7 @@ export async function createFeatureHarness(options: FeatureHarnessOptions): Prom
 		try {
 			harness.cleanup();
 		} finally {
+			restoreEntryDefinitions();
 			restoreDefinitions();
 		}
 	};
@@ -223,7 +250,7 @@ export async function createFeatureHarness(options: FeatureHarnessOptions): Prom
 		assertManifest: () =>
 			assertFeatureManifest(harness, options, trust, settingsDefinitions, sessionEntryDefinitions),
 		readEntries<T>(definition: FeatureSessionEntry<T>): FeatureSessionReadResult<T> {
-			return readFeatureSessionEntries(harness.sessionManager, definition);
+			return harness.session.extensionSession.entries(definition);
 		},
 		cleanup,
 	};

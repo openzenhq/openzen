@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,6 +51,7 @@ const REPOSITORIES = new Set(["senpi", "oh-my-pi", "pi"]);
 const DECISIONS = new Set(["reuse-reference", "adapt-design", "rewrite-from-design", "reject"]);
 const APPROVAL_TIERS = new Set(["read", "write", "exec"]);
 const TARGET_KINDS = new Set(["path", "command", "network", "session", "ui", "subagent", "none"]);
+const TARGET_DERIVATIONS = new Set(["args", "hook"]);
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/;
 
 function problem(kind, detail) {
@@ -367,10 +369,29 @@ function loadSessionBaseline(root) {
 	}
 }
 
+function readPackedRef(gitDirectory, ref) {
+	const packedRefs = join(gitDirectory, "packed-refs");
+	if (!existsSync(packedRefs)) return undefined;
+	for (const line of readFileSync(packedRefs, "utf8").split(/\r?\n/)) {
+		const trimmed = line.trim();
+		if (trimmed.length === 0 || trimmed.startsWith("#") || trimmed.startsWith("^")) continue;
+		const space = trimmed.indexOf(" ");
+		if (space === -1) continue;
+		if (trimmed.slice(space + 1) === ref) return trimmed.slice(0, space);
+	}
+	return undefined;
+}
+
 function readGitHead(repositoryDirectory) {
 	const dotGit = join(repositoryDirectory, ".git");
 	if (!existsSync(dotGit)) return undefined;
 	try {
+		const revParse = spawnSync("git", ["-C", repositoryDirectory, "rev-parse", "--verify", "HEAD"], {
+			encoding: "utf8",
+		});
+		const resolved = typeof revParse.stdout === "string" ? revParse.stdout.trim() : "";
+		if (revParse.status === 0 && COMMIT_PATTERN.test(resolved)) return resolved;
+
 		let gitDirectory = dotGit;
 		if (statSync(dotGit).isFile()) {
 			const text = readFileSync(dotGit, "utf8").trim();
@@ -378,10 +399,11 @@ function readGitHead(repositoryDirectory) {
 			gitDirectory = resolve(dirname(dotGit), text.slice("gitdir: ".length).trim());
 		}
 		const head = readFileSync(join(gitDirectory, "HEAD"), "utf8").trim();
-		if (!head.startsWith("ref: ")) return head || undefined;
+		if (!head.startsWith("ref: ")) return COMMIT_PATTERN.test(head) ? head : undefined;
 		const ref = head.slice("ref: ".length).trim();
 		const refFile = join(gitDirectory, ref);
-		return existsSync(refFile) ? readFileSync(refFile, "utf8").trim() : undefined;
+		if (existsSync(refFile)) return readFileSync(refFile, "utf8").trim();
+		return readPackedRef(gitDirectory, ref);
 	} catch {
 		return undefined;
 	}
@@ -658,6 +680,17 @@ function validateManifest(options) {
 			if ((tool.approval === "read" || tool.approval === "write") && tool.target === "none") {
 				problems.push(problem("tool-target-not-derivable", `${manifestPath} ${tool.name}`));
 			}
+			if (tool.targetDerivation !== undefined && !TARGET_DERIVATIONS.has(tool.targetDerivation)) {
+				problems.push(problem("tool-invalid", `${manifestPath} ${tool.name} has an invalid targetDerivation`));
+			}
+			if ((tool.target === "session" || tool.target === "ui") && tool.targetDerivation !== "hook") {
+				problems.push(
+					problem(
+						"tool-target-derivation-required",
+						`${manifestPath} ${tool.name} targets ${tool.target} without targetDerivation "hook"`,
+					),
+				);
+			}
 			if (builtinTools.has(tool.name)) {
 				problems.push(problem("tool-name-reserved", `${manifestPath} ${tool.name} is a builtin tool`));
 			}
@@ -674,6 +707,11 @@ function validateManifest(options) {
 		problems.push(problem("manifest-invalid", `${manifestPath} commands must be a string array`));
 	} else {
 		for (const command of manifest.commands) {
+			if (command.startsWith("/")) {
+				problems.push(
+					problem("command-slash-prefix", `${manifestPath} command ${command} must not start with "/"`),
+				);
+			}
 			const previous = claims.commands.get(command);
 			if (previous !== undefined) {
 				problems.push(problem("duplicate-command", `${command} is declared by ${previous} and ${id}`));
@@ -689,6 +727,12 @@ function validateManifest(options) {
 		for (const job of manifest.jobs) {
 			if (!job.startsWith(`${id}.`) && !job.startsWith("core.")) {
 				problems.push(problem("job-kind-invalid", `${manifestPath} ${job}`));
+			}
+			const previous = claims.jobs.get(job);
+			if (previous !== undefined) {
+				problems.push(problem("duplicate-job", `${job} is declared by ${previous} and ${id}`));
+			} else {
+				claims.jobs.set(job, id);
 			}
 		}
 	}
@@ -766,6 +810,7 @@ export function validateFeatures(options = {}) {
 			sessionEntries: new Map(),
 			tools: new Map(),
 			commands: new Map(),
+			jobs: new Map(),
 		};
 		for (const entry of entries) {
 			validateManifest({

@@ -60,4 +60,10 @@ export interface FeatureToolDeclaration {
 	name: string;
 	approval: "read" | "write" | "exec";
 	target: "path" | "command" | "network" | "session" | "ui" | "subagent" | "none";
+	/**
+	 * How the target is derived. `"args"` is the default: the target comes from the tool arguments.
+	 * `"hook"` means the tool supplies `approvalCacheTargets`; required for session and ui targets
+	 * at every approval tier, because neither kind has a default args derivation.
+	 */
+	targetDerivation?: "args" | "hook";
 }

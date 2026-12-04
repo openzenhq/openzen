@@ -363,6 +363,70 @@ test("rejects read and write tools with no derivable target", (t) => {
 	expectKind(validateFeatures({ root: writeFixture.root }), "tool-target-not-derivable");
 });
 
+test("requires hook target derivation for session and ui tools", (t) => {
+	const session = createFixture(t);
+	session.writeManifest("task", (manifest) => {
+		manifest.tools = [{ name: "task_run", approval: "write", target: "session" }];
+	});
+	expectKind(validateFeatures({ root: session.root }), "tool-target-derivation-required");
+
+	const ui = createFixture(t);
+	ui.writeManifest("task", (manifest) => {
+		manifest.tools = [{ name: "task_run", approval: "write", target: "ui" }];
+	});
+	expectKind(validateFeatures({ root: ui.root }), "tool-target-derivation-required");
+
+	const args = createFixture(t);
+	args.writeManifest("task", (manifest) => {
+		manifest.tools = [{ name: "task_run", approval: "write", target: "session", targetDerivation: "args" }];
+	});
+	expectKind(validateFeatures({ root: args.root }), "tool-target-derivation-required");
+
+	const hook = createFixture(t);
+	hook.writeManifest("task", (manifest) => {
+		manifest.tools = [{ name: "task_run", approval: "write", target: "session", targetDerivation: "hook" }];
+	});
+	assert.deepEqual(validateFeatures({ root: hook.root }).problems, []);
+
+	// The requirement is about how a session/ui target is derived, not about the approval tier:
+	// an exec tool with a session target still has no default args derivation.
+	const exec = createFixture(t);
+	exec.writeManifest("task", (manifest) => {
+		manifest.tools = [{ name: "task_run", approval: "exec", target: "session" }];
+	});
+	expectKind(validateFeatures({ root: exec.root }), "tool-target-derivation-required");
+
+	const execHook = createFixture(t);
+	execHook.writeManifest("task", (manifest) => {
+		manifest.tools = [{ name: "task_run", approval: "exec", target: "session", targetDerivation: "hook" }];
+	});
+	assert.deepEqual(validateFeatures({ root: execHook.root }).problems, []);
+});
+
+test("rejects an invalid target derivation", (t) => {
+	const { root, writeManifest } = createFixture(t);
+	writeManifest("task", (manifest) => {
+		manifest.tools = [{ name: "task_run", approval: "exec", target: "none", targetDerivation: "static" }];
+	});
+	expectKind(validateFeatures({ root }), "tool-invalid");
+});
+
+test("rejects a command declared with a leading slash", (t) => {
+	const { root, writeManifest } = createFixture(t);
+	writeManifest("task", (manifest) => {
+		manifest.commands = ["/task-cancel"];
+	});
+	expectKind(validateFeatures({ root }), "command-slash-prefix");
+});
+
+test("rejects a duplicate job kind", (t) => {
+	const { root, writeManifest } = createFixture(t);
+	writeManifest("task", (manifest) => {
+		manifest.jobs = ["task.subagent", "task.subagent"];
+	});
+	expectKind(validateFeatures({ root }), "duplicate-job");
+});
+
 test("rejects a feature tool that reuses a builtin tool name", (t) => {
 	const { root, writeManifest } = createFixture(t);
 	writeManifest("task", (manifest) => {
@@ -504,4 +568,26 @@ test("checks reference checkout paths when OPENZEN_REFERENCE_ROOT is supplied", 
 	result = validateFeatures({ root, referenceRoot });
 	assert.deepEqual(result.problems, []);
 	assert.ok(result.warnings.some((warning) => warning.includes("HEAD")));
+});
+
+test("resolves a packed ref HEAD for reference path checks", (t) => {
+	const { root } = createFixture(t);
+	const referenceRoot = mkdtempSync(join(tmpdir(), "openzen-reference-"));
+	t.after(() => rmSync(referenceRoot, { recursive: true, force: true }));
+	const repo = join(referenceRoot, "oh-my-pi");
+	const referencePath = join(repo, "packages", "coding-agent", "src", "tools", "approval-targets.ts");
+	write(join(repo, ".git", "HEAD"), "ref: refs/heads/main\n");
+	write(
+		join(repo, ".git", "packed-refs"),
+		`# pack-refs with: peeled fully-peeled sorted\n${PINNED["oh-my-pi"]} refs/heads/main\n`,
+	);
+	write(referencePath, "");
+
+	let result = validateFeatures({ root, referenceRoot });
+	assert.deepEqual(result.problems, []);
+	assert.ok(!result.warnings.some((warning) => warning.includes("no readable HEAD")));
+
+	rmSync(referencePath);
+	result = validateFeatures({ root, referenceRoot });
+	expectKind(result, "reference-path-missing");
 });
