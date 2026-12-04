@@ -173,6 +173,12 @@ test("accepts a valid manifest and registry", (t) => {
 	assert.deepEqual(result.problems, []);
 });
 
+test("accepts a zero-feature tree with the M2 registry files present", (t) => {
+	const { root } = createFixture(t, { features: [], manifests: {} });
+	const result = validateFeatures({ root });
+	assert.deepEqual(result.problems, []);
+});
+
 test("rejects a registered feature without a manifest", (t) => {
 	const { root } = createFixture(t);
 	rmSync(join(root, "packages", "coding-agent", "src", "task"), { recursive: true, force: true });
