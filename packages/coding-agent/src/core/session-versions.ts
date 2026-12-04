@@ -7,6 +7,10 @@ export const CURRENT_SESSION_VERSION = 3;
  * First session version that may contain each entry type. Every type inherited
  * from the pi v1.7.0 fork base exists at version 3; no earlier version is
  * claimed for them.
+ *
+ * Per-customType data versions are not entry tags: they live in
+ * `feature-session-entries-registry.ts` and are validated by the feature
+ * session-entry baseline, not by this file-version map. The file format stays 3.
  */
 export const SESSION_ENTRY_INTRODUCED_IN = {
 	message: 3,
