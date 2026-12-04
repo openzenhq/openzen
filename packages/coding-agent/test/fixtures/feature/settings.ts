@@ -9,6 +9,7 @@ export function migrateFixtureSettingsV1ToV2(raw: Record<string, unknown>): void
 
 export const fixtureSettings = defineFeatureSettings({
 	namespace: "fixture",
+	version: 2,
 	schema: Type.Object({
 		enabled: Type.Optional(Type.Boolean()),
 		limit: Type.Optional(Type.Integer({ minimum: 0 })),

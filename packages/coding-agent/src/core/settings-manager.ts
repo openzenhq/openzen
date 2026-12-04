@@ -22,7 +22,9 @@ import {
 	assertFeatureSettingsDefinition,
 	type FeatureSettingsDefinition,
 	type FeatureSettingsWriteResult,
+	hasNewerFeatureSettings,
 	migrateFeatureSettings,
+	newerFeatureSettingsNamespaces,
 	getFeatureSettings as readFeatureSettings,
 } from "./feature-settings.ts";
 import { DEFAULT_HTTP_IDLE_TIMEOUT_MS, parseHttpIdleTimeoutMs } from "./http-dispatcher.ts";
@@ -216,6 +218,8 @@ export interface SettingsError {
 	scope: SettingsScope;
 	path?: string;
 	error: Error;
+	/** Set when the error is a write conflict, so callers do not parse the message text. */
+	conflict?: { field: string; nestedKey?: string };
 }
 
 /** A non-fatal settings condition: unknown keys, pruned leaves, read-only newer files, failed migration. */
@@ -243,11 +247,17 @@ export type ApprovalModeSaveResult =
 
 type SettingsPaths = Partial<Record<SettingsScope, string>>;
 
-function toSettingsError(scope: SettingsScope, error: unknown, path?: string): SettingsError {
+function toSettingsError(
+	scope: SettingsScope,
+	error: unknown,
+	path?: string,
+	conflict?: SettingsError["conflict"],
+): SettingsError {
 	return {
 		scope,
 		...(path ? { path } : {}),
 		error: error instanceof Error ? error : new Error(String(error)),
+		...(conflict ? { conflict } : {}),
 	};
 }
 
@@ -555,6 +565,21 @@ export class SettingsManager {
 				parsedFile.settings,
 				version ?? 1,
 			);
+			// A feature namespace written by a newer build owns data this build cannot migrate.
+			// Read it as-is (without validation pruning) and leave the scope read-only, matching the
+			// envelope rule for a newer file.
+			const newerFeatures = newerFeatureSettingsNamespaces(migratedSettings);
+			if (newerFeatures.length > 0) {
+				return {
+					settings: parsedFile.settings as Settings,
+					content,
+					readOnly: true,
+					warnings: [
+						...parsedWarnings,
+						`Settings file ${displayPath} contains feature settings written by a newer build (${newerFeatures.join(", ")}); leaving it read-only.`,
+					],
+				};
+			}
 			const validation = validateSettingsValues(migratedSettings as Record<string, unknown>);
 			const warnings = [...parsedWarnings, ...formatSettingsIssues(validation.issues, displayPath)];
 			let finalContent = content;
@@ -786,7 +811,17 @@ export class SettingsManager {
 			delete retrySettings.maxDelayMs;
 		}
 
-		if (migrateFeatureSettings(settings, fromVersion)) migrated = true;
+		// v3 introduced per-feature settings versions. A file from before v3 has no version map,
+		// so every stored feature namespace starts at version 1 before its migrations run.
+		if (fromVersion < 3 && isMergeableObject(settings.features)) {
+			const versions = isMergeableObject(settings.featureSettingsVersions) ? settings.featureSettingsVersions : {};
+			for (const namespace of Object.keys(settings.features)) {
+				if (versions[namespace] === undefined) versions[namespace] = 1;
+			}
+			if (Object.keys(versions).length > 0) settings.featureSettingsVersions = versions;
+			migrated = true;
+		}
+		if (migrateFeatureSettings(settings)) migrated = true;
 
 		return { settings: settings as Settings, migrated };
 	}
@@ -845,6 +880,13 @@ export class SettingsManager {
 		}
 
 		const scope = options?.scope ?? "global";
+		const scopedSettings = scope === "global" ? this.globalSettings : this.projectSettings;
+		if (hasNewerFeatureSettings(scopedSettings, definition.namespace, definition.version)) {
+			return {
+				kind: "readonly",
+				reason: `Feature settings "${definition.namespace}" in ${scope} settings were written by a newer build; leaving them read-only`,
+			};
+		}
 		if (scope === "global") {
 			if (this.globalSettingsReadOnly) {
 				return {
@@ -876,27 +918,23 @@ export class SettingsManager {
 
 		const errorStart = this.errors.length;
 		if (scope === "global") {
-			const features = this.featureObject(this.globalSettings);
-			features[definition.namespace] = structuredClone(value);
-			this.globalSettings.features = features as Settings["features"];
+			this.writeFeatureValue(this.globalSettings, definition.namespace, value, definition.version);
 			this.markModified("features", definition.namespace);
+			this.markModified("featureSettingsVersions", definition.namespace);
 			this.save();
 		} else {
-			this.updateProjectSettings(
-				"features",
-				(settings) => {
-					const features = this.featureObject(settings);
-					features[definition.namespace] = structuredClone(value);
-					settings.features = features as Settings["features"];
-				},
-				definition.namespace,
-			);
+			this.assertProjectTrustedForWrite();
+			const projectSettings = structuredClone(this.projectSettings);
+			this.writeFeatureValue(projectSettings, definition.namespace, value, definition.version);
+			this.markProjectModified("features", definition.namespace);
+			this.markProjectModified("featureSettingsVersions", definition.namespace);
+			this.saveProjectSettings(projectSettings);
 		}
 		await this.flush();
 
 		const writeErrors = this.errors.slice(errorStart).filter((entry) => entry.scope === scope);
-		const conflict = writeErrors.find((entry) =>
-			entry.error.message.startsWith(`Settings field "features.${definition.namespace}" changed on disk`),
+		const conflict = writeErrors.find(
+			(entry) => entry.conflict?.field === "features" && entry.conflict.nestedKey === definition.namespace,
 		);
 		if (conflict) {
 			this.revertFeatureWrite(scope, definition.namespace);
@@ -920,6 +958,18 @@ export class SettingsManager {
 		return isMergeableObject(features) ? features[namespace] : undefined;
 	}
 
+	/** Write a feature value and its schema version into the same scope, matching what load expects. */
+	private writeFeatureValue(settings: Settings, namespace: string, value: unknown, version: number): void {
+		const features = this.featureObject(settings);
+		features[namespace] = structuredClone(value);
+		settings.features = features as Settings["features"];
+		const versions = isMergeableObject(settings.featureSettingsVersions)
+			? { ...settings.featureSettingsVersions }
+			: {};
+		versions[namespace] = version;
+		settings.featureSettingsVersions = versions;
+	}
+
 	/** Restore the in-memory layer to the value that is actually on disk after a failed write. */
 	private revertFeatureWrite(scope: SettingsScope, namespace: string): void {
 		const loaded = scope === "global" ? this.loadedGlobalSettings : this.loadedProjectSettings;
@@ -929,6 +979,14 @@ export class SettingsManager {
 		if (onDisk === undefined) delete features[namespace];
 		else features[namespace] = structuredClone(onDisk);
 		target.features = features as Settings["features"];
+		const versions = isMergeableObject(loaded.featureSettingsVersions) ? loaded.featureSettingsVersions : {};
+		const targetVersions = isMergeableObject(target.featureSettingsVersions)
+			? { ...target.featureSettingsVersions }
+			: {};
+		const onDiskVersion = versions[namespace];
+		if (onDiskVersion === undefined) delete targetVersions[namespace];
+		else targetVersions[namespace] = onDiskVersion;
+		target.featureSettingsVersions = targetVersions;
 		this.settings = deepMergeSettings(this.globalSettings, this.projectSettings);
 	}
 
@@ -1220,8 +1278,8 @@ export class SettingsManager {
 		}
 	}
 
-	private recordError(scope: SettingsScope, error: unknown): void {
-		const settingsError = toSettingsError(scope, error, this.settingsPaths[scope]);
+	private recordError(scope: SettingsScope, error: unknown, conflict?: SettingsError["conflict"]): void {
+		const settingsError = toSettingsError(scope, error, this.settingsPaths[scope], conflict);
 		this.errors.push(settingsError);
 		this.errorHandler?.(settingsError);
 	}
@@ -1370,6 +1428,7 @@ export class SettingsManager {
 		this.recordError(
 			scope,
 			new Error(`Settings field "${name}" changed on disk since load; keeping the on-disk value.`),
+			{ field: String(field), ...(nestedKey ? { nestedKey } : {}) },
 		);
 	}
 

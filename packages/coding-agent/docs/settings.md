@@ -29,10 +29,14 @@ See [Session Format](session-format.md#crash-recovery) for the session record an
 `settings.json` is a versioned file. OpenZen writes a `schemaVersion` envelope field next to the settings:
 
 ```json
-{"schemaVersion": 1, "theme": "dark"}
+{"schemaVersion": 3, "theme": "dark"}
 ```
 
 Each global and project file is parsed, migrated and versioned independently; a project file's version never changes the global file's version. The runtime settings object never carries `schemaVersion`.
+
+Version 3 adds `featureSettingsVersions`, a map from a feature namespace to the version of that feature's schema last written in this file. A feature definition declares its own `version` and a contiguous migration chain from version 1; a feature value with no recorded version is read as version 1. Loading a file migrates each feature namespace by its recorded version and writes the migrated value and its new version back together. Saving feature settings writes a snapshot of the value and the version in the same scope and the same locked save, so a feature schema change does not silently reinterpret an older stored object. A feature migration that throws fails the load and the file is quarantined like an unparseable file; a failed save restores both the value and its recorded version.
+
+If a feature namespace records a version newer than this build's definition, the whole scope is read-only: the loader warns, does not migrate or prune that value, `getFeatureSettings` returns defaults instead of merging an unknown shape, a write to that namespace returns `readonly`, and the file is left unchanged. A newer build owns that data until a build that understands the version runs.
 
 - A file without `schemaVersion`, or with an older one, is migrated once before use. One `<file>.bak` is kept before the first envelope migration; the startup legacy-key migration records its own `<file>.bak-<migration-id>` backup. A failed backup aborts the write and leaves the original file unchanged.
 - A file with a newer `schemaVersion` is read-only. Its values load and unknown keys survive, but OpenZen refuses to write it until a newer build owns it.
