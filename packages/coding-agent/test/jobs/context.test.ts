@@ -1,6 +1,10 @@
 import { Type } from "typebox";
-import { describe, expect, it } from "vitest";
-import { defineFeatureSessionEntry } from "../../src/core/feature-session-entries.ts";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	defineFeatureSessionEntry,
+	setFeatureSessionEntryDefinitionsForTests,
+} from "../../src/core/feature-session-entries.ts";
+import { FEATURE_SESSION_ENTRIES } from "../../src/core/feature-session-entries-registry.ts";
 import type { JobRunContext } from "../../src/core/jobs/types.ts";
 import { createHarness } from "../suite/harness.ts";
 import { textResult } from "./job-test-helpers.ts";
@@ -10,6 +14,19 @@ const jobNote = defineFeatureSessionEntry({
 	version: 1,
 	schema: Type.Object({ text: Type.String() }),
 	migrations: [],
+});
+
+let restoreDefinitions: () => void;
+
+beforeEach(() => {
+	restoreDefinitions = setFeatureSessionEntryDefinitionsForTests({
+		...FEATURE_SESSION_ENTRIES,
+		"test.note": jobNote,
+	});
+});
+
+afterEach(() => {
+	restoreDefinitions();
 });
 
 describe("job run context", () => {
@@ -46,7 +63,7 @@ describe("job run context", () => {
 		}
 	});
 
-	it("exposes tool execution through the same nested-call path", async () => {
+	it("rejects tool execution when no turn is active", async () => {
 		const harness = await createHarness({
 			tools: [
 				{
@@ -60,20 +77,21 @@ describe("job run context", () => {
 			initialActiveToolNames: ["echo"],
 		});
 		try {
-			// A job started outside a tool call has no assistant message, so the nested path
-			// reports that it cannot issue the call. The same path is exercised end-to-end in
-			// jobs-harness.test.ts; here it must return an outcome instead of throwing.
+			// A job started outside a turn has no synthetic turn context. The same path works
+			// end-to-end inside a tool call in jobs-harness.test.ts.
 			const handle = harness.session.jobRegistry.start({
 				kind: "core.test",
 				label: "nested",
 				run: async (ctx) => {
-					const outcome = await ctx.executeTool("echo", { text: "nested" });
-					return textResult(outcome.isError ? "error outcome" : "call outcome");
+					await ctx.executeTool("echo", { text: "nested" });
+					return textResult("call outcome");
 				},
 			});
 			const outcome = await handle.wait();
-			expect(outcome.status).toBe("completed");
-			expect(outcome).toMatchObject({ result: { content: [{ type: "text", text: "error outcome" }] } });
+			expect(outcome.status).toBe("failed");
+			expect(outcome).toMatchObject({
+				error: { code: "no_active_turn", message: expect.stringMatching(/active turn/) },
+			});
 		} finally {
 			harness.cleanup();
 		}

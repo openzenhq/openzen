@@ -33,6 +33,8 @@ Every new session entry type must bump `CURRENT_SESSION_VERSION`, add a migratio
 
 `type: "custom"` entries are extension state, not new entry types. Use `customType` to distinguish them; `pi.appendEntry(customType, data)` writes one. `custom` and `custom_message` entries do not bump the session version.
 
+Feature code uses a typed definition instead: `defineFeatureSessionEntry` declares the `customType`, schema, and version, and the definition is registered in `feature-session-entries-registry.ts`. `ctx.session.append()` and `ctx.session.entries()` enforce that the definition is registered with the same schema and version, so two features cannot share a `customType` and a stale definition cannot read newer data. Reading stored entries through `readFeatureSessionEntries` remains pure and never throws for old or invalid stored data. `pi.appendEntry()` stays the untyped escape hatch for ad-hoc extension data and is not validated against a typed definition. The session facade is a convenience and validation seam, not an authorization boundary: the read-only `ctx.sessionManager` remains readable.
+
 ## Crash Recovery
 
 Session writes append in place under a cross-process lock. Records are fsynced at turn boundaries,
@@ -205,7 +207,7 @@ Extension state persistence. Does NOT participate in LLM context.
 {"type":"custom","id":"h8i9j0k1","parentId":"g7h8i9j0","timestamp":"2024-12-03T14:20:00.000Z","customType":"my-extension","data":{"count":42}}
 ```
 
-Use `customType` to identify your extension's entries on reload. Interactive mode can render custom entries via `pi.registerEntryRenderer(customType, renderer)`, but they still do not participate in LLM context.
+Use `customType` to identify your extension's entries on reload. Interactive mode can render custom entries via `pi.registerEntryRenderer(customType, renderer)`, but they still do not participate in LLM context. Feature entries also carry the `schemaVersion` written by `FeatureSessionEntry.version`; the typed facade migrates older data through the definition's contiguous migration chain and reports data it cannot migrate instead of dropping it.
 
 Pi stores [virtual model](virtual-models.md) router state as custom entries with `customType` `pi.virtual-model-state` and `data` `{ provider, modelId, state }`.
 

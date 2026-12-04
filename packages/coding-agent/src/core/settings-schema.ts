@@ -268,7 +268,7 @@ export function buildFeatureSettingsSchema(
 }
 
 /** Current settings file format version written by this build. */
-export const CURRENT_SETTINGS_VERSION = 2;
+export const CURRENT_SETTINGS_VERSION = 3;
 
 const settingsProperties = {
 	$schema: Type.Optional(Type.String({ description: "JSON Schema reference." })),
@@ -312,6 +312,12 @@ const settingsProperties = {
 	approvalMode: Type.Optional(ApprovalModeSchema),
 	tools: Type.Optional(ToolApprovalSettingsSchema),
 	features: Type.Optional(buildFeatureSettingsSchema(FEATURE_SETTINGS)),
+	featureSettingsVersions: Type.Optional(
+		Type.Record(Type.String(), Type.Integer({ minimum: 1 }), {
+			description:
+				"Schema version per feature settings namespace for this settings file. Missing namespaces are version 1.",
+		}),
+	),
 	compaction: Type.Optional(CompactionSettingsSchema),
 	branchSummary: Type.Optional(BranchSummarySettingsSchema),
 	retry: Type.Optional(RetrySettingsSchema),

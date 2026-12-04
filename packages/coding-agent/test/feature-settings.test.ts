@@ -85,6 +85,7 @@ describe("feature settings", () => {
 	it("rejects definitions that are not registered or replaced", () => {
 		const other = defineFeatureSettings({
 			namespace: "other",
+			version: 1,
 			schema: Type.Object({ value: Type.Optional(Type.Number()) }),
 			defaults: { value: 0 },
 			migrations: [],
@@ -111,7 +112,7 @@ describe("feature settings", () => {
 		const liveFeatureSchema = SettingsSchema.properties.features;
 		expect(schemaObject(liveFeatureSchema).additionalProperties).toBe(false);
 		expect(Value.Check(liveFeatureSchema!, { fixture: {} })).toBe(false);
-		expect(CURRENT_SETTINGS_VERSION).toBe(2);
+		expect(CURRENT_SETTINGS_VERSION).toBe(3);
 	});
 
 	it("prunes the smallest invalid feature leaf and keeps unknown namespaces", () => {
@@ -155,6 +156,22 @@ describe("feature settings", () => {
 		});
 	});
 
+	it("keeps the caller's feature settings object out of the manager", async () => {
+		const manager = SettingsManager.inMemory();
+		const value = { enabled: true, limit: 7, labels: ["kept"], nested: { a: 2, b: 3 } };
+
+		expect(await manager.setFeatureSettings(fixtureSettings, value)).toEqual({ kind: "saved" });
+		value.limit = 99;
+		value.labels.push("mutated");
+		value.nested.a = 88;
+
+		expect(manager.getFeatureSettings(fixtureSettings)).toMatchObject({
+			limit: 7,
+			labels: ["kept"],
+			nested: { a: 2, b: 3 },
+		});
+	});
+
 	it("returns invalid before writing", async () => {
 		const manager = SettingsManager.inMemory();
 		const before = manager.getSettings();
@@ -170,7 +187,7 @@ describe("feature settings", () => {
 
 	it("returns readonly for a newer settings file", async () => {
 		const directory = tempDir();
-		writeFileSync(join(directory, "settings.json"), `${JSON.stringify({ schemaVersion: 3 })}\n`);
+		writeFileSync(join(directory, "settings.json"), `${JSON.stringify({ schemaVersion: 4 })}\n`);
 		const manager = SettingsManager.create(directory, directory);
 
 		const result = await manager.setFeatureSettings(fixtureSettings, { limit: 5 });

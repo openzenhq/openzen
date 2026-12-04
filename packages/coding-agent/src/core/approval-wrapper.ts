@@ -23,7 +23,7 @@ import {
 	resolveApproval,
 	resolveToolApproval,
 } from "./approval.ts";
-import { ApprovalGrantCache } from "./approval-cache.ts";
+import { ApprovalGrantCache, type PathComparator } from "./approval-cache.ts";
 import { AuditLog, type AuditRecordInput, digestApprovalTargets } from "./audit.ts";
 import type { ApprovalBoundary, ApprovalTarget, ToolDefinition } from "./extensions/types.ts";
 import { canonicalizeNetworkUrl, classifyNetworkHost } from "./network-target.ts";
@@ -139,8 +139,14 @@ function detailsFor(entry: ApprovalToolEntry, args: unknown, targets: readonly R
 		const target = networkTargets[0];
 		if (target) {
 			try {
-				const host = new URL(target.url).host;
-				if (host.length > 0) return `${host} (${classifyNetworkHost(host)} host)`;
+				const url = new URL(target.url);
+				// The port is display-only; classification uses the hostname. WHATWG keeps the
+				// brackets on an IPv6 hostname, while classifyNetworkHost expects the bare address.
+				const host = url.host;
+				const hostname = url.hostname;
+				const classifiedHost =
+					hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
+				if (host.length > 0) return `${host} (${classifyNetworkHost(classifiedHost)} host)`;
 			} catch {
 				// The gate canonicalized the URL; fall through to the policy key if it still fails.
 			}
@@ -215,7 +221,7 @@ function executionArgs(args: unknown, prepared: PreparedCall): unknown {
 	return { ...(args as Record<string, unknown>), path: prepared.executionPath };
 }
 
-function sameTargets(
+export function sameTargets(
 	left: readonly ResolvedApprovalTarget[],
 	right: readonly ResolvedApprovalTarget[],
 	boundary: PathBoundary,
@@ -250,6 +256,13 @@ function sameTargets(
 					return false;
 				}
 				break;
+			default: {
+				// A new target kind must be handled above. Runtime data can still carry a kind this
+				// build does not know; treat it as different so re-derivation fails closed.
+				const unhandled: never = a;
+				void unhandled;
+				return false;
+			}
 		}
 	}
 	return true;
@@ -266,7 +279,7 @@ export class ApprovalGate {
 	private readonly options: ApprovalGateOptions;
 	private readonly featureTrust: FeatureTrust;
 	private readonly boundary: PathBoundary | undefined;
-	private readonly grants = new ApprovalGrantCache();
+	private readonly grants: ApprovalGrantCache;
 	private readonly restrictedFolders: readonly string[];
 	private readonly promptTimeoutMs: number;
 	private audit: AuditLog | undefined;
@@ -305,6 +318,16 @@ export class ApprovalGate {
 			setupFailure = error instanceof Error ? error.message : String(error);
 		}
 		this.boundary = boundary;
+		const resolvedBoundary = boundary;
+		const pathComparator: PathComparator | undefined =
+			resolvedBoundary === undefined
+				? undefined
+				: {
+						samePath: (left, right) => resolvedBoundary.samePath(left, right),
+						isWithin: (parent, path) => resolvedBoundary.isWithin(parent, path),
+						isDirectChild: (parent, path) => resolvedBoundary.isDirectChild(parent, path),
+					};
+		this.grants = pathComparator === undefined ? new ApprovalGrantCache() : new ApprovalGrantCache(pathComparator);
 		this.restrictedFolders = restricted;
 		this.setupFailure = setupFailure;
 		// Setup failures are sticky for the life of the gate. A later settings reload can recover

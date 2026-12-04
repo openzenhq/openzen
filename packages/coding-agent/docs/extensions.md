@@ -2807,7 +2807,7 @@ A tool that reaches other tools declares which ones a call may reach with `reach
 
 ### Calling Other Tools
 
-A tool can run other tools with `ctx.executeTool(name, args, { signal, onUpdate })`. `ctx.tools` lists the tools it can call. The call never rejects for tool failures: unknown tools, validation errors, blocked calls, and thrown errors come back as results with `isError: true`.
+A tool can run other tools with `ctx.executeTool(name, args, { signal, onUpdate })`. `ctx.tools` lists the tools it can call. The call never rejects for tool failures: unknown tools, validation errors, blocked calls, and thrown errors come back as results with `isError: true`. One precondition is different: the call needs an active agent turn, because nested calls emit turn-scoped events and belong to the calling tool's result. A job or command that runs outside a turn gets a rejected promise with `NoActiveTurnError` (`code: "no_active_turn"`) instead of a tool result. Start such work from a tool call, or use a job action that does not call tools.
 
 Nested calls go through argument validation and the `tool_call` and `tool_result` handlers like model-issued calls, and emit `tool_execution_start`, `tool_execution_update`, and `tool_execution_end`. All of these events carry `parentToolCallId`, and their `toolCallId` is assigned by Pi as `<parent id>/<n>`. These IDs do not appear as tool calls or tool results in the transcript.
 

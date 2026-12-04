@@ -51,6 +51,48 @@ export function isFeatureSessionEntryType(customType: string): boolean {
 	return CUSTOM_TYPE_PATTERN.test(customType);
 }
 
+/** The structural subset the registry needs to check facade use against the registered definition. */
+export interface FeatureSessionEntryLike {
+	readonly customType: string;
+	readonly version: number;
+	readonly schema: TSchema;
+}
+
+export type FeatureSessionEntryDefinitionMap = Readonly<Record<string, FeatureSessionEntryLike>>;
+
+let activeEntryDefinitions: FeatureSessionEntryDefinitionMap = {};
+
+/** Production registration from feature-session-entries-registry.ts. */
+export function registerFeatureSessionEntryDefinitions(definitions: FeatureSessionEntryDefinitionMap): void {
+	activeEntryDefinitions = definitions;
+}
+
+/**
+ * Test-only definitions seam: install the production plus fixture entry definitions for one test,
+ * then restore the previous registry. No core module is mocked.
+ */
+export function setFeatureSessionEntryDefinitionsForTests(definitions: FeatureSessionEntryDefinitionMap): () => void {
+	const previous = activeEntryDefinitions;
+	activeEntryDefinitions = definitions;
+	return () => {
+		activeEntryDefinitions = previous;
+	};
+}
+
+/** Reject a definition that is not the registered one (programmer error) at typed-entry call sites. */
+export function assertFeatureSessionEntryDefinition(definition: FeatureSessionEntryLike): void {
+	const registered = activeEntryDefinitions[definition.customType];
+	if (registered === undefined) {
+		throw new Error(`Feature session entry "${definition.customType}" is not registered`);
+	}
+	if (registered.schema !== definition.schema) {
+		throw new Error(`Feature session entry "${definition.customType}" does not match the registered schema`);
+	}
+	if (registered.version !== definition.version) {
+		throw new Error(`Feature session entry "${definition.customType}" does not match the registered version`);
+	}
+}
+
 function validateDefinition(definition: {
 	readonly customType: string;
 	readonly version: number;

@@ -1,7 +1,11 @@
 import { Type } from "typebox";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AgentToolResult, ExtensionAPI, ExtensionToolContext } from "../../src/core/extensions/types.ts";
-import { defineFeatureSessionEntry } from "../../src/core/feature-session-entries.ts";
+import {
+	defineFeatureSessionEntry,
+	setFeatureSessionEntryDefinitionsForTests,
+} from "../../src/core/feature-session-entries.ts";
+import { FEATURE_SESSION_ENTRIES } from "../../src/core/feature-session-entries-registry.ts";
 import { createHarness } from "../suite/harness.ts";
 
 const noteEntry = defineFeatureSessionEntry({
@@ -9,6 +13,19 @@ const noteEntry = defineFeatureSessionEntry({
 	version: 1,
 	schema: Type.Object({ text: Type.String() }),
 	migrations: [],
+});
+
+let restoreDefinitions: () => void;
+
+beforeEach(() => {
+	restoreDefinitions = setFeatureSessionEntryDefinitionsForTests({
+		...FEATURE_SESSION_ENTRIES,
+		"fixture.note": noteEntry,
+	});
+});
+
+afterEach(() => {
+	restoreDefinitions();
 });
 
 function readPayload(result: AgentToolResult<unknown>): Record<string, unknown> {

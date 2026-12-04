@@ -66,22 +66,39 @@ function isDirectChild(parent: string, path: string): boolean {
 	return rest.length > 0 && !rest.includes(sep);
 }
 
+/**
+ * Path comparison for grants. A session supplies the workspace boundary's comparator so grant
+ * checks follow the volume's case behavior; without a boundary the comparison is exact string
+ * equality and never lowercases a path.
+ */
+export interface PathComparator {
+	samePath(left: string, right: string): boolean;
+	isWithin(parent: string, path: string): boolean;
+	isDirectChild(parent: string, path: string): boolean;
+}
+
+const stringPathComparator: PathComparator = {
+	samePath: (left, right) => left === right,
+	isWithin,
+	isDirectChild,
+};
+
 function capabilityCovers(grant: "read" | "write", required: ApprovalTier): boolean {
 	return grant === required || (grant === "write" && required === "read");
 }
 
-function pathGrantCovers(grant: PathGrant, target: PathTarget, required: ApprovalTier): boolean {
+function pathGrantCovers(grant: PathGrant, target: PathTarget, required: ApprovalTier, paths: PathComparator): boolean {
 	if (!capabilityCovers(grant.capability, required)) return false;
 	switch (target.scope) {
 		case "file":
-			if (grant.scope === "file") return grant.path === target.path;
-			if (grant.scope === "folder") return isDirectChild(grant.path, target.path);
-			return isWithin(grant.path, target.path);
+			if (grant.scope === "file") return paths.samePath(grant.path, target.path);
+			if (grant.scope === "folder") return paths.isDirectChild(grant.path, target.path);
+			return paths.isWithin(grant.path, target.path);
 		case "folder":
-			if (grant.scope === "folder") return grant.path === target.path;
-			return grant.scope === "tree" && isWithin(grant.path, target.path);
+			if (grant.scope === "folder") return paths.samePath(grant.path, target.path);
+			return grant.scope === "tree" && paths.isWithin(grant.path, target.path);
 		case "tree":
-			return grant.scope === "tree" && isWithin(grant.path, target.path);
+			return grant.scope === "tree" && paths.isWithin(grant.path, target.path);
 	}
 }
 
@@ -116,10 +133,10 @@ function isSubagentTarget(target: ResolvedApprovalTarget): target is SubagentTar
 	return target.kind === "subagent";
 }
 
-function grantCovers(grant: Grant, target: ResolvedApprovalTarget, tier: ApprovalTier): boolean {
+function grantCovers(grant: Grant, target: ResolvedApprovalTarget, tier: ApprovalTier, paths: PathComparator): boolean {
 	switch (target.kind) {
 		case "path":
-			return grant.kind === "path" && pathGrantCovers(grant, target, tier);
+			return grant.kind === "path" && pathGrantCovers(grant, target, tier, paths);
 		case "network":
 			return grant.kind === "network" && networkGrantCovers(grant, target, tier);
 		case "session":
@@ -136,6 +153,11 @@ function grantCovers(grant: Grant, target: ResolvedApprovalTarget, tier: Approva
 /** In-memory grants for one session. */
 export class ApprovalGrantCache {
 	private readonly grants: Grant[] = [];
+	private readonly paths: PathComparator;
+
+	constructor(paths: PathComparator = stringPathComparator) {
+		this.paths = paths;
+	}
 
 	/** Add grants for one approved call. Restricted folders pass `remember: false`. */
 	add(tier: ApprovalTier, toolName: string, argsKey: string, targets: readonly ResolvedApprovalTarget[]): void {
@@ -185,7 +207,7 @@ export class ApprovalGrantCache {
 				(target.kind === "session" && target.operation !== "read"),
 		);
 		if (grantable.length === 0) return false;
-		return grantable.every((target) => this.grants.some((grant) => grantCovers(grant, target, tier)));
+		return grantable.every((target) => this.grants.some((grant) => grantCovers(grant, target, tier, this.paths)));
 	}
 
 	clear(): void {
@@ -203,7 +225,7 @@ export class ApprovalGrantCache {
 				(grant) =>
 					grant.kind === "path" &&
 					grant.capability === capability &&
-					grant.path === target.path &&
+					this.paths.samePath(grant.path, target.path) &&
 					grant.scope === target.scope,
 			)
 		) {
