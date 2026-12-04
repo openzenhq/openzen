@@ -1,0 +1,206 @@
+import { Type } from "typebox";
+import type { ExtensionAPI } from "../../../src/core/extensions/types.ts";
+import type { JobResult, JobRunContext } from "../../../src/core/jobs/types.ts";
+import type { FeatureManifest } from "../../../src/extensions/feature-manifest.ts";
+import type { FeatureModule } from "../../../src/extensions/index.ts";
+import { fixtureNoteEntry } from "./entries.ts";
+import { fixtureSettings } from "./settings.ts";
+
+const execTool = { approval: "exec", target: "none" } as const;
+
+/** Set when a nested fixture tool observes the job's cancel/timeout signal. */
+export const fixtureNestedAborts: string[] = [];
+
+function text(value: string) {
+	return { content: [{ type: "text" as const, text: value }], details: {} };
+}
+
+function runFixtureJob(ctx: JobRunContext, delayMs: number): Promise<JobResult> {
+	return new Promise<JobResult>((resolve, reject) => {
+		const timer = setTimeout(() => {
+			ctx.reportProgress({ message: "finishing" });
+			resolve({ content: [{ type: "text", text: "fixture job done" }], details: { kind: "fixture" } });
+		}, delayMs);
+		ctx.signal.addEventListener(
+			"abort",
+			() => {
+				clearTimeout(timer);
+				reject(new Error("fixture job aborted"));
+			},
+			{ once: true },
+		);
+	});
+}
+
+export const fixtureFactory = (pi: ExtensionAPI): void => {
+	pi.registerTool({
+		name: "fixture_lookup",
+		label: "Fixture lookup",
+		description: "Read a path through the approval gate.",
+		parameters: Type.Object({ path: Type.String() }),
+		approval: "read",
+		target: "path",
+		execute: async (_toolCallId, params) => text(`lookup ${params.path}`),
+	});
+
+	pi.registerTool({
+		name: "fixture_slow",
+		label: "Fixture slow",
+		description: "Wait for its signal so a cancelled job can abort it.",
+		parameters: Type.Object({}),
+		...execTool,
+		execute: async (_toolCallId, _params, signal) =>
+			new Promise<ReturnType<typeof text>>((resolve) => {
+				let settled = false;
+				const finish = (reason: "aborted" | "timeout") => {
+					if (settled) return;
+					settled = true;
+					if (reason === "aborted") fixtureNestedAborts.push("aborted");
+					resolve(text(reason));
+				};
+				// Generous fallback: the normal test path aborts immediately; a slow CI must not
+				// turn the abort case into a "timeout" race.
+				const timer = setTimeout(() => finish("timeout"), 1000);
+				signal?.addEventListener(
+					"abort",
+					() => {
+						clearTimeout(timer);
+						finish("aborted");
+					},
+					{ once: true },
+				);
+			}),
+	});
+
+	pi.registerTool({
+		name: "fixture_record",
+		label: "Fixture record",
+		description: "Append a typed fixture entry.",
+		parameters: Type.Object({ text: Type.String() }),
+		...execTool,
+		execute: async (_toolCallId, params, _signal, _onUpdate, ctx) => {
+			const entryId = ctx.session.append(fixtureNoteEntry, { text: params.text });
+			return {
+				content: [{ type: "text", text: `recorded ${entryId}` }],
+				details: { entryId },
+			};
+		},
+	});
+
+	pi.registerTool({
+		name: "fixture_setting",
+		label: "Fixture setting",
+		description: "Read the fixture feature settings.",
+		parameters: Type.Object({}),
+		...execTool,
+		execute: async () => text(JSON.stringify(pi.getFeatureSettings(fixtureSettings))),
+	});
+
+	pi.registerTool({
+		name: "fixture_job_start",
+		label: "Fixture job start",
+		description: "Start a fixture job.",
+		parameters: Type.Object({
+			delayMs: Type.Optional(Type.Number({ minimum: 0 })),
+			nested: Type.Optional(Type.Boolean()),
+		}),
+		...execTool,
+		execute: async (toolCallId, params, _signal, _onUpdate, ctx) => {
+			const handle = ctx.jobs.start({
+				kind: "fixture.work",
+				label: "fixture job",
+				parentToolCallId: toolCallId,
+				run: async (runContext) => {
+					if (params.nested) {
+						const outcome = await runContext.executeTool("fixture_slow", {});
+						return text(outcome.isError ? "nested error" : "nested done");
+					}
+					return runFixtureJob(runContext, params.delayMs ?? 10);
+				},
+			});
+			return {
+				content: [{ type: "text", text: `started ${handle.id}` }],
+				details: { id: handle.id },
+			};
+		},
+	});
+
+	pi.registerTool({
+		name: "fixture_job_wait",
+		label: "Fixture job wait",
+		description: "Wait for a fixture job.",
+		parameters: Type.Object({ id: Type.String(), timeoutMs: Type.Optional(Type.Number({ minimum: 0 })) }),
+		...execTool,
+		execute: async (_toolCallId, params, _signal, _onUpdate, ctx) => {
+			const handle = ctx.jobs.get(params.id);
+			if (!handle) return text("missing job");
+			const outcome = await handle.wait(
+				params.timeoutMs === undefined ? undefined : { timeoutMs: params.timeoutMs },
+			);
+			if (outcome.status === "completed") {
+				const message = outcome.result.content
+					.filter((block): block is { type: "text"; text: string } => block.type === "text")
+					.map((block) => block.text)
+					.join("\n");
+				return text(message || "completed");
+			}
+			return text(`status:${outcome.status}`);
+		},
+	});
+
+	pi.registerTool({
+		name: "fixture_job_cancel",
+		label: "Fixture job cancel",
+		description: "Cancel a fixture job.",
+		parameters: Type.Object({ id: Type.String() }),
+		...execTool,
+		execute: async (_toolCallId, params, _signal, _onUpdate, ctx) => {
+			const cancelled = await ctx.jobs.cancel(params.id, "fixture cancel");
+			const status = ctx.jobs.get(params.id)?.status() ?? "missing";
+			return text(`cancelled:${cancelled} status:${status}`);
+		},
+	});
+
+	pi.registerTool({
+		name: "fixture_job_liveness",
+		label: "Fixture job liveness",
+		description: "Read job liveness.",
+		parameters: Type.Object({}),
+		...execTool,
+		execute: async (_toolCallId, _params, _signal, _onUpdate, ctx) => text(JSON.stringify(ctx.jobs.getLiveness())),
+	});
+};
+
+export const fixtureFeature: FeatureModule = {
+	id: "fixture",
+	factory: fixtureFactory,
+};
+
+export const fixtureManifest: FeatureManifest = {
+	schemaVersion: 1,
+	feature: "fixture",
+	title: "Fixture feature",
+	status: "active",
+	origin: "native",
+	nativeRationale: "Test fixture for the feature harness; no upstream reference applies.",
+	registration: { replaceable: false, hidden: false },
+	references: [],
+	tests: [
+		"packages/coding-agent/test/suite/feature-harness.test.ts",
+		"packages/coding-agent/test/suite/jobs-harness.test.ts",
+	],
+	settings: ["features.fixture.enabled", "features.fixture.limit"],
+	sessionEntries: ["fixture.note"],
+	tools: [
+		{ name: "fixture_lookup", approval: "read", target: "path" },
+		{ name: "fixture_slow", approval: "exec", target: "none" },
+		{ name: "fixture_record", approval: "exec", target: "none" },
+		{ name: "fixture_setting", approval: "exec", target: "none" },
+		{ name: "fixture_job_start", approval: "exec", target: "none" },
+		{ name: "fixture_job_wait", approval: "exec", target: "none" },
+		{ name: "fixture_job_cancel", approval: "exec", target: "none" },
+		{ name: "fixture_job_liveness", approval: "exec", target: "none" },
+	],
+	commands: [],
+	jobs: ["fixture.work"],
+};
