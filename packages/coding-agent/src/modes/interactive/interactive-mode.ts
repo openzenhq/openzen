@@ -84,11 +84,15 @@ import {
 import { formatCacheWarmingStatus, formatCacheWarmingUsage } from "../../core/cache-warmer.ts";
 import { findExtensionStackMatches, recordCrash, takeUnnotifiedCrash } from "../../core/crash-log.ts";
 import { DEFAULT_THINKING_LEVEL, THINKING_LEVEL_OPTIONS } from "../../core/defaults.ts";
+import { assertValidExtensionFormRequest } from "../../core/extensions/form.ts";
 import type {
 	AutocompleteProviderFactory,
 	EditorFactory,
 	ExtensionCommandContext,
 	ExtensionContext,
+	ExtensionFormOptions,
+	ExtensionFormRequest,
+	ExtensionFormResult,
 	ExtensionRunner,
 	ExtensionUIContext,
 	ExtensionUIDialogOptions,
@@ -162,6 +166,7 @@ import { CustomMessageComponent } from "./components/custom-message.ts";
 import { DynamicBorder } from "./components/dynamic-border.ts";
 import { playArmin3d } from "./components/easter-egg-3d.lazy.ts";
 import { ExtensionEditorComponent } from "./components/extension-editor.ts";
+import { ExtensionFormComponent } from "./components/extension-form.ts";
 import { ExtensionInputComponent } from "./components/extension-input.ts";
 import { ExtensionSelectorComponent } from "./components/extension-selector.ts";
 import { FooterComponent, formatTokens } from "./components/footer.ts";
@@ -2859,6 +2864,7 @@ export class InteractiveMode {
 			select: (title, options, opts) => this.showExtensionSelector(title, options, opts),
 			confirm: (title, message, opts) => this.showExtensionConfirm(title, message, opts),
 			input: (title, placeholder, opts) => this.showExtensionInput(title, placeholder, opts),
+			form: (request, opts) => this.showExtensionForm(request, opts),
 			notify: (message, type) => this.showExtensionNotify(message, type),
 			onTerminalInput: (handler) => this.addExtensionTerminalInputListener(handler),
 			setStatus: (key, text) => this.setExtensionStatus(key, text),
@@ -3035,6 +3041,44 @@ export class InteractiveMode {
 				{ tui: this.ui, timeout: opts?.timeout },
 			);
 			this.pushExtensionDialog(input, dialogBlockedStatus(opts?.blockedKind ?? "question", title));
+		});
+	}
+
+	/**
+	 * Show a structured form for extensions.
+	 */
+	private showExtensionForm(request: ExtensionFormRequest, opts?: ExtensionFormOptions): Promise<ExtensionFormResult> {
+		try {
+			assertValidExtensionFormRequest(request);
+		} catch (error: unknown) {
+			return Promise.reject(error);
+		}
+
+		return new Promise((resolve) => {
+			if (opts?.signal?.aborted) {
+				resolve({ status: "cancelled", reason: "abort" });
+				return;
+			}
+
+			let finished = false;
+			const form = new ExtensionFormComponent(
+				request,
+				(values, timedOut) => finish({ status: "submitted", values, timedOut }),
+				(reason) => finish({ status: "cancelled", reason }),
+				{ tui: this.ui, timeout: opts?.timeout, timeoutAction: opts?.timeoutAction },
+			);
+			const finish = (result: ExtensionFormResult) => {
+				if (finished) return;
+				finished = true;
+				opts?.signal?.removeEventListener("abort", onAbort);
+				form.dispose();
+				this.removeExtensionDialog(form);
+				resolve(result);
+			};
+			const onAbort = () => finish({ status: "cancelled", reason: "abort" });
+			opts?.signal?.addEventListener("abort", onAbort, { once: true });
+
+			this.pushExtensionDialog(form, dialogBlockedStatus(opts?.blockedKind ?? "question", request.title));
 		});
 	}
 

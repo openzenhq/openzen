@@ -10,6 +10,7 @@ import type { ImageContent, Model } from "@openzenhq/pi-ai";
 import type { PromptDisposition, QueuedInputDisposition, SessionStats } from "../../core/agent-session.ts";
 import type { BashResult } from "../../core/bash-executor.ts";
 import type { CompactionResult } from "../../core/compaction/index.ts";
+import type { ExtensionFormRequest, ExtensionFormResult } from "../../core/extensions/types.ts";
 import type { SessionEntry, SessionTreeNode } from "../../core/session-manager.ts";
 import type { SourceInfo } from "../../core/source-info.ts";
 
@@ -33,6 +34,8 @@ export type RpcCommand =
 	 * explicitly opts in, even though the RPC UI channel can display dialogs.
 	 */
 	| { id?: string; type: "set_approval_support"; supported: boolean }
+	/** Declare that this client can draw extension forms. Until then forms are `host_unsupported`. */
+	| { id?: string; type: "set_ui_support"; forms?: boolean }
 
 	// Model
 	| { id?: string; type: "set_model"; provider: string; modelId: string }
@@ -113,6 +116,8 @@ export interface RpcSessionState {
 	pendingMessageCount: number;
 	/** Whether this client has declared approval support and can answer approval prompts. */
 	approvalPromptAvailable: boolean;
+	/** Whether this client has declared that it can draw extension forms. */
+	uiFormAvailable: boolean;
 }
 
 // ============================================================================
@@ -149,6 +154,13 @@ export type RpcResponse =
 			command: "set_approval_support";
 			success: true;
 			data: { available: boolean };
+	  }
+	| {
+			id?: string;
+			type: "response";
+			command: "set_ui_support";
+			success: true;
+			data: { forms: boolean };
 	  }
 
 	// Model
@@ -278,6 +290,15 @@ export type RpcExtensionUIRequest =
 	| {
 			type: "extension_ui_request";
 			id: string;
+			method: "form";
+			form: ExtensionFormRequest;
+			timeout?: number;
+			timeoutAction?: "submit" | "cancel";
+	  }
+	| { type: "extension_ui_request"; id: string; method: "dismiss"; reason: "abort" | "timeout" }
+	| {
+			type: "extension_ui_request";
+			id: string;
 			method: "notify";
 			message: string;
 			notifyType?: "info" | "warning" | "error";
@@ -308,6 +329,7 @@ export type RpcExtensionUIRequest =
 export type RpcExtensionUIResponse =
 	| { type: "extension_ui_response"; id: string; value: string }
 	| { type: "extension_ui_response"; id: string; confirmed: boolean }
+	| { type: "extension_ui_response"; id: string; formResult: ExtensionFormResult }
 	| { type: "extension_ui_response"; id: string; cancelled: true };
 
 // ============================================================================

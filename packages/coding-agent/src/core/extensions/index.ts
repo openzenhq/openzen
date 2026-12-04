@@ -86,6 +86,13 @@ export type {
 	ExtensionEvent,
 	ExtensionFactory,
 	ExtensionFlag,
+	ExtensionFormField,
+	ExtensionFormOption,
+	ExtensionFormOptions,
+	ExtensionFormRequest,
+	ExtensionFormResult,
+	ExtensionFormValue,
+	ExtensionFormValues,
 	ExtensionHandler,
 	ExtensionMode,
 	// Runtime

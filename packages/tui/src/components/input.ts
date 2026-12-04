@@ -24,6 +24,8 @@ export interface InputOptions {
 	prompt?: string;
 	placeholder?: string;
 	placeholderStyle?: (text: string) => string;
+	/** Replace every displayed value grapheme with this text, for example `"*"` for a secret field. */
+	mask?: string;
 }
 
 /**
@@ -35,6 +37,7 @@ export class Input implements Component, Focusable {
 	private readonly prompt: string;
 	private readonly placeholder: string;
 	private readonly placeholderStyle: (text: string) => string;
+	private readonly mask: string | undefined;
 	private renderedStartColumn = 0;
 	public onSubmit?: (value: string) => void;
 	public onEscape?: () => void;
@@ -57,6 +60,7 @@ export class Input implements Component, Focusable {
 		this.prompt = options.prompt ?? "> ";
 		this.placeholder = options.placeholder ?? "";
 		this.placeholderStyle = options.placeholderStyle ?? ((text) => text);
+		this.mask = options.mask;
 	}
 
 	getValue(): string {
@@ -239,6 +243,8 @@ export class Input implements Component, Focusable {
 	}
 
 	handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
+		// A masked value's displayed columns do not map back to the raw value.
+		if (this.mask !== undefined) return undefined;
 		if (event.type !== "press" || event.button !== "left" || event.y !== 0) return undefined;
 		const visibleColumn = Math.max(0, event.x - 2);
 		const targetColumn = this.renderedStartColumn + visibleColumn;
@@ -441,19 +447,27 @@ export class Input implements Component, Focusable {
 			return [this.prompt + textWithCursor + padding];
 		}
 
+		const mask = this.mask;
+		let displayValue = this.value;
+		let displayCursor = this.cursor;
+		if (mask !== undefined) {
+			displayValue = [...segmenter.segment(this.value)].map(() => mask).join("");
+			displayCursor = [...segmenter.segment(this.value.slice(0, this.cursor))].length * mask.length;
+		}
+
 		let visibleText = "";
-		let cursorDisplay = this.cursor;
+		let cursorDisplay = displayCursor;
 		this.renderedStartColumn = 0;
-		const totalWidth = visibleWidth(this.value);
+		const totalWidth = visibleWidth(displayValue);
 
 		if (totalWidth < availableWidth) {
 			// Everything fits (leave room for cursor at end)
-			visibleText = this.value;
+			visibleText = displayValue;
 		} else {
 			// Need horizontal scrolling
 			// Reserve one column for cursor if it's at the end
-			const scrollWidth = this.cursor === this.value.length ? availableWidth - 1 : availableWidth;
-			const cursorCol = visibleWidth(this.value.slice(0, this.cursor));
+			const scrollWidth = displayCursor === displayValue.length ? availableWidth - 1 : availableWidth;
+			const cursorCol = visibleWidth(displayValue.slice(0, displayCursor));
 
 			if (scrollWidth > 0) {
 				const halfWidth = Math.floor(scrollWidth / 2);
@@ -471,8 +485,8 @@ export class Input implements Component, Focusable {
 				}
 
 				this.renderedStartColumn = startCol;
-				visibleText = sliceByColumn(this.value, startCol, scrollWidth, true);
-				const beforeCursor = sliceByColumn(this.value, startCol, Math.max(0, cursorCol - startCol), true);
+				visibleText = sliceByColumn(displayValue, startCol, scrollWidth, true);
+				const beforeCursor = sliceByColumn(displayValue, startCol, Math.max(0, cursorCol - startCol), true);
 				cursorDisplay = beforeCursor.length;
 			} else {
 				visibleText = "";

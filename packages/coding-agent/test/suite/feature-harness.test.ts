@@ -1,9 +1,9 @@
-import { writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@openzenhq/pi-ai/compat";
 import { describe, expect, it } from "vitest";
 import { fixtureNoteEntry } from "../fixtures/feature/entries.ts";
-import { fixtureFeature, fixtureManifest } from "../fixtures/feature/index.ts";
+import { fixtureFeature, fixtureManifest, fixtureUIPromptEvents } from "../fixtures/feature/index.ts";
 import { fixtureSettings } from "../fixtures/feature/settings.ts";
 import { createFeatureHarness } from "./feature-harness.ts";
 import { getMessageText, getToolResult } from "./harness.ts";
@@ -106,6 +106,89 @@ describe("feature harness", () => {
 				policyKey: "feature:fixture/fixture_lookup",
 			});
 			expect(getToolResult(harness, "fixture_lookup").isError).toBe(false);
+		} finally {
+			harness.cleanup();
+		}
+	});
+
+	it("scripts a form and keeps secret values out of results, entries, and audit", async () => {
+		const harness = await createFeatureHarness({
+			feature: fixtureFeature,
+			manifest: fixtureManifest,
+			approvalMode: "always-ask",
+			approvalChoices: ["once", "once", "once", "once"],
+			settingsDefinitions: [fixtureSettings],
+			sessionEntryDefinitions: [fixtureNoteEntry],
+			formResults: [
+				{
+					status: "submitted",
+					values: {
+						note: "hello",
+						secret: "topsecret",
+						count: 2,
+						choice: "b",
+						confirm: true,
+					},
+					timedOut: false,
+				},
+			],
+		});
+		try {
+			harness.assertManifest();
+			fixtureUIPromptEvents.length = 0;
+			harness.setResponses([
+				fauxAssistantMessage(
+					[
+						fauxToolCall("fixture_form", {}),
+						fauxToolCall("fixture_job_start", { delayMs: 1 }),
+						fauxToolCall("fixture_setting", {}),
+						fauxToolCall("fixture_lookup", { path: "../outside.txt" }),
+					],
+					{ stopReason: "toolUse" },
+				),
+				fauxAssistantMessage("done"),
+			]);
+
+			await harness.session.prompt("run the fixture");
+
+			expect(harness.formRequests).toHaveLength(1);
+			expect(harness.formRequests[0]?.fields.some((field) => field.kind === "text" && field.secret === true)).toBe(
+				true,
+			);
+			expect(getToolResult(harness, "fixture_form").isError).toBe(false);
+			expect(getToolResult(harness, "fixture_job_start").isError).toBe(false);
+			expect(harness.jobEvents.some((event) => event.type === "job_started")).toBe(true);
+			expect(harness.readEntries(fixtureNoteEntry).entries.map((entry) => entry.data.text)).toContain("hello");
+			expect(getMessageText(getToolResult(harness, "fixture_setting"))).toContain("enabled");
+			expect(harness.approvalRequests.some((request) => request.toolName === "fixture_lookup")).toBe(true);
+			expect(fixtureUIPromptEvents).toContainEqual({ type: "start", kind: "form" });
+			expect(fixtureUIPromptEvents).toContainEqual({ type: "end", kind: "form" });
+
+			const serializedMessages = JSON.stringify(harness.session.messages);
+			expect(serializedMessages).not.toContain("topsecret");
+			const serializedEntries = JSON.stringify(harness.sessionManager.getEntries());
+			expect(serializedEntries).not.toContain("topsecret");
+			const auditDir = join(harness.tempDir, "audit");
+			expect(existsSync(auditDir)).toBe(true);
+			for (const file of readdirSync(auditDir)) {
+				expect(readFileSync(join(auditDir, file), "utf8")).not.toContain("topsecret");
+			}
+
+			const handle = harness.session.jobRegistry.start({
+				kind: "fixture.work",
+				label: "harness job",
+				run: (ctx) => {
+					ctx.reportProgress({ message: "half" });
+					return new Promise<never>((_resolve, reject) => {
+						ctx.signal.addEventListener("abort", () => reject(new Error("aborted")), {
+							once: true,
+						});
+					});
+				},
+			});
+			await Promise.resolve();
+			expect(await handle.cancel("stop")).toBe(true);
+			expect(handle.status()).toBe("cancelled");
 		} finally {
 			harness.cleanup();
 		}

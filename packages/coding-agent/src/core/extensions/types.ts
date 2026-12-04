@@ -131,6 +131,85 @@ export interface ExtensionUIDialogOptions {
 	blockedKind?: NonNullable<ProgramStatus["kind"]>;
 }
 
+/** One choice in an extension form select field. */
+export interface ExtensionFormOption {
+	value: string;
+	label: string;
+	description?: string;
+	disabled?: boolean;
+}
+
+/** A field in an extension form. */
+export type ExtensionFormField =
+	| {
+			kind: "text";
+			id: string;
+			label: string;
+			description?: string;
+			placeholder?: string;
+			defaultValue?: string;
+			required?: boolean;
+			secret?: boolean;
+			multiline?: boolean;
+			minLength?: number;
+			maxLength?: number;
+			/** Anchored, like HTML pattern. Invalid patterns are rejected when the form is created. */
+			pattern?: string;
+	  }
+	| {
+			kind: "number";
+			id: string;
+			label: string;
+			description?: string;
+			defaultValue?: number;
+			required?: boolean;
+			min?: number;
+			max?: number;
+			integer?: boolean;
+	  }
+	| {
+			kind: "select";
+			id: string;
+			label: string;
+			description?: string;
+			options: readonly ExtensionFormOption[];
+			multiple?: boolean;
+			required?: boolean;
+			defaultValue?: string | readonly string[];
+	  }
+	| {
+			kind: "confirm";
+			id: string;
+			label: string;
+			description?: string;
+			defaultValue?: boolean;
+	  };
+
+/** A structured form request. It contains no functions and is safe to serialize. */
+export interface ExtensionFormRequest {
+	title: string;
+	description?: string;
+	fields: readonly ExtensionFormField[];
+	submitLabel?: string;
+	cancelLabel?: string;
+}
+
+/** One submitted field value. */
+export type ExtensionFormValue = string | number | boolean | string[];
+export type ExtensionFormValues = Readonly<Record<string, ExtensionFormValue>>;
+
+/** Result of an extension form request. */
+export type ExtensionFormResult =
+	| { status: "submitted"; values: ExtensionFormValues; timedOut: boolean }
+	| { status: "cancelled"; reason: "user" | "abort" | "timeout" }
+	| { status: "unavailable"; reason: "headless" | "host_unsupported" };
+
+/** Options for an extension form request. */
+export interface ExtensionFormOptions extends ExtensionUIDialogOptions {
+	/** What a timeout does. Default: "cancel". */
+	timeoutAction?: "submit" | "cancel";
+}
+
 /** Placement for extension widgets. */
 export type WidgetPlacement = "aboveEditor" | "belowEditor";
 
@@ -181,6 +260,12 @@ export interface ExtensionUIContext {
 
 	/** Show a text input dialog. */
 	input(title: string, placeholder?: string, opts?: ExtensionUIDialogOptions): Promise<string | undefined>;
+
+	/**
+	 * Show a structured form. Required on every host: a host that cannot draw one returns
+	 * `{ status: "unavailable" }` instead of omitting the method.
+	 */
+	form(request: ExtensionFormRequest, opts?: ExtensionFormOptions): Promise<ExtensionFormResult>;
 
 	/** Show a notification to the user. */
 	notify(message: string, type?: "info" | "warning" | "error"): void;
@@ -1184,7 +1269,7 @@ export interface AgentSettledEvent {
 	aborted: boolean;
 }
 
-export type UIPromptKind = "select" | "confirm" | "input" | "editor" | "custom";
+export type UIPromptKind = "select" | "confirm" | "input" | "editor" | "form" | "custom";
 
 /** Fired when Pi starts waiting on a blocking user-facing extension UI prompt. */
 export interface UIPromptStartEvent {

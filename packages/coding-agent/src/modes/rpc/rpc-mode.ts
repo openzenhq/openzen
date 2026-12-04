@@ -19,7 +19,16 @@ import type {
 	ApprovalPromptOptions,
 	ApprovalPromptRequest,
 } from "../../core/approval.ts";
+import {
+	assertValidExtensionFormRequest,
+	copyExtensionFormValues,
+	isExtensionFormResult,
+	validateExtensionFormValues,
+} from "../../core/extensions/form.ts";
 import type {
+	ExtensionFormOptions,
+	ExtensionFormRequest,
+	ExtensionFormResult,
 	ExtensionUIContext,
 	ExtensionUIDialogOptions,
 	ExtensionWidgetOptions,
@@ -67,6 +76,19 @@ export class RpcApprovalCapability {
 
 	setDeclared(supported: boolean): void {
 		this.declared = supported;
+	}
+}
+
+/** Explicit RPC form support. The RPC UI channel can draw dialogs, but forms need an opt-in. */
+export class RpcUiCapability {
+	private formsDeclared = false;
+
+	isFormAvailable(): boolean {
+		return this.formsDeclared;
+	}
+
+	setFormsDeclared(supported: boolean): void {
+		this.formsDeclared = supported;
 	}
 }
 
@@ -126,6 +148,8 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 	let activeCommands = 0;
 	/** An RPC client must opt in before approval prompts may be shown. */
 	const approvalCapability = new RpcApprovalCapability();
+	/** A client must opt in before extension forms are routed to it. */
+	const uiCapability = new RpcUiCapability();
 	// SIGTERM/SIGHUP received so far. Only a repeated signal forces exit during shutdown.
 	let signalCount = 0;
 
@@ -169,6 +193,98 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 				reject,
 			});
 			output({ type: "extension_ui_request", id, ...request } as RpcExtensionUIRequest);
+		});
+	}
+
+	/**
+	 * Route a form request to the client. The host timeout is a backstop: without a response it
+	 * cannot know the client's current values, so it always cancels even for `timeoutAction: "submit"`.
+	 */
+	function createFormResult(
+		request: ExtensionFormRequest,
+		opts: ExtensionFormOptions | undefined,
+	): Promise<ExtensionFormResult> {
+		try {
+			assertValidExtensionFormRequest(request);
+		} catch (error: unknown) {
+			return Promise.reject(error);
+		}
+
+		if (opts?.signal?.aborted) {
+			return Promise.resolve({ status: "cancelled", reason: "abort" });
+		}
+		if (!uiCapability.isFormAvailable()) {
+			return Promise.resolve({ status: "unavailable", reason: "host_unsupported" });
+		}
+
+		const id = crypto.randomUUID();
+		return new Promise((resolve, reject) => {
+			let timeoutId: ReturnType<typeof setTimeout> | undefined;
+			let settled = false;
+
+			const cleanup = () => {
+				if (timeoutId) clearTimeout(timeoutId);
+				opts?.signal?.removeEventListener("abort", onAbort);
+				pendingExtensionRequests.delete(id);
+			};
+			const finish = (result: ExtensionFormResult) => {
+				if (settled) return;
+				settled = true;
+				cleanup();
+				resolve(result);
+			};
+			const dismiss = (reason: "abort" | "timeout") => {
+				output({ type: "extension_ui_request", id, method: "dismiss", reason } as RpcExtensionUIRequest);
+			};
+			const onAbort = () => {
+				dismiss("abort");
+				finish({ status: "cancelled", reason: "abort" });
+			};
+			opts?.signal?.addEventListener("abort", onAbort, { once: true });
+
+			if (opts?.timeout !== undefined && opts.timeout > 0) {
+				timeoutId = setTimeout(() => {
+					dismiss("timeout");
+					finish({ status: "cancelled", reason: "timeout" });
+				}, opts.timeout);
+			}
+
+			pendingExtensionRequests.set(id, {
+				resolve: (response: RpcExtensionUIResponse) => {
+					if ("formResult" in response && isExtensionFormResult(response.formResult)) {
+						if (response.formResult.status === "submitted") {
+							if (validateExtensionFormValues(request, response.formResult.values) !== undefined) {
+								finish({ status: "unavailable", reason: "host_unsupported" });
+								return;
+							}
+							finish({
+								status: "submitted",
+								values: copyExtensionFormValues(response.formResult.values),
+								timedOut: response.formResult.timedOut,
+							});
+							return;
+						}
+						finish(response.formResult);
+					} else {
+						finish({ status: "unavailable", reason: "host_unsupported" });
+					}
+				},
+				reject: (error: Error) => {
+					if (settled) return;
+					settled = true;
+					cleanup();
+					reject(error);
+				},
+			});
+
+			output({
+				type: "extension_ui_request",
+				id,
+				method: "form",
+				form: request,
+				...(opts?.timeout === undefined ? {} : { timeout: opts.timeout }),
+				...(opts?.timeoutAction === undefined ? {} : { timeoutAction: opts.timeoutAction }),
+			} as RpcExtensionUIRequest);
 		});
 	}
 
@@ -218,6 +334,8 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 			createDialogPromise(opts, undefined, { method: "input", title, placeholder, timeout: opts?.timeout }, (r) =>
 				"cancelled" in r && r.cancelled ? undefined : "value" in r ? r.value : undefined,
 			),
+
+		form: (request, opts) => createFormResult(request, opts),
 
 		notify(message: string, type?: "info" | "warning" | "error"): void {
 			// Fire and forget - no response needed
@@ -547,6 +665,7 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 					messageCount: session.messages.length,
 					pendingMessageCount: session.pendingMessageCount,
 					approvalPromptAvailable: approvalCapability.isAvailable(),
+					uiFormAvailable: uiCapability.isFormAvailable(),
 				};
 				return success(id, "get_state", state);
 			}
@@ -554,6 +673,11 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 			case "set_approval_support": {
 				approvalCapability.setDeclared(command.supported === true);
 				return success(id, "set_approval_support", { available: approvalCapability.isAvailable() });
+			}
+
+			case "set_ui_support": {
+				uiCapability.setFormsDeclared(command.forms === true);
+				return success(id, "set_ui_support", { forms: uiCapability.isFormAvailable() });
 			}
 
 			// =================================================================

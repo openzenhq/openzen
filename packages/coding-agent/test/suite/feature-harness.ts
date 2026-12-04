@@ -7,6 +7,7 @@ import {
 	getApprovalDeclaration,
 	resolveToolApprovalTier,
 } from "../../src/core/approval.ts";
+import type { ExtensionFormRequest, ExtensionFormResult } from "../../src/core/extensions/types.ts";
 import {
 	type FeatureSessionEntry,
 	type FeatureSessionReadResult,
@@ -23,7 +24,7 @@ import type { SessionManager } from "../../src/core/session-manager.ts";
 import type { ApprovalMode, Settings } from "../../src/core/settings-manager.ts";
 import type { FeatureManifest } from "../../src/extensions/feature-manifest.ts";
 import type { FeatureModule } from "../../src/extensions/index.ts";
-import { createHarness, type Harness } from "./harness.ts";
+import { createHarness, createTestUiContext, type Harness } from "./harness.ts";
 
 class ScriptedApprovalPrompt implements ApprovalPrompt {
 	readonly requests: ApprovalPromptRequest[] = [];
@@ -78,9 +79,16 @@ export interface FeatureHarnessBase extends Harness {
 	readEntries<T>(definition: FeatureSessionEntry<T>): FeatureSessionReadResult<T>;
 }
 
-/** M2 base; M3 adds form capture to these interfaces. */
-export type FeatureHarnessOptions = FeatureHarnessOptionsBase;
-export type FeatureHarness = FeatureHarnessBase;
+/** M3 adds scripted forms on top of the M2 base. */
+export interface FeatureHarnessOptions extends FeatureHarnessOptionsBase {
+	/** Scripted form results, consumed in order; the last one repeats. */
+	formResults?: readonly ExtensionFormResult[];
+}
+
+export interface FeatureHarness extends FeatureHarnessBase {
+	/** Every form request the feature made, in order. */
+	formRequests: ExtensionFormRequest[];
+}
 
 function assertFeatureManifest(
 	harness: Harness,
@@ -158,6 +166,15 @@ export async function createFeatureHarness(options: FeatureHarnessOptions): Prom
 		Object.fromEntries(settingsDefinitions.map((definition) => [definition.namespace, definition])),
 	);
 	const prompt = new ScriptedApprovalPrompt(options.approvalChoices ?? ["deny"]);
+	const formRequests: ExtensionFormRequest[] = [];
+	const uiContext = createTestUiContext(
+		{},
+		{
+			formResponses: options.formResults,
+			formRequests,
+			fallbackFormResult: { status: "unavailable", reason: "headless" },
+		},
+	);
 
 	let harness: Harness;
 	try {
@@ -179,7 +196,7 @@ export async function createFeatureHarness(options: FeatureHarnessOptions): Prom
 	const jobEvents: JobEvent[] = [];
 	const unsubscribeJobs = harness.session.jobRegistry.subscribe((event) => jobEvents.push(event));
 	try {
-		await harness.session.bindExtensions({ approvalPrompt: prompt });
+		await harness.session.bindExtensions({ approvalPrompt: prompt, uiContext, mode: "tui" });
 	} catch (error) {
 		unsubscribeJobs();
 		restoreDefinitions();
@@ -201,6 +218,7 @@ export async function createFeatureHarness(options: FeatureHarnessOptions): Prom
 		feature: options.feature,
 		...(options.manifest === undefined ? {} : { manifest: options.manifest }),
 		approvalRequests: prompt.requests,
+		formRequests,
 		jobEvents,
 		assertManifest: () =>
 			assertFeatureManifest(harness, options, trust, settingsDefinitions, sessionEntryDefinitions),

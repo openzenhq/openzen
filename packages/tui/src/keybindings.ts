@@ -33,6 +33,7 @@ export interface Keybindings {
 	"tui.input.newLine": true;
 	"tui.input.submit": true;
 	"tui.input.tab": true;
+	"tui.input.tabBack": true;
 	"tui.input.copy": true;
 	// Generic selection actions
 	"tui.select.up": true;
@@ -40,6 +41,7 @@ export interface Keybindings {
 	"tui.select.pageUp": true;
 	"tui.select.pageDown": true;
 	"tui.select.confirm": true;
+	"tui.select.toggle": true;
 	"tui.select.cancel": true;
 	// Alternate-screen viewport navigation
 	"tui.altScreen.pageUp": true;
@@ -143,6 +145,7 @@ export const TUI_KEYBINDINGS = {
 	"tui.input.newLine": { defaultKeys: ["shift+enter", "ctrl+j"], description: "Insert newline" },
 	"tui.input.submit": { defaultKeys: "enter", description: "Submit input" },
 	"tui.input.tab": { defaultKeys: "tab", description: "Tab / autocomplete" },
+	"tui.input.tabBack": { defaultKeys: "shift+tab", description: "Previous field" },
 	"tui.input.copy": { defaultKeys: "ctrl+c", description: "Copy selection" },
 	"tui.select.up": { defaultKeys: "up", description: "Move selection up" },
 	"tui.select.down": { defaultKeys: "down", description: "Move selection down" },
@@ -152,6 +155,7 @@ export const TUI_KEYBINDINGS = {
 		description: "Selection page down",
 	},
 	"tui.select.confirm": { defaultKeys: "enter", description: "Confirm selection" },
+	"tui.select.toggle": { defaultKeys: "space", description: "Toggle selection" },
 	"tui.select.cancel": {
 		defaultKeys: ["escape", "ctrl+c"],
 		description: "Cancel selection",

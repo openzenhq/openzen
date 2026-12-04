@@ -52,6 +52,15 @@ describe("Input component", () => {
 			assert.strictEqual(stripTerminalSequences(populated ?? "").trimEnd(), "n");
 		});
 
+		it("masks one marker per grapheme", () => {
+			const input = new Input({ prompt: "", mask: "*" });
+			input.setValue("👨‍👩‍👧‍👦x");
+			input.focused = true;
+
+			const [line] = input.render(10);
+			assert.strictEqual(stripTerminalSequences(line ?? "").trimEnd(), "**");
+		});
+
 		it("does not overflow with wide CJK and fullwidth text", () => {
 			const width = 93;
 			const cases = [

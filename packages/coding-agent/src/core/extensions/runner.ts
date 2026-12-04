@@ -28,6 +28,7 @@ import {
 	normalizeBuildSystemPromptOptions,
 } from "../system-prompt.ts";
 import type { VirtualModelDefinition } from "../virtual-models.ts";
+import { assertValidExtensionFormRequest } from "./form.ts";
 import type {
 	AgentBeforeSettleEvent,
 	BeforeAgentStartCustomEvent,
@@ -373,6 +374,10 @@ const noOpUIContext: ExtensionUIContext = {
 	select: async () => undefined,
 	confirm: async () => false,
 	input: async () => undefined,
+	form: async (request) => {
+		assertValidExtensionFormRequest(request);
+		return { status: "unavailable", reason: "headless" };
+	},
 	notify: () => {},
 	onTerminalInput: () => () => {},
 	setStatus: () => {},
@@ -636,6 +641,7 @@ export class ExtensionRunner {
 			confirm: (title, message, opts) => this.withUIPrompt("confirm", title, () => ui.confirm(title, message, opts)),
 			input: (title, placeholder, opts) =>
 				this.withUIPrompt("input", title, () => ui.input(title, placeholder, opts)),
+			form: (request, opts) => this.withUIPrompt("form", request.title, () => ui.form(request, opts)),
 			editor: (title, prefill) => this.withUIPrompt("editor", title, () => ui.editor(title, prefill)),
 			custom: (factory, options) => this.withUIPrompt("custom", undefined, () => ui.custom(factory, options)),
 		};
