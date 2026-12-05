@@ -10,8 +10,8 @@ It ships complete by default. Provider access, tools, session management, and th
 in the box, so getting started takes one install and a login rather than assembling a set of
 extensions.
 
-Use it [interactively](docs/usage.md), automate it in [print or JSON mode](docs/cli.md), control it
-over [RPC](docs/rpc.md), or build apps with the [TypeScript SDK](docs/sdk.md).
+Use it interactively, automate it in print or JSON mode, control it over RPC, or build apps with the
+TypeScript SDK. Guides live at https://openzen.dev.
 
 ## Getting started
 
@@ -34,7 +34,7 @@ task.
 
 OpenZen keeps its configuration in `~/.openzen/`, and a project can add its own `.openzen/` directory.
 
-See the [documentation](docs/index.md) for full setup and usage instructions.
+See https://openzen.dev for full setup and usage instructions.
 
 ## Development
 

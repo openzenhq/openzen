@@ -11,7 +11,6 @@ import {
 	isPropertyAccessExpression,
 } from "typescript/unstable/ast/is";
 import { compareBaseline, loadBaseline, updateBaseline, writeBaseline } from "./lib/baseline.mjs";
-import { PUBLIC_CONTRACT_PAGES } from "./lib/public-pages.mjs";
 import {
 	collectEnvAccesses,
 	collectPackageSourceFiles,
@@ -113,8 +112,6 @@ function messageFor(kind, token) {
 			return "PI_ prefix checks must use OPENZEN_";
 		case "bundler-define":
 			return "PI_BUNDLED_NODE must be renamed to OPENZEN_BUNDLED_NODE";
-		case "public-doc":
-			return `${token} appears in a public contract page; use the OpenZen identity`;
 		case "earendil-url":
 			return "earendil-works URLs are not allowed outside attribution";
 		default:
@@ -199,38 +196,6 @@ function collectLiteralViolations(sourceFile, file) {
 	return violations;
 }
 
-function collectLineMatches(text, file, pattern, kind, token, startOf = (match) => match.index) {
-	const violations = [];
-	const lines = text.split(/\r?\n/);
-	for (let index = 0; index < lines.length; index++) {
-		const matcher = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`);
-		let match;
-		while ((match = matcher.exec(lines[index])) !== null) {
-			violations.push(violation(file, index + 1, startOf(match) + 1, kind, token));
-		}
-	}
-	return violations;
-}
-
-function collectPublicDocViolations(root) {
-	const violations = [];
-	const docsDirectory = join(root, "packages", "coding-agent", "docs");
-	for (const page of PUBLIC_CONTRACT_PAGES) {
-		const path = join(docsDirectory, page);
-		if (!existsSync(path)) continue;
-		const file = `packages/coding-agent/docs/${page}`;
-		const text = readFileSync(path, "utf8");
-		violations.push(
-			...collectLineMatches(text, file, /pi\.dev/g, "public-doc", "pi.dev"),
-			...collectLineMatches(text, file, /(^|[^A-Za-z0-9_])\.pi(?![A-Za-z0-9_-])/g, "public-doc", ".pi", (match) => {
-				return match.index + match[0].indexOf(".pi");
-			}),
-			...collectLineMatches(text, file, /earendil-works\/pi/g, "public-doc", "earendil-works/pi"),
-		);
-	}
-	return violations;
-}
-
 function collectIdentifierViolations(sourceFile, file) {
 	const violations = [];
 	forEachNode(sourceFile, (node) => {
@@ -295,7 +260,6 @@ export function collectIdentityViolations({ root }) {
 			program.close();
 		}
 	}
-	violations.push(...collectPublicDocViolations(root));
 	violations.push(...collectBundlerViolations(root));
 	return sortViolations(violations);
 }

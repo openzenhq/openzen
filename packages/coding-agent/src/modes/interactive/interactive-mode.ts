@@ -64,7 +64,7 @@ import {
 	getAgentDir,
 	getAuthPath,
 	getDebugLogPath,
-	getDocsPath,
+	getReadmePath,
 	SITE_URL,
 	usesDefaultAgentDir,
 	VERSION,
@@ -6644,7 +6644,7 @@ export class InteractiveMode {
 			dialog.showDetails([
 				theme.fg("text", "You can also use an AWS profile, IAM keys, or role-based credentials."),
 				theme.fg("muted", "See:"),
-				theme.fg("accent", `  ${path.join(getDocsPath(), "providers.md")}`),
+				theme.fg("accent", `  ${getReadmePath()}`),
 			]);
 		}
 

@@ -84,12 +84,18 @@ The single source of truth is `packages/coding-agent/src/core/extensions/extensi
 - The upstream theme key in `modes/interactive/theme/theme.ts` is a `Symbol.for` compatibility constant, not an import; keep it separate from the registry.
 - Kill criterion: the upstream rows exist only for extensions that still import upstream pi names. Remove them when the supported extension corpus no longer uses them; removing a row is a migration, not a baseline edit.
 
+## Documentation
+
+- `README.md` is the product documentation shipped to npm; `SITE_URL` hosts longer guides.
+- `packages/coding-agent/docs` is not shipped in the package, the binary, or the system prompt. Do not add a docs tree back without a packaging decision.
+- User-visible auth guidance points at the README; codemode guidance points at `SITE_URL`. Never point either at a bundled docs file.
+
 ## Foundation Baselines
 
 Two kinds of baseline exist; do not mix them.
 
 - **Contract baselines** freeze durable formats and security decisions: settings keys, per-feature settings versions, session entry tags, feature session entries, the environment allowlist, built-in tool approval/targets, feature manifests, and reference pins. A rename or type change is a migration plus a retirement entry, never a hand-edited JSON row.
-- **Debt baselines** count known style debt: identity literals and docs brand violations. They are shrink-only. They are not contracts; UI copy, layout snapshots, internal names, and implementation details never enter them.
+- **Debt baselines** count known identity debt: Pi literals that are not attribution. They are shrink-only. They are not contracts; UI copy, layout snapshots, internal names, and implementation details never enter them.
 
 Both use `--accept-new --reason <text>` for growth and `--update` only to shrink; `npm run check` never passes either flag. Demote a soft check to a warning only when it actually blocks a refactor, and record the trigger that restores it.
 
@@ -115,7 +121,7 @@ Accepted limits: raw `sessionManager` stays readable (read-only surface, not an 
 ## Commands
 
 - After code changes (not docs): `npm run check` (full output, no tail). It is read-only. Fix all errors, warnings, and infos before committing; use `npm run check:fix` for lint and formatting repairs, then rerun `npm run check`. Does not run tests.
-- `check:identity`, `check:docs` and `check:foundation` maintain reviewed baselines. `--update` shrinks only; adding an entry requires `--accept-new --reason <text>`. `npm run check` never passes either flag.
+- `check:identity` and `check:foundation` maintain reviewed baselines. `--update` shrinks only; adding an entry requires `--accept-new --reason <text>`. `npm run check` never passes either flag.
 - `check:features` validates every feature's `provenance.json` against the registry, `scripts/foundation/references.json`, the settings baseline, and the feature session-entry baseline. It reads TypeScript through the AST scanner and never executes feature code.
 - `check:aliases` rejects `@earendil-works/*` and `@mariozechner/*` imports in `packages/*/src` outside the extension module registry. The registry stores the names as data, so it needs no file exception.
 - Run `npm run build` whenever something needs built output (`dist/`): tests or benchmarks that import built packages. `npm run build` refreshes model data from provider catalogs and needs network access; use `npm run build:offline` when `packages/ai/src/providers/data/` is already present. Never use a build to type check or lint: that is `npm run check`, the preferred check.

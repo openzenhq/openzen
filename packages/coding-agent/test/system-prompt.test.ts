@@ -111,20 +111,20 @@ describe("buildSystemPrompt", () => {
 			expect(prompt).toContain(expected);
 		});
 
-		test("instructs models to resolve the docs and examples under absolute base paths", () => {
+		test("points models at the shipped README and examples instead of a docs tree", () => {
 			const prompt = buildSystemPrompt({
 				contextFiles: [],
 				skills: [],
 				cwd: process.cwd(),
 			});
 
+			expect(prompt).toContain("- Main documentation:");
+			expect(prompt).toContain("- Examples:");
 			expect(prompt).toContain(
-				`- When reading ${APP_NAME} docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory`,
+				`- When reading ${APP_NAME} examples, resolve examples/... under Examples, not the current working directory`,
 			);
-			expect(prompt).toContain("environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md)");
-			expect(prompt).toContain(
-				"Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.",
-			);
+			expect(prompt).not.toContain("Additional docs:");
+			expect(prompt).not.toContain("docs/extensions.md");
 		});
 	});
 

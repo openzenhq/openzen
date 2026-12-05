@@ -465,11 +465,6 @@ export function getReadmePath(): string {
 	return resolve(join(getPackageDir(), "README.md"));
 }
 
-/** Get path to docs directory */
-export function getDocsPath(): string {
-	return resolve(join(getPackageDir(), "docs"));
-}
-
 /** Get path to examples directory */
 export function getExamplesPath(): string {
 	return resolve(join(getPackageDir(), "examples"));

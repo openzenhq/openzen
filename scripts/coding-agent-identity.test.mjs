@@ -93,34 +93,16 @@ test("accepts the permanent PI_ allowlist", async (t) => {
 	assert.deepEqual(collectIdentityViolations({ root }), []);
 });
 
-test("rejects Pi branding in public contract pages and earendil URLs in source", async (t) => {
-	const page = [
-		"curl -fsSL https://pi.dev/install.sh | sh",
-		"configuration lives in ~/.pi/agent/",
-		"a bare `.pi` directory",
-		"github:earendil-works/pi/tree/main",
-		"npm install -g @earendil-works/pi-coding-agent",
-		"api.pipeline is not a config dir",
-	].join("\n");
+test("rejects earendil URLs in source outside attribution", async (t) => {
 	const url = 'const url = "https://github.com/earendil-works/pi/blob/main/x.md";';
 	const bareUrl = 'const bare = "https://github.com/earendil-works";';
 	const root = await fixture(t, {
-		"packages/coding-agent/docs/quickstart.md": page,
-		"packages/coding-agent/docs/usage.md": page,
 		"packages/coding-agent/src/m.ts": `${url}\n${bareUrl}\nimport "@earendil-works/pi-coding-agent";`,
 		"packages/ai/src/utils/identity.ts": `${url}\n${bareUrl}`,
 	});
 
 	const violations = collectIdentityViolations({ root });
 	const byFile = (file) => violations.filter((item) => item.file === file);
-	assert.deepEqual(
-		byFile("packages/coding-agent/docs/quickstart.md")
-			.filter((item) => item.kind === "public-doc")
-			.map((item) => item.token)
-			.sort(),
-		[".pi", ".pi", "earendil-works/pi", "earendil-works/pi", "pi.dev"],
-	);
-	assert.deepEqual(byFile("packages/coding-agent/docs/usage.md"), []);
 	assert.deepEqual(
 		byFile("packages/coding-agent/src/m.ts").map(({ kind, token }) => ({ kind, token })),
 		[

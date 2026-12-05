@@ -7,6 +7,8 @@ the base commit and how upstream changes are taken.
 
 ### Breaking Changes
 
+- Removed the bundled documentation tree and the `getDocsPath` export. The npm package, standalone binaries, and the
+  system prompt now ship only the README and examples; guides live at `SITE_URL`.
 - `SkillInvocationMessageComponent` now accepts an array of parsed skill blocks instead of one block, so a message
   with several `/skill:` commands renders all of them. Pass `[block]` for the old single-block shape.
 
@@ -68,6 +70,8 @@ the base commit and how upstream changes are taken.
 - Internal package references in the README and `UPSTREAM.md` now use the `@openzenhq/pi-*` names. The upstream
   `@earendil-works/*` and `@mariozechner/*` names remain accepted only as extension import aliases at the loader
   boundary.
+- Provider login guidance points at the shipped README, and codemode guidance points at `SITE_URL`; neither prints a
+  local `docs/*.md` path anymore.
 
 ### Fixed
 

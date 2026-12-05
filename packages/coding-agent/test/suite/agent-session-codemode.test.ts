@@ -25,7 +25,7 @@ import {
 import { readCodemodeStore } from "../../src/extensions/codemode/execute.ts";
 import { createCodemodeExtension } from "../../src/extensions/codemode/index.ts";
 import {
-	CODEMODE_DOCS_PATH,
+	CODEMODE_DOCS_URL,
 	CODEMODE_STORE_ENTRY_TYPE,
 	type CodemodeToolDetails,
 	createCodemodeTool,
@@ -890,7 +890,7 @@ describe("codemode models", () => {
 		const codemode = harness.session.agent.state.tools.find((tool) => tool.name === "codemode");
 		// The description names the models globals and points to the docs for the API.
 		expect(codemode?.description).toContain("`models`: classifiers and image generation");
-		expect(codemode?.description).toContain(CODEMODE_DOCS_PATH);
+		expect(codemode?.description).toContain(CODEMODE_DOCS_URL);
 
 		const overridden = await createHarness({ tools: [createCodemodeTool() as AgentTool] });
 		harnesses.push(overridden);
@@ -1114,7 +1114,7 @@ describe("codemode models", () => {
 			"models.getModelOfType() returns undefined for an unknown provider or id.",
 		);
 		expect(value.noState).toContain("models.classify() context.state must be an object, got undefined.");
-		expect(value.noState).toContain("codemode.md");
+		expect(value.noState).toContain(CODEMODE_DOCS_URL);
 		expect(value.badQuestion).toContain(
 			'context.questions.kind is a "choice" question, so criteria must map each label to its meaning.',
 		);

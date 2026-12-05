@@ -48,9 +48,7 @@ OpenZen does not include a built-in permission system for restricting filesystem
 or credential access. By default, it runs with the permissions of the user and process that launched
 it.
 
-If you need stronger boundaries, containerize or sandbox it. See
-[packages/coding-agent/docs/containerization.md](packages/coding-agent/docs/containerization.md) for
-three patterns:
+If you need stronger boundaries, containerize or sandbox it. Common patterns:
 
 - **Gondolin extension**: keep `openzen` and provider auth on the host while routing built-in tools
   and `!` commands into a local Linux micro-VM.
