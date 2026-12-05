@@ -33,13 +33,13 @@ rest are bundled into it at build time.
 
 | Package | Description |
 |---------|-------------|
-| **[@earendil-works/pi-telemetry](packages/telemetry)** | Vendor-neutral telemetry contracts, reference adapter, conformance tests, and typed schemas |
-| **[@earendil-works/pi-schema](packages/schema)** | JSON schema builders and validation |
-| **[@earendil-works/pi-ai](packages/ai)** | Unified multi-provider LLM API (OpenAI, Anthropic, Google, etc.) |
-| **[@earendil-works/pi-agent-core](packages/agent)** | Agent runtime with tool calling and state management |
-| **[@earendil-works/pi-tui](packages/tui)** | Terminal UI library with differential rendering |
-| **[@earendil-works/pi-codemode](packages/codemode)** | Sandboxed JavaScript execution |
-| **[@earendil-works/pi-mcp](packages/mcp)** | Model Context Protocol client |
+| **[@openzenhq/pi-telemetry](packages/telemetry)** | Vendor-neutral telemetry contracts, reference adapter, conformance tests, and typed schemas |
+| **[@openzenhq/pi-schema](packages/schema)** | JSON schema builders and validation |
+| **[@openzenhq/pi-ai](packages/ai)** | Unified multi-provider LLM API (OpenAI, Anthropic, Google, etc.) |
+| **[@openzenhq/pi-agent-core](packages/agent)** | Agent runtime with tool calling and state management |
+| **[@openzenhq/pi-tui](packages/tui)** | Terminal UI library with differential rendering |
+| **[@openzenhq/pi-codemode](packages/codemode)** | Sandboxed JavaScript execution |
+| **[@openzenhq/pi-mcp](packages/mcp)** | Model Context Protocol client |
 | **[openzen](packages/coding-agent)** | Interactive coding agent CLI |
 
 ## Permissions & Containerization
@@ -94,7 +94,7 @@ its dependencies from the same artifact set. npm is the default:
 node scripts/use-local-packages.mjs \
   --manifest .artifacts/openzen-packages/manifest.json \
   --consumer ../my-project \
-  --package @earendil-works/pi-agent-core
+  --package @openzenhq/pi-agent-core
 cd ../my-project
 npm install --ignore-scripts
 ```

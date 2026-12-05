@@ -16,6 +16,7 @@ export type { ResourceCollision, ResourceDiagnostic } from "./diagnostics.ts";
 import { canonicalizePath, isLocalPath, isPathWithin, pathsEqual, resolvePath } from "../utils/paths.ts";
 import { stripBom } from "../utils/text.ts";
 import { createEventBus, type EventBus } from "./event-bus.ts";
+import { EXTENSION_MODULE_PACKAGE_ROOTS } from "./extensions/extension-modules.ts";
 import {
 	clearExtensionCache,
 	createExtensionRuntime,
@@ -63,22 +64,7 @@ export interface ResourceLoaderReloadOptions {
 	resolveProjectTrust?: (input: { extensionsResult: LoadExtensionsResult }) => Promise<boolean>;
 }
 
-const HOST_PROVIDED_EXTENSION_PACKAGES = new Set([
-	"@openzenhq/pi-agent-core",
-	"@openzenhq/pi-ai",
-	"openzen",
-	"@openzenhq/pi-tui",
-	"@earendil-works/pi-agent-core",
-	"@earendil-works/pi-ai",
-	"@earendil-works/pi-coding-agent",
-	"@earendil-works/pi-tui",
-	"@mariozechner/pi-agent-core",
-	"@mariozechner/pi-ai",
-	"@mariozechner/pi-coding-agent",
-	"@mariozechner/pi-tui",
-	"@sinclair/typebox",
-	"typebox",
-]);
+const HOST_PROVIDED_EXTENSION_PACKAGES = new Set(EXTENSION_MODULE_PACKAGE_ROOTS);
 
 function collectExtensionPackageWarnings(
 	extensionPaths: string[],

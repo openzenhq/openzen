@@ -68,6 +68,8 @@ Add a row per port:
 - Feature URLs (version check, remote model catalog, shared sessions, managed installer, changelog)
   point at `SITE_URL` in `packages/coding-agent/src/config.ts` rather than upstream's site. Each
   degrades gracefully while no site is deployed.
-- Internal module names still use the `@earendil-works/*` scope and the `pi-` prefix. Only `openzen`
-  is published, so those names never reach npm. Renaming the scope is a separate, mechanical change;
-  see the checklist in the repository notes.
+- Internal module names use the `@openzenhq/*` scope and the `pi-` prefix. Only `openzen` is
+  published, so those names never reach npm. Extensions may still import the upstream
+  `@earendil-works/*` or older `@mariozechner/*` names; the extension module registry maps them to
+  the bundled modules. Renaming the internal scope again is a separate, mechanical change; see the
+  checklist in the repository notes.

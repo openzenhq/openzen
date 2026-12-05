@@ -73,8 +73,40 @@ User-visible identity comes from `packages/coding-agent/src/config.ts`: `APP_NAM
 - Feature URLs (version check, remote model catalog, shared sessions, managed installer, changelog) derive from `SITE_URL`.
 - Static JSON that editors read directly carries a literal `$schema` URL: the bundled theme JSON files. Update that URL together with `SITE_URL`; runtime code and generated schemas derive from `SITE_URL`.
 - Provider attribution and the `User-Agent` product name live in `packages/ai/src/utils/identity.ts`.
-- Internal packages use the `@openzenhq/` scope with their original `pi-` names; only `openzen` is published, so those names never reach npm. Extensions may import either that scope or the upstream `@earendil-works/` alias, which the extension loader maps to the same bundled modules.
+- Internal packages use the `@openzenhq/` scope with their original `pi-` names; only `openzen` is published, so those names never reach npm. Extensions may import either that scope or the upstream `@earendil-works/` (or older `@mariozechner/`) alias; the extension module registry maps all of them to the same bundled modules.
 - Keep the internal `@openzenhq/pi-*` package names. Do not rename them to the upstream scope, drop the `pi-` suffix, or publish them.
+
+### Extension module aliases
+
+The single source of truth is `packages/coding-agent/src/core/extensions/extension-modules.ts`. It holds every specifier as data; the loader, the virtual module map, the resource loader, and the source runtime derive their maps from it.
+
+- No other file under `packages/*/src` may import `@earendil-works/*` or `@mariozechner/*`. `npm run check:aliases` enforces this at the import-specifier level; it ignores comments, URLs, package metadata, tests, and lockfiles.
+- The upstream theme key in `modes/interactive/theme/theme.ts` is a `Symbol.for` compatibility constant, not an import; keep it separate from the registry.
+- Kill criterion: the upstream rows exist only for extensions that still import upstream pi names. Remove them when the supported extension corpus no longer uses them; removing a row is a migration, not a baseline edit.
+
+## Foundation Baselines
+
+Two kinds of baseline exist; do not mix them.
+
+- **Contract baselines** freeze durable formats and security decisions: settings keys, per-feature settings versions, session entry tags, feature session entries, the environment allowlist, built-in tool approval/targets, feature manifests, and reference pins. A rename or type change is a migration plus a retirement entry, never a hand-edited JSON row.
+- **Debt baselines** count known style debt: identity literals and docs brand violations. They are shrink-only. They are not contracts; UI copy, layout snapshots, internal names, and implementation details never enter them.
+
+Both use `--accept-new --reason <text>` for growth and `--update` only to shrink; `npm run check` never passes either flag. Demote a soft check to a warning only when it actually blocks a refactor, and record the trigger that restores it.
+
+### Foundation closeout (PR #11)
+
+The nine foundation contracts are implemented. These review items are closed and pinned by tests; reopen one only with a new failing test, then update this table.
+
+| Area | Closed behavior | Evidence |
+|---|---|---|
+| Feature settings | Per-namespace schema version, so one feature's migration cannot invalidate another's data. | `test/feature-settings-migration.test.ts`, `test/feature-settings-concurrency.test.ts`; `check:schemas` |
+| Jobs | Settled-only retention cap; a completed result is not evicted by newer jobs. | `test/jobs/registry.test.ts` |
+| Session entries | Typed custom entries and active-turn checks are enforced at `ctx.session`. | `test/session/feature-session-registration.test.ts`, `test/extensions/session-facade.test.ts` |
+| Forms and shortcuts | Invalid form values are rejected; shortcut contexts cannot fire in the wrong host. | `test/extension-form.test.ts`, `test/rpc-form.test.ts`, `test/suite/extension-shortcut-ui-events.test.ts` |
+| Approval targets | Targets are re-derived and compared after a prompt; path and network scope checks fail closed. | `test/approval/*.test.ts` |
+| Feature manifests | Manifest/runtime disagreement fails `check:features` and the feature harness. | `scripts/check-features.test.mjs`, `test/suite/feature-harness.test.ts` |
+
+Accepted limits: raw `sessionManager` stays readable (read-only surface, not an authorization boundary); the RPC client has no form renderer (returns `unavailable` unless it opts in); IME and real Windows volume keys are verified manually; `check:features` can warn under packed refs. Each limit reopens only through its named trigger.
 
 ## Reviews
 
@@ -85,6 +117,7 @@ User-visible identity comes from `packages/coding-agent/src/config.ts`: `APP_NAM
 - After code changes (not docs): `npm run check` (full output, no tail). It is read-only. Fix all errors, warnings, and infos before committing; use `npm run check:fix` for lint and formatting repairs, then rerun `npm run check`. Does not run tests.
 - `check:identity`, `check:docs` and `check:foundation` maintain reviewed baselines. `--update` shrinks only; adding an entry requires `--accept-new --reason <text>`. `npm run check` never passes either flag.
 - `check:features` validates every feature's `provenance.json` against the registry, `scripts/foundation/references.json`, the settings baseline, and the feature session-entry baseline. It reads TypeScript through the AST scanner and never executes feature code.
+- `check:aliases` rejects `@earendil-works/*` and `@mariozechner/*` imports in `packages/*/src` outside the extension module registry. The registry stores the names as data, so it needs no file exception.
 - Run `npm run build` whenever something needs built output (`dist/`): tests or benchmarks that import built packages. `npm run build` refreshes model data from provider catalogs and needs network access; use `npm run build:offline` when `packages/ai/src/providers/data/` is already present. Never use a build to type check or lint: that is `npm run check`, the preferred check.
 - Never run `npm test` unless requested by the user.
 - Never run the full vitest suite directly: it includes e2e tests that activate when endpoint/auth env vars are present. For all non-e2e tests, run `./test.sh` from the repo root; it runs `packages/*` only and needs a POSIX shell. Without one, run a package's suite from that package's directory. Otherwise run specific tests from the package root:

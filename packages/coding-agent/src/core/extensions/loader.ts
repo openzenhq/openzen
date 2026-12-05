@@ -21,6 +21,7 @@ import { readPiManifest } from "../pi-manifest.ts";
 import { createSyntheticSourceInfo, getSyntheticPathSource, isSyntheticPath } from "../source-info.ts";
 import { time } from "../timings.ts";
 import type { ModelRouteRequest, VirtualModelDefinition } from "../virtual-models.ts";
+import { EXTENSION_MODULE_ALIASES, type ExtensionModuleKey } from "./extension-modules.ts";
 import {
 	CURRENT_EXTENSION_API_VERSION,
 	type EntryRenderer,
@@ -101,40 +102,26 @@ function getAliases(): Record<string, string> {
 	const piAiOauthEntry = resolveWorkspaceOrImport("ai/dist/oauth.js", "@openzenhq/pi-ai/oauth");
 	const piAiProvidersEntry = resolveWorkspaceOrImport("ai/dist/providers/all.js", "@openzenhq/pi-ai/providers/all");
 
-	_aliases = {
-		openzen: piCodingAgentEntry,
-		"@openzenhq/pi-agent-core": piAgentCoreEntry,
-		"@openzenhq/pi-tui": piTuiEntry,
-		"@openzenhq/pi-ai/providers/all": piAiProvidersEntry,
-		"@openzenhq/pi-ai/compat": piAiCompatEntry,
-		"@openzenhq/pi-ai/models": piAiModelsEntry,
-		"@openzenhq/pi-ai/oauth": piAiOauthEntry,
-		"@openzenhq/pi-ai": piAiCompatEntry,
-		// Upstream scopes: extensions written for pi keep importing these names, so they resolve to
-		// this build instead of an installed pi package.
-		"@earendil-works/pi-coding-agent": piCodingAgentEntry,
-		"@earendil-works/pi-agent-core": piAgentCoreEntry,
-		"@earendil-works/pi-tui": piTuiEntry,
-		"@earendil-works/pi-ai/providers/all": piAiProvidersEntry,
-		"@earendil-works/pi-ai/compat": piAiCompatEntry,
-		"@earendil-works/pi-ai/models": piAiModelsEntry,
-		"@earendil-works/pi-ai/oauth": piAiOauthEntry,
-		"@earendil-works/pi-ai": piAiCompatEntry,
-		"@mariozechner/pi-coding-agent": piCodingAgentEntry,
-		"@mariozechner/pi-agent-core": piAgentCoreEntry,
-		"@mariozechner/pi-tui": piTuiEntry,
-		"@mariozechner/pi-ai/providers/all": piAiProvidersEntry,
-		"@mariozechner/pi-ai/compat": piAiCompatEntry,
-		"@mariozechner/pi-ai/models": piAiModelsEntry,
-		"@mariozechner/pi-ai/oauth": piAiOauthEntry,
-		"@mariozechner/pi-ai": piAiCompatEntry,
+	// The specifier table lives in extension-modules.ts. Map each alias key to the resolved entry
+	// here; upstream and internal scopes then share one definition instead of two hand-kept lists.
+	const entries: Record<ExtensionModuleKey, string> = {
+		"coding-agent": piCodingAgentEntry,
+		"agent-core": piAgentCoreEntry,
+		tui: piTuiEntry,
+		ai: piAiCompatEntry,
+		"ai/compat": piAiCompatEntry,
+		"ai/models": piAiModelsEntry,
+		"ai/oauth": piAiOauthEntry,
+		"ai/providers/all": piAiProvidersEntry,
 		typebox: typeboxEntry,
 		"typebox/compile": typeboxCompileEntry,
 		"typebox/value": typeboxValueEntry,
-		"@sinclair/typebox": typeboxEntry,
-		"@sinclair/typebox/compile": typeboxCompileEntry,
-		"@sinclair/typebox/value": typeboxValueEntry,
 	};
+	_aliases = Object.fromEntries(
+		EXTENSION_MODULE_ALIASES.flatMap((alias) =>
+			alias.specifiers.map((specifier) => [specifier, entries[alias.key]] as const),
+		),
+	);
 
 	return _aliases;
 }

@@ -32,6 +32,9 @@ the base commit and how upstream changes are taken.
   gate, job registry, session facade, settings, and forms without a real provider.
 - Feature settings now record a per-namespace schema version (`featureSettingsVersions`), so each feature can migrate
   its own settings independently of the settings-file version.
+- `npm run check:aliases` rejects `@earendil-works/*` and `@mariozechner/*` imports in package source outside the
+  extension module registry. The registry in `core/extensions/extension-modules.ts` is now the single source for the
+  loader, virtual module, resource loader, and source runtime alias maps.
 
 ### Changed
 
@@ -62,6 +65,9 @@ the base commit and how upstream changes are taken.
   evicted, so starting many jobs cannot drop a completed result.
 - Session and UI tools must derive their approval target from a hook; the feature harness rejects a manifest that
   declares them without `targetDerivation: "hook"`, an unregistered command, or a job kind owned by another feature.
+- Internal package references in the README and `UPSTREAM.md` now use the `@openzenhq/pi-*` names. The upstream
+  `@earendil-works/*` and `@mariozechner/*` names remain accepted only as extension import aliases at the loader
+  boundary.
 
 ### Fixed
 

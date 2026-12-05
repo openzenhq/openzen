@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { INTERNAL_MODULE_SCOPE, UPSTREAM_MODULE_SCOPES } from "../core/extensions/extension-modules.ts";
 
 // Node strips TypeScript natively, but it does not apply the workspace source
 // aliases from tsconfig.json. Internal source processes preload this resolver so
@@ -28,9 +29,9 @@ if (!paths) throw new Error(`Source runtime requires compilerOptions.paths in ${
 
 /**
  * Module scopes whose tsconfig aliases the source runtime applies. The workspace packages live under
- * `@openzenhq/`; `@earendil-works/` is applied too whenever a checkout still aliases the upstream scope.
+ * the internal scope; upstream scopes are applied too whenever a checkout still aliases them.
  */
-const SOURCE_ALIAS_PREFIXES = ["@openzenhq/", "@earendil-works/"];
+const SOURCE_ALIAS_PREFIXES = [INTERNAL_MODULE_SCOPE, ...UPSTREAM_MODULE_SCOPES];
 
 const aliases: SourceAlias[] = Object.entries(paths)
 	.filter(([pattern]) => SOURCE_ALIAS_PREFIXES.some((prefix) => pattern.startsWith(prefix)))
