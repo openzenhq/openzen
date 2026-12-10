@@ -20,6 +20,7 @@ import {
 	getWordSegmenter,
 	isWhitespaceChar,
 	sliceByColumn,
+	truncateToWidth,
 	visibleWidth,
 } from "../utils.ts";
 import { findWordBackward, findWordForward } from "../word-navigation.ts";
@@ -243,6 +244,20 @@ export interface EditorTheme {
 export interface EditorOptions {
 	paddingX?: number;
 	autocompleteMaxVisible?: number;
+	/** "none" removes the top and bottom border rows; text layout is unchanged. */
+	borders?: "none" | "top-bottom";
+	/** Already-styled text shown when the editor is empty and no menu is open. */
+	placeholder?: string;
+	autocompletePlacement?: "above" | "below";
+	/** Share of the terminal height used for visible lines and page size; clamped to 0.3-0.5. */
+	maxHeightRatio?: number;
+}
+
+const DEFAULT_MAX_HEIGHT_RATIO = 0.3;
+
+function clampHeightRatio(ratio: number): number {
+	if (!Number.isFinite(ratio)) return DEFAULT_MAX_HEIGHT_RATIO;
+	return Math.max(0.3, Math.min(0.5, ratio));
 }
 
 const SLASH_COMMAND_SELECT_LIST_LAYOUT: SelectListLayoutOptions = {
@@ -312,11 +327,15 @@ export class Editor implements Component, Focusable {
 	protected tui: TUI;
 	private theme: EditorTheme;
 	private paddingX: number = 0;
+	private borders: "none" | "top-bottom" = "top-bottom";
+	private placeholder: string | undefined;
+	private autocompletePlacement: "above" | "below" = "below";
+	private maxHeightRatio: number = DEFAULT_MAX_HEIGHT_RATIO;
 
 	// Store last render geometry for cursor navigation and mouse hit-testing.
 	private lastWidth: number = 80;
 	private renderedVisibleLineCount = 1;
-	private renderedAutocompleteHeight = 0;
+	private lastRenderedAutocompleteHeight = 0;
 
 	// Vertical scrolling support
 	private scrollOffset: number = 0;
@@ -384,6 +403,10 @@ export class Editor implements Component, Focusable {
 		this.paddingX = Number.isFinite(paddingX) ? Math.max(0, Math.floor(paddingX)) : 0;
 		const maxVisible = options.autocompleteMaxVisible ?? 5;
 		this.autocompleteMaxVisible = Number.isFinite(maxVisible) ? Math.max(3, Math.min(20, Math.floor(maxVisible))) : 5;
+		this.borders = options.borders ?? "top-bottom";
+		this.placeholder = options.placeholder;
+		this.autocompletePlacement = options.autocompletePlacement ?? "below";
+		this.maxHeightRatio = clampHeightRatio(options.maxHeightRatio ?? DEFAULT_MAX_HEIGHT_RATIO);
 	}
 
 	/** Set of currently valid paste IDs, for marker-aware segmentation. */
@@ -418,6 +441,32 @@ export class Editor implements Component, Focusable {
 			this.autocompleteMaxVisible = newMaxVisible;
 			this.tui.requestRender();
 		}
+	}
+
+	/** Number of menu rows emitted by the last render; BandComposer splits menu rows from text rows. */
+	get renderedAutocompleteHeight(): number {
+		return this.lastRenderedAutocompleteHeight;
+	}
+
+	setPlaceholder(value: string | undefined): void {
+		if (this.placeholder !== value) {
+			this.placeholder = value;
+			this.tui.requestRender();
+		}
+	}
+
+	setMaxHeightRatio(ratio: number): void {
+		const nextRatio = clampHeightRatio(ratio);
+		if (this.maxHeightRatio !== nextRatio) {
+			this.maxHeightRatio = nextRatio;
+			this.tui.requestRender();
+		}
+	}
+
+	setTheme(theme: EditorTheme): void {
+		this.theme = theme;
+		this.borderColor = theme.borderColor;
+		this.tui.requestRender();
 	}
 
 	setAutocompleteProvider(provider: AutocompleteProvider): void {
@@ -539,9 +588,9 @@ export class Editor implements Component, Focusable {
 		// Layout the text
 		const layoutLines = this.layoutText(layoutWidth);
 
-		// Calculate max visible lines: 30% of terminal height, minimum 5 lines
+		// Calculate max visible lines from the configurable ratio, minimum 5 lines
 		const terminalRows = this.tui.terminal.rows;
-		const maxVisibleLines = Math.max(5, Math.floor(terminalRows * 0.3));
+		const maxVisibleLines = Math.max(5, Math.floor(terminalRows * this.maxHeightRatio));
 
 		// Find the cursor line index in layoutLines
 		let cursorLineIndex = layoutLines.findIndex((line) => line.hasCursor);
@@ -562,18 +611,19 @@ export class Editor implements Component, Focusable {
 		const visibleLines = layoutLines.slice(this.scrollOffset, this.scrollOffset + maxVisibleLines);
 		this.renderedVisibleLineCount = visibleLines.length;
 
-		const result: string[] = [];
 		const leftPadding = " ".repeat(paddingX);
 		const rightPadding = leftPadding;
+		const showBorders = this.borders === "top-bottom";
+		const autocompleteActive = this.autocompleteState !== null && this.autocompleteList !== undefined;
 
-		// Render top border (with scroll indicator if scrolled down)
-		result.push(this.renderTopBorder(width, this.scrollOffset));
-
-		// Render each visible layout line
+		// Render each visible layout line.
 		// Emit hardware cursor marker when focused so TUI can position the
 		// hardware cursor for IME candidate-window placement even while
 		// autocomplete (e.g. slash-command menu) is visible.
 		const emitCursorMarker = this.focused;
+		const placeholder = this.placeholder;
+		const showPlaceholder = placeholder !== undefined && this.isEditorEmpty() && !autocompleteActive;
+		const textRows: string[] = [];
 
 		for (const layoutLine of visibleLines) {
 			let displayText = layoutLine.text;
@@ -609,40 +659,69 @@ export class Editor implements Component, Focusable {
 				}
 			}
 
+			// Placeholder follows the cursor cell on the empty editor's only line.
+			if (showPlaceholder && placeholder !== undefined && layoutLine.hasCursor) {
+				const remainingWidth = Math.max(0, contentWidth - lineVisibleWidth);
+				const placeholderText = truncateToWidth(placeholder, remainingWidth, "");
+				const placeholderWidth = visibleWidth(placeholderText);
+				if (placeholderWidth > 0) {
+					displayText += placeholderText;
+					lineVisibleWidth += placeholderWidth;
+				}
+			}
+
 			// Calculate padding based on actual visible width
 			const padding = " ".repeat(Math.max(0, contentWidth - lineVisibleWidth));
 			const lineRightPadding = cursorInPadding ? rightPadding.slice(1) : rightPadding;
 
 			// Render the line (no side borders, just horizontal lines above and below)
-			result.push(`${leftPadding}${displayText}${padding}${lineRightPadding}`);
+			textRows.push(`${leftPadding}${displayText}${padding}${lineRightPadding}`);
 		}
 
-		// Render bottom border (with scroll indicator if more content below)
-		const linesBelow = layoutLines.length - (this.scrollOffset + visibleLines.length);
-		result.push(this.renderBottomBorder(width, linesBelow));
-
-		// Add autocomplete list if active
-		this.renderedAutocompleteHeight = 0;
+		// Render the autocomplete menu first so its row count is known before assembly.
+		const autocompleteRows: string[] = [];
+		this.lastRenderedAutocompleteHeight = 0;
 		if (this.autocompleteState && this.autocompleteList) {
 			const autocompleteResult = this.autocompleteList.render(contentWidth);
-			this.renderedAutocompleteHeight = autocompleteResult.length;
+			this.lastRenderedAutocompleteHeight = autocompleteResult.length;
 			for (const line of autocompleteResult) {
 				const lineWidth = visibleWidth(line);
 				const linePadding = " ".repeat(Math.max(0, contentWidth - lineWidth));
-				result.push(`${leftPadding}${line}${linePadding}${rightPadding}`);
+				autocompleteRows.push(`${leftPadding}${line}${linePadding}${rightPadding}`);
 			}
 		}
+
+		const result: string[] = [];
+		// Render top border (with scroll indicator if scrolled down)
+		if (showBorders) result.push(this.renderTopBorder(width, this.scrollOffset));
+		if (this.autocompletePlacement === "above") result.push(...autocompleteRows);
+		result.push(...textRows);
+		if (showBorders) {
+			// Render bottom border (with scroll indicator if more content below)
+			const linesBelow = layoutLines.length - (this.scrollOffset + visibleLines.length);
+			result.push(this.renderBottomBorder(width, linesBelow));
+		}
+		if (this.autocompletePlacement === "below") result.push(...autocompleteRows);
 
 		return result;
 	}
 
 	handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
-		const autocompleteStartRow = this.renderedVisibleLineCount + 2;
+		const showBorders = this.borders === "top-bottom";
+		const topBorderRows = showBorders ? 1 : 0;
+		const bottomBorderRows = showBorders ? 1 : 0;
+		const menuActive = this.autocompleteState !== null && this.autocompleteList !== undefined;
+		const menuHeight = menuActive ? this.lastRenderedAutocompleteHeight : 0;
+		const menuStartRow =
+			this.autocompletePlacement === "above"
+				? topBorderRows
+				: topBorderRows + this.renderedVisibleLineCount + bottomBorderRows;
+
 		if (
 			this.autocompleteState &&
 			this.autocompleteList &&
-			event.y >= autocompleteStartRow &&
-			event.y < autocompleteStartRow + this.renderedAutocompleteHeight
+			event.y >= menuStartRow &&
+			event.y < menuStartRow + menuHeight
 		) {
 			const maxPadding = Math.max(0, Math.floor((event.width - 1) / 2));
 			const paddingX = Math.min(this.paddingX, maxPadding);
@@ -650,9 +729,9 @@ export class Editor implements Component, Focusable {
 			const result = this.autocompleteList.handleMouse?.({
 				...event,
 				x: event.x - paddingX,
-				y: event.y - autocompleteStartRow,
+				y: event.y - menuStartRow,
 				width: contentWidth,
-				height: this.renderedAutocompleteHeight,
+				height: menuHeight,
 			});
 			return result ? { ...result, focus: true } : undefined;
 		}
@@ -662,10 +741,14 @@ export class Editor implements Component, Focusable {
 		// The renderer synthesizes a click when press and release land on the same
 		// cell without movement, which is the gesture that positions the cursor.
 		if (event.type !== "click" || event.button !== "left") return undefined;
-		if (event.y <= 0 || event.y > this.renderedVisibleLineCount) return { handled: true, focus: true };
+
+		const textStartRow = this.autocompletePlacement === "above" ? topBorderRows + menuHeight : topBorderRows;
+		if (event.y < textStartRow || event.y >= textStartRow + this.renderedVisibleLineCount) {
+			return { handled: true, focus: true };
+		}
 
 		const visualLines = this.buildVisualLineMap(this.lastWidth);
-		const visualLineIndex = this.scrollOffset + event.y - 1;
+		const visualLineIndex = this.scrollOffset + event.y - textStartRow;
 		const visualLine = visualLines[visualLineIndex];
 		if (!visualLine) return { handled: true, focus: true };
 		const logicalLine = this.state.lines[visualLine.logicalLine] ?? "";
@@ -1936,7 +2019,7 @@ export class Editor implements Component, Focusable {
 	private pageScroll(direction: -1 | 1): void {
 		this.lastAction = null;
 		const terminalRows = this.tui.terminal.rows;
-		const pageSize = Math.max(5, Math.floor(terminalRows * 0.3));
+		const pageSize = Math.max(5, Math.floor(terminalRows * this.maxHeightRatio));
 
 		const visualLines = this.buildVisualLineMap(this.lastWidth);
 		const currentVisualLine = this.findCurrentVisualLine(visualLines);

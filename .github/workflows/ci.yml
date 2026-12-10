@@ -27,6 +27,12 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
+      - name: TUI boundary allowlist is shrink-only
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          node scripts/check-tui-boundary-allowlist-diff.mjs --base FETCH_HEAD
+
       # The model data in packages/ai/src/providers/data is committed, so the build needs no network.
       - name: Build
         run: npm run build:offline
@@ -37,6 +43,9 @@ jobs:
       - name: Verify check is read-only
         shell: bash
         run: test -z "$(git status --porcelain)"
+
+      - name: TUI app entry smoke
+        run: npm run check:tui-app-entry
 
       # The checkout has no tags. Released changelog sections are immutable, so compare them with the
       # newest release tag; until the first tag exists there is nothing to compare against.
@@ -83,6 +92,9 @@ jobs:
       - name: Verify check is read-only
         shell: bash
         run: test -z "$(git status --porcelain)"
+
+      - name: TUI app entry smoke
+        run: npm run check:tui-app-entry
 
       - name: Foundation script tests
         run: node --test scripts/ts-scan.test.mjs scripts/baseline.test.mjs scripts/coding-agent-identity.test.mjs scripts/check-docs.test.mjs scripts/check-foundation.test.mjs

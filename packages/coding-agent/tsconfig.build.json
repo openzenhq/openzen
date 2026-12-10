@@ -8,6 +8,7 @@
 			"@openzenhq/pi-ai": ["../ai/dist/index.d.ts"],
 			"@openzenhq/pi-ai/*": ["../ai/dist/*.d.ts", "../ai/dist/providers/*.d.ts"],
 			"@openzenhq/pi-tui": ["../tui/dist/index.d.ts"],
+			"@openzenhq/pi-tui/app": ["../tui/dist/app/index.d.ts"],
 			"@openzenhq/pi-tui/*": ["../tui/dist/*.d.ts", "../tui/dist/components/*.d.ts"]
 		},
 		"rootDir": "./src"

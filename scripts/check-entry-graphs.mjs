@@ -55,6 +55,15 @@ const BUDGETS = {
 			},
 		},
 	},
+	"packages/tui": {
+		// The public agent shell composes the Phase 1 components (status band, activity lane,
+		// composer, welcome card, transcript viewport) over the shared renderer. Measure before
+		// raising this: the app entry must not drag the rest of the component tree into the graph.
+		// Measured graph at introduction: 34 files, the shell components plus the shared renderer
+		// core (tui, utils, scroll view, editor/select-list, colors, keybindings). Tracks the
+		// composition layer, not the whole component tree.
+		"./app": { maxFiles: 34 },
+	},
 	"packages/codemode": {
 		// Node and Bun users never load the Cloudflare entry, which imports the `cloudflare:workers` built-in.
 		".": { maxFiles: 12, forbid: ["codemode/src/cloudflare.ts"] },

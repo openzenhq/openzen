@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import { stripVTControlCharacters } from "node:util";
 import { type AutocompleteProvider, CombinedAutocompleteProvider } from "../src/autocomplete.ts";
 import { Editor, wordWrapLine } from "../src/components/editor.ts";
-import { FAKE_CURSOR_START, renderFakeCursor, type TUI } from "../src/tui.ts";
+import { FAKE_CURSOR_END, FAKE_CURSOR_START, renderFakeCursor, type TUI } from "../src/tui.ts";
 import { TuiMainScreen } from "../src/tui-main-screen.ts";
 import { stripTerminalSequences, visibleWidth } from "../src/utils.ts";
 import { defaultEditorTheme } from "./test-themes.ts";
@@ -40,6 +40,11 @@ function applyCompletion(
 async function flushAutocomplete(): Promise<void> {
 	await Promise.resolve();
 	await new Promise((resolve) => setImmediate(resolve));
+}
+
+/** Remove the zero-width fake-cursor markers without pinning the cursor glyph. */
+function stripFakeCursor(text: string): string {
+	return text.replaceAll(FAKE_CURSOR_START, "").replaceAll(FAKE_CURSOR_END, "");
 }
 
 describe("Editor component", () => {
@@ -329,6 +334,136 @@ describe("Editor component", () => {
 
 			lines[0] = "mutated";
 			assert.deepStrictEqual(editor.getLines(), ["a", "b"]);
+		});
+	});
+
+	describe("Editor options", () => {
+		it('borders:"none" omits the top and bottom border rows', () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme, { borders: "none" });
+
+			const lines = editor.render(20);
+
+			assert.strictEqual(lines.length, 1);
+			assert.ok(!stripVTControlCharacters(lines[0]!).includes("─"));
+			assert.strictEqual(visibleWidth(lines[0]!), 20);
+		});
+
+		it('borders:"top-bottom" keeps the top and bottom border rows', () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme, { borders: "top-bottom" });
+
+			const lines = editor.render(20);
+
+			assert.strictEqual(lines.length, 3);
+			assert.strictEqual(stripVTControlCharacters(lines[0]!), "─".repeat(20));
+			assert.strictEqual(stripVTControlCharacters(lines[2]!), "─".repeat(20));
+		});
+
+		it("renders the placeholder on empty input and hides it after typing", () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme, {
+				borders: "none",
+				placeholder: "Ask anything…",
+			});
+
+			const emptyRows = editor.render(30).map((line) => stripVTControlCharacters(stripFakeCursor(line)));
+			assert.ok(emptyRows[0]!.includes("Ask anything…"));
+
+			editor.handleInput("x");
+
+			const typedRows = editor.render(30).map((line) => stripVTControlCharacters(stripFakeCursor(line)));
+			assert.ok(!typedRows[0]!.includes("Ask anything…"));
+			assert.strictEqual(editor.getText(), "x");
+		});
+
+		it('autocompletePlacement:"above" renders the menu rows before the text row', async () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme, {
+				borders: "none",
+				autocompletePlacement: "above",
+			});
+			editor.setAutocompleteProvider({
+				getSuggestions: async () => ({
+					items: ["/command-0", "/command-1", "/command-2"].map((value) => ({ value, label: value.slice(1) })),
+					prefix: "/",
+				}),
+				applyCompletion,
+			});
+
+			editor.handleInput("/");
+			await flushAutocomplete();
+			assert.strictEqual(editor.isShowingAutocomplete(), true);
+
+			const rows = editor.render(40).map((line) => stripVTControlCharacters(stripFakeCursor(line)));
+			assert.strictEqual(editor.renderedAutocompleteHeight, 3);
+			assert.strictEqual(rows.length, 4);
+			assert.ok(rows.slice(0, 3).some((row) => row.includes("command-0")));
+			assert.ok(rows[3]!.startsWith("/"));
+		});
+
+		it('autocompletePlacement:"below" keeps the text row before the menu rows', async () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme, { borders: "none" });
+			editor.setAutocompleteProvider({
+				getSuggestions: async () => ({
+					items: ["/command-0", "/command-1", "/command-2"].map((value) => ({ value, label: value.slice(1) })),
+					prefix: "/",
+				}),
+				applyCompletion,
+			});
+
+			editor.handleInput("/");
+			await flushAutocomplete();
+
+			const rows = editor.render(40).map((line) => stripVTControlCharacters(stripFakeCursor(line)));
+			assert.strictEqual(editor.renderedAutocompleteHeight, 3);
+			assert.strictEqual(rows.length, 4);
+			assert.ok(rows[0]!.startsWith("/"));
+			assert.ok(rows.slice(1).some((row) => row.includes("command-0")));
+		});
+
+		it("uses maxHeightRatio for the visible line count and clamps it", () => {
+			const text = Array.from({ length: 30 }, (_, index) => `line ${index}`).join("\n");
+
+			const halfHeight = new Editor(createTestTUI(80, 40), defaultEditorTheme, {
+				borders: "none",
+				maxHeightRatio: 0.5,
+			});
+			halfHeight.setText(text);
+			assert.strictEqual(halfHeight.render(40).length, 20);
+
+			const defaultHeight = new Editor(createTestTUI(80, 40), defaultEditorTheme, { borders: "none" });
+			defaultHeight.setText(text);
+			assert.strictEqual(defaultHeight.render(40).length, 12);
+
+			const clampedHeight = new Editor(createTestTUI(80, 40), defaultEditorTheme, {
+				borders: "none",
+				maxHeightRatio: 0.2,
+			});
+			clampedHeight.setText(text);
+			assert.strictEqual(clampedHeight.render(40).length, 12);
+		});
+
+		it("clamps maxHeightRatio in the setter and uses it for the page size", () => {
+			const text = Array.from({ length: 30 }, (_, index) => `line ${index}`).join("\n");
+
+			const editor = new Editor(createTestTUI(80, 40), defaultEditorTheme, {
+				borders: "none",
+				maxHeightRatio: 0.5,
+			});
+			editor.setText(text);
+			assert.strictEqual(editor.render(40).length, 20);
+
+			editor.setMaxHeightRatio(0.2);
+			assert.strictEqual(editor.render(40).length, 12);
+
+			editor.setText(text);
+			editor.setMaxHeightRatio(0.5);
+			editor.render(40);
+			editor.handleInput("\x1b[5~"); // Page up
+			assert.strictEqual(editor.getCursor().line, 9);
+
+			const defaultHeight = new Editor(createTestTUI(80, 40), defaultEditorTheme, { borders: "none" });
+			defaultHeight.setText(text);
+			defaultHeight.render(40);
+			defaultHeight.handleInput("\x1b[5~");
+			assert.strictEqual(defaultHeight.getCursor().line, 17);
 		});
 	});
 
